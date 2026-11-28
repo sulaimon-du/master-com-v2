@@ -96,7 +96,7 @@ def upgrade() -> None:
     op.create_table(
         "admin_actions",
         sa.Column("id", sa.BigInteger(), sa.Identity(always=False), nullable=False),
-        sa.Column("admin_id", sa.BigInteger(), nullable=False),
+        sa.Column("admin_id", sa.BigInteger(), nullable=True),
         sa.Column("action", sa.String(length=40), nullable=False),
         sa.Column("target_type", sa.String(length=20), nullable=False),
         sa.Column("target_id", sa.BigInteger(), nullable=False),

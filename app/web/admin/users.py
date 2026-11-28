@@ -16,7 +16,6 @@ from app.services.moderation import ModerationError
 from app.web.admin.common import (
     Page,
     RowId,
-    commit,
     done_code,
     error_key,
     error_status,
@@ -122,7 +121,7 @@ def _act(
             error=error_key(exc),
             status=error_status(exc),
         )
-    commit(db)
+    db.commit()
     if is_htmx(request):
         return _detail(request, db, user_id, fragment=True, done=done)
     return see_other(f"/admin/users/{user_id}?done={done}")

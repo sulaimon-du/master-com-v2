@@ -19,7 +19,7 @@
   <ul class="grid gap-2">
     {% for a in view.actions %}
     <li class="card grid gap-1">
-      <span class="text-sm text-muted">{{ a.created_at.strftime('%Y-%m-%d %H:%M') }} · {{ a.admin_name }}</span>
+      <span class="text-sm text-muted">{{ a.created_at.strftime('%Y-%m-%d %H:%M') }} · {{ a.admin_name if a.admin_name is not none else t('admin.system') }}</span>
       <span>{% set key = 'admin.action.' ~ a.action %}{{ t(key) }} ·
         {% if a.target_url %}<a class="link" href="{{ a.target_url }}">{% set key = 'admin.target.' ~ a.target_type %}{{ t(key) }} #{{ a.target_id }}</a>
         {% else %}{% set key = 'admin.target.' ~ a.target_type %}{{ t(key) }} #{{ a.target_id }}{% endif %}</span>

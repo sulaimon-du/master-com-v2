@@ -13,7 +13,6 @@ from app.services.moderation import ModerationError
 from app.web.admin.common import (
     Page,
     RowId,
-    commit,
     done_code,
     error_key,
     error_status,
@@ -112,7 +111,7 @@ def resolve(
             page_no=page,
             row_error=error_key(exc),
         )
-    commit(db)
+    db.commit()
     if is_htmx(request):
         return render(
             request, "admin/_complaint_done.html", complaint_id=complaint_id, row_done=status

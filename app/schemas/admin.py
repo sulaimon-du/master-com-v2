@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 class ActionRow(BaseModel):
     created_at: datetime
-    admin_name: str
+    admin_name: str | None  # None: a system action
     action: str
     target_type: str
     target_id: int

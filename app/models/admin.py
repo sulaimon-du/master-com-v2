@@ -66,7 +66,8 @@ class AdminAction(IdPk, CreatedAt, Base):
     __tablename__ = "admin_actions"
 
     # No cascade: the log outlives nothing it records (accounts are only soft-deleted).
-    admin_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"))
+    # NULL: a system action, e.g. the automatic hide after a wrong-number complaint.
+    admin_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
     action: Mapped[str] = mapped_column(String(40))
     target_type: Mapped[str] = mapped_column(String(20))
     target_id: Mapped[int] = mapped_column(BigInteger)

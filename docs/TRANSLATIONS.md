@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**658 texts, 562 drafts to check.**
+**662 texts, 566 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -51,6 +51,8 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `account.telegram_not_linked` | не привязан | пайваст нашудааст | draft |
 | `account.telegram_unavailable` | Вход через Telegram сейчас недоступен. | Воридшавӣ бо Telegram ҳоло дастрас нест. | draft |
 | `account.title` | Аккаунт | Ҳисоб | approved |
+| `admin.action.auto_hide_removal_request` | Профиль скрыт автоматически: запрос на удаление данных | Профил худкор пинҳон шуд: дархости нест кардани маълумот | draft |
+| `admin.action.auto_hide_wrong_number` | Профиль скрыт автоматически: жалоба «чужой номер» | Профил худкор пинҳон шуд: шикояти «рақами бегона» | draft |
 | `admin.action.block_user` | Блокировка | Манъ кардан | draft |
 | `admin.action.dismiss_complaint` | Жалоба отклонена | Шикоят рад шуд | draft |
 | `admin.action.emergency_code` | Аварийный код входа | Рамзи фавқулоддаи воридшавӣ | draft |
@@ -98,6 +100,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.done_unhidden` | Снова видно. | Боз намоён аст. | draft |
 | `admin.email` | Почта | Почта | draft |
 | `admin.error_bad_input` | Проверьте форму: заметка не длиннее 1000 знаков, отклонить можно только без скрытия и блокировки. | Шаклро санҷед: эзоҳ на зиёда аз 1000 аломат, рад кардан танҳо бе пинҳон ва манъ кардан мумкин аст. | draft |
+| `admin.error_generic` | Не получилось. Обновите страницу и попробуйте ещё раз. | Нашуд. Саҳифаро нав кунед ва боз кӯшиш кунед. | draft |
 | `admin.error_no_owner` | У этого профиля нет владельца: заблокировать некого. Скройте профиль. | Ин профил соҳиб надорад: касеро манъ кардан мумкин нест. Профилро пинҳон кунед. | draft |
 | `admin.error_protected` | Админа нельзя заблокировать здесь. Права снимаются через командную строку. | Идоракунандаро дар ин ҷо манъ кардан мумкин нест. Ҳуқуқ тавассути сатри фармон гирифта мешавад. | draft |
 | `admin.error_stale` | Это уже сделано: кто-то успел раньше или страница устарела. Обновите её. | Ин аллакай анҷом шудааст: касе пештар кард ё саҳифа кӯҳна шуд. Онро нав кунед. | draft |
@@ -155,6 +158,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.state_hidden` | скрыто | пинҳон | draft |
 | `admin.state_visible` | видно | намоён | draft |
 | `admin.status` | Статус | Ҳолат | draft |
+| `admin.system` | Система | Система | draft |
 | `admin.target.chat_message` | Сообщение | Паём | draft |
 | `admin.target.complaint` | Жалоба | Шикоят | draft |
 | `admin.target.import_batch` | Импорт | Воридот | draft |

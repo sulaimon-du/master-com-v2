@@ -656,5 +656,9 @@
   "admin.ref_districts": "Ноҳияҳо",
   "admin.ref_place_synonyms": "Муродифҳои ҷойҳо",
   "admin.ref_by_category": "Ихтисосҳо аз рӯи категорияҳо",
-  "admin.inactive": "хомӯш"
+  "admin.inactive": "хомӯш",
+  "admin.system": "Система",
+  "admin.action.auto_hide_wrong_number": "Профил худкор пинҳон шуд: шикояти «рақами бегона»",
+  "admin.action.auto_hide_removal_request": "Профил худкор пинҳон шуд: дархости нест кардани маълумот",
+  "admin.error_generic": "Нашуд. Саҳифаро нав кунед ва боз кӯшиш кунед."
 }

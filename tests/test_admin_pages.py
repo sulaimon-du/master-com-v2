@@ -385,6 +385,48 @@ def test_request_detail_never_shows_the_address(web: TestClient, db: Session, ad
     assert "Секретная" not in r.text
 
 
+# --- fix round 1 ------------------------------------------------------------------------------
+
+
+def test_nul_bytes_are_never_a_500(web: TestClient, db: Session, admin: User) -> None:
+    ids = targets(db)
+    assert web.get("/admin/users", params={"q": "a\x00b"}).status_code == 200
+    r = web.post(f"/admin/profiles/{ids['profile']}/hide", data={"note": "x\x00"}, headers=HTMX)
+    assert r.status_code == 422
+    assert 'id="mod-box"' in r.text
+    r = web.post(f"/admin/complaints/{ids['complaint']}", data=form(status="resolved", note="\x00"))
+    assert r.status_code == 422
+    assert logged(db) == []
+
+
+def test_dashboard_shows_system_actions(web: TestClient, db: Session, admin: User) -> None:
+    from app.services import moderation
+
+    _, profile = published(db)
+    moderation.hide_profile(db, None, profile.id, action="auto_hide_wrong_number")
+    r = web.get("/admin")
+    assert "Система" in r.text
+    assert "Профиль скрыт автоматически" in r.text
+    assert "admin.action." not in r.text
+
+
+def test_htmx_swaps_only_html_errors() -> None:
+    """The 409/422 swap lives in a static listener that checks the content type (no inline
+    script, and the htmx config no longer swaps 4xx on its own)."""
+    root = Path(__file__).resolve().parents[1]
+    base = (root / "app" / "templates" / "admin" / "base.html").read_text(encoding="utf-8")
+    assert "responseHandling" not in base
+    assert "js/admin.js" in base
+    script = (root / "assets" / "js" / "admin.js").read_text(encoding="utf-8")
+    assert "text/html" in script and "htmx:beforeSwap" in script
+    assert 'admin.js"' in (root / "scripts" / "vendor.mjs").read_text(encoding="utf-8")
+
+
+def test_panel_pages_carry_the_hidden_generic_error(web: TestClient, admin: User) -> None:
+    r = web.get("/admin")
+    assert re.search(r'<p id="admin-error"[^>]*hidden>', r.text)
+
+
 # --- translations -----------------------------------------------------------------------------
 
 LOCALES = Path(__file__).resolve().parents[1] / "app" / "locales"

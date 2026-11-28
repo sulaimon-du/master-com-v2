@@ -12,6 +12,7 @@
   <a class="pill{% if section == name %} pill-current{% endif %}" href="{{ url_for(name).path }}"{% if section == name %} aria-current="page"{% endif %}>{{ t(key) }}</a>
   {% endfor %}
 </nav>
+<p id="admin-error" role="alert" class="notice notice-error mb-4" hidden>{{ t('admin.error_generic') }}</p>
 {% if done %}<p role="status" class="notice mb-4">{% set key = 'admin.done_' ~ done %}{{ t(key) }}</p>{% endif %}
 {% block panel %}{% endblock %}
 {% endblock %}

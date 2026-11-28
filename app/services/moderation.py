@@ -48,7 +48,7 @@ from app.schemas.admin import (
     UserPage,
     UserRow,
 )
-from app.services import auth, masters, reviews
+from app.services import auth, cache, masters, reviews
 from app.services.search_index import refresh_search, refresh_search_for_user
 
 PAGE_SIZE = 20
@@ -74,14 +74,16 @@ class ModerationError(Exception):
 
 def log(
     db: Session,
-    admin: User,
+    admin: User | None,
     action: str,
     target_type: str,
     target_id: int,
     note: str | None = None,
 ) -> AdminAction:
+    """One audit row; `admin=None` is a system action (an automatic hide). Every moderation
+    write logs, so this is also where the public caches are told to drop at commit."""
     row = AdminAction(
-        admin_id=admin.id,
+        admin_id=admin.id if admin is not None else None,
         action=action,
         target_type=target_type,
         target_id=target_id,
@@ -89,12 +91,14 @@ def log(
     )
     db.add(row)
     db.flush()
+    cache.clear_after_commit(db)
     return row
 
 
 def clean_note(note: str | None) -> str | None:
     value = (note or "").strip() or None
-    if value is not None and len(value) > MAX_NOTE:
+    # Postgres text cannot hold NUL; refuse it like any other bad note.
+    if value is not None and (len(value) > MAX_NOTE or "\x00" in value):
         raise ModerationError("bad_input")
     return value
 
@@ -138,9 +142,17 @@ def unblock_user(db: Session, admin: User, user_id: int, note: str | None = None
 
 
 def hide_profile(
-    db: Session, admin: User, profile_id: int, note: str | None = None
+    db: Session,
+    admin: User | None,
+    profile_id: int,
+    note: str | None = None,
+    *,
+    action: str = "hide_profile",
 ) -> MasterProfile:
-    """Hide at once from every public list; `published_at` is kept for the unhide."""
+    """Hide at once from every public list; `published_at` is kept for the unhide.
+
+    `admin=None` with an `action` such as `auto_hide_wrong_number` is the system hiding a profile
+    on its own (spec: a wrong-number complaint or a removal request on an unclaimed profile)."""
     note = clean_note(note)
     profile = _locked(db, MasterProfile, profile_id)
     if profile.hidden_at is not None:
@@ -148,7 +160,7 @@ def hide_profile(
     profile.hidden_at = utcnow()
     db.flush()
     refresh_search(db, profile)
-    log(db, admin, "hide_profile", "master_profile", profile.id, note)
+    log(db, admin, action, "master_profile", profile.id, note)
     return profile
 
 
@@ -301,6 +313,10 @@ def target_url(target_type: str, target_id: int) -> str | None:
     }.get(target_type)
 
 
+# Action names the system logs without an admin (Tasks 4 and 10); each has an admin.action label.
+SYSTEM_ACTIONS = ("auto_hide_wrong_number", "auto_hide_removal_request")
+
+
 def _display(user: User | None) -> str:
     if user is None or user.deleted_at is not None:
         return ""
@@ -318,7 +334,7 @@ def dashboard(db: Session) -> Dashboard:
     )
     rows = db.execute(
         select(AdminAction, User)
-        .join(User, User.id == AdminAction.admin_id)
+        .outerjoin(User, User.id == AdminAction.admin_id)
         .order_by(AdminAction.created_at.desc(), AdminAction.id.desc())
         .limit(RECENT_ACTIONS)
     ).all()
@@ -328,7 +344,7 @@ def dashboard(db: Session) -> Dashboard:
         actions=[
             ActionRow(
                 created_at=a.created_at,
-                admin_name=_display(u),
+                admin_name=_display(u) if a.admin_id is not None else None,
                 action=a.action,
                 target_type=a.target_type,
                 target_id=a.target_id,
@@ -437,7 +453,7 @@ def _user_row(user: User) -> UserRow:
 
 def search_users(db: Session, q: str = "", page: int = 1) -> UserPage:
     """Accounts whose email or name contains `q`, or whose phone contains its digits."""
-    q = q.strip()[:100]
+    q = q.replace("\x00", "").strip()[:100]  # Postgres text cannot hold NUL
     page = max(page, 1)
     stmt: Select[Any] = select(User)
     if q:

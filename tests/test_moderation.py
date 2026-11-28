@@ -420,12 +420,13 @@ def test_queue_is_open_only_oldest_first_twenty_a_page(db: Session) -> None:
 
 def test_user_search_by_email_phone_and_name_with_wildcards_escaped(db: Session) -> None:
     owner, _ = published(db)
-    named = fs.user(db, name="Зарина_100%")
-    fs.user(db, name="Зарина 1000")  # matches only if `_` and `%` were wildcards
+    tag = uuid.uuid4().hex[:6]
+    named = fs.user(db, name=f"Зарина{tag}_100%")
+    fs.user(db, name=f"Зарина{tag} 1000")  # matches only if `_` and `%` were wildcards
     assert owner.email is not None and owner.phone is not None
     assert [u.id for u in moderation.search_users(db, owner.email.upper()).items] == [owner.id]
-    assert owner.id in [u.id for u in moderation.search_users(db, owner.phone[-7:]).items]
-    assert [u.id for u in moderation.search_users(db, "зарина_100%").items] == [named.id]
+    assert [u.id for u in moderation.search_users(db, owner.phone[1:]).items] == [owner.id]
+    assert [u.id for u in moderation.search_users(db, f"зарина{tag}_100%").items] == [named.id]
 
 
 def test_dashboard_counts_and_last_twenty_actions(db: Session) -> None:
@@ -449,3 +450,74 @@ def test_details_hide_address_and_phone_of_a_request(db: Session) -> None:
     assert view is not None
     assert "address" not in view.model_dump()
     assert "client_phone" not in view.model_dump()
+
+
+# --- fix round 1: cache on commit, system actions, NUL ------------------------------------------
+
+
+def test_a_committed_hide_clears_the_cache_a_rollback_does_not(db: Session) -> None:
+    from app.services import cache
+
+    admin = admin_user(db)
+    _, profile = published(db)
+    db.commit()  # a savepoint release on this session: nothing to clear yet
+    assert f"/m/{profile.slug}<".encode() in sitemap.cached(db)
+
+    moderation.hide_profile(db, admin, profile.id)
+    db.rollback()
+    assert ("sitemap",) in cache._entries  # rolled back: the cache stays
+    db.commit()
+    assert ("sitemap",) in cache._entries  # and the dropped flag does not fire later
+
+    moderation.hide_profile(db, admin, profile.id)
+    db.commit()  # a plain commit, no admin route involved
+    assert ("sitemap",) not in cache._entries
+    assert f"/m/{profile.slug}<".encode() not in sitemap.cached(db)
+
+
+def test_a_savepoint_inside_keeps_the_flag_for_the_outer_commit(db: Session) -> None:
+    from app.services import cache
+
+    admin = admin_user(db)
+    _, profile = published(db)
+    sitemap.cached(db)
+    with db.begin_nested():
+        moderation.hide_profile(db, admin, profile.id)
+    assert ("sitemap",) in cache._entries
+    db.commit()
+    assert ("sitemap",) not in cache._entries
+
+
+def test_system_hide_logs_without_an_admin_and_shows_as_system(db: Session) -> None:
+    owner, profile = published(db)
+    moderation.hide_profile(db, None, profile.id, "жалоба #1", action="auto_hide_wrong_number")
+    assert profile.hidden_at is not None
+    assert everywhere(db, profile, owner) == NONE
+    row = db.scalars(select(AdminAction).order_by(AdminAction.id.desc()).limit(1)).one()
+    assert (row.admin_id, row.action, row.target_id) == (None, "auto_hide_wrong_number", profile.id)
+    moderation.log(db, None, "auto_hide_removal_request", "master_profile", profile.id)
+    view = moderation.dashboard(db)
+    assert [a.admin_name for a in view.actions[:2]] == [None, None]
+    assert view.actions[0].action == "auto_hide_removal_request"
+
+
+def test_system_action_names_have_labels() -> None:
+    import json
+    from pathlib import Path
+
+    locales = Path(__file__).resolve().parents[1] / "app" / "locales"
+    for name in ("ru.json", "tg.json"):
+        catalog = json.loads((locales / name).read_text(encoding="utf-8"))
+        assert "admin.system" in catalog
+        for action in moderation.SYSTEM_ACTIONS:
+            assert f"admin.action.{action}" in catalog
+
+
+def test_nul_in_a_note_is_bad_input_and_in_a_search_is_dropped(db: Session) -> None:
+    admin = admin_user(db)
+    _, profile = published(db)
+    with pytest.raises(ModerationError) as exc:
+        moderation.hide_profile(db, admin, profile.id, "a\x00b")
+    assert exc.value.code == "bad_input"
+    named = fs.user(db, name="Нуль")
+    assert [u.id for u in moderation.search_users(db, "Ну\x00ль").items] == [named.id]

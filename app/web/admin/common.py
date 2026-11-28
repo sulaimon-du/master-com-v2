@@ -4,9 +4,7 @@ from typing import Annotated
 
 from fastapi import Path, Query, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy.orm import Session
 
-from app.services import cache
 from app.services.moderation import ModerationError
 
 # Ids from a URL: a bigger number than a bigint can never be a row.
@@ -37,12 +35,3 @@ def done_code(value: str | None) -> str | None:
 
 def see_other(url: str) -> RedirectResponse:
     return RedirectResponse(url, status_code=303)
-
-
-def commit(db: Session) -> None:
-    """Commit a moderation change and drop the in-process cache (sitemap, SEO and home counts),
-    so a hidden profile or a blocked master is gone from them at once (Review Focus 3). The
-    site runs one process (deploy/entrypoint.sh); another process would catch up within the
-    cache TTL (10 min)."""
-    db.commit()
-    cache.clear()

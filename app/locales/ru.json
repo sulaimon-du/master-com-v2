@@ -656,5 +656,9 @@
   "admin.ref_districts": "Районы",
   "admin.ref_place_synonyms": "Синонимы мест",
   "admin.ref_by_category": "Специальности по категориям",
-  "admin.inactive": "выключена"
+  "admin.inactive": "выключена",
+  "admin.system": "Система",
+  "admin.action.auto_hide_wrong_number": "Профиль скрыт автоматически: жалоба «чужой номер»",
+  "admin.action.auto_hide_removal_request": "Профиль скрыт автоматически: запрос на удаление данных",
+  "admin.error_generic": "Не получилось. Обновите страницу и попробуйте ещё раз."
 }
