@@ -328,6 +328,9 @@ Design: `docs/superpowers/specs/2026-11-28-week-10-admin-reviews-chat-import-des
 **Reviews (Task 5)**
 22. `completed_requests_count` counts completed requests (backfilled in 0009); hiding a request later does not decrement it.
 
+**Chat (Task 7)**
+23. Chat: a hidden request or a moderation-hidden master profile makes the thread read-only; the address can be sent only to the chosen master (BRIEF §4.6).
+
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); final name and domain still open.
 - Visual direction: tentative pick in R-014; final confirmation pending.

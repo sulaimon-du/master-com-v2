@@ -35,13 +35,13 @@ from app.schemas.chat import MessageView, ReadOnlyReason, ThreadCard, ThreadView
 from app.services import jobs
 from app.services.auth import is_active
 from app.services.images import ErrorCode, ImageError, process_portfolio
-from app.services.storage import Storage, get_storage, new_key
+from app.services.storage import Storage, new_key
 
 ChatCode = Literal[
     "not_found",  # no such thread for this user (foreign, unknown, or the user is inactive)
     "read_only",  # the thread takes no new messages (see `ThreadView.read_only_reason`)
     "text",  # empty or longer than 2000 characters
-    "address",  # only the client may send the address, and only when the request has one
+    "address",  # only the client, only to the chosen master, and only when the request has one
     "photos",  # no files, or more than four
     "image",  # a file is not an image we accept; `image_code` and `file_number` say which
 ]
@@ -199,7 +199,17 @@ def _view(thread: ChatThread, scene: _Scene) -> ThreadView:
         other_deleted=_gone(other),
         writable=reason is None,
         read_only_reason=reason,
-        can_send_address=reason is None and scene.is_client and bool(scene.request.address),
+        can_send_address=reason is None and scene.is_client and _address_allowed(scene),
+    )
+
+
+def _address_allowed(scene: _Scene) -> bool:
+    """The address goes only to the chosen master, once chosen (BRIEF §4.6), and only if set."""
+    request = scene.request
+    return (
+        bool(request.address)
+        and request.status in ("master_chosen", "completed")
+        and request.chosen_master_id == scene.profile.id
     )
 
 
@@ -207,9 +217,20 @@ def thread_for(db: Session, user: User, request_id: int, master_id: int) -> Thre
     """The thread of this request and master as the user sees it; made on first open.
 
     `ChatError('not_found')` unless the user is the request's client or that master, and the
-    master has responded. The caller commits (a new thread row).
+    master has responded; a withdrawn master's thread is returned only if it already exists.
+    The caller commits (a new thread row).
     """
     scene = _scene(db, user, request_id, master_id)
+    if scene.response.withdrawn_at is not None:
+        # A withdrawn master keeps an existing thread (read-only) but never starts one.
+        thread = db.scalar(
+            select(ChatThread).where(
+                ChatThread.request_id == request_id, ChatThread.master_id == master_id
+            )
+        )
+        if thread is None:
+            raise ChatError("not_found")
+        return _view(thread, scene)
     db.execute(
         insert(ChatThread)
         .values(request_id=request_id, master_id=master_id)
@@ -315,7 +336,14 @@ def threads_for_request(db: Session, client: User, request_id: int) -> list[Thre
 
 
 def photo_url(
-    db: Session, user: User, thread_id: int, message_id: int, index: int, *, thumb: bool = False
+    db: Session,
+    storage: Storage,
+    user: User,
+    thread_id: int,
+    message_id: int,
+    index: int,
+    *,
+    thumb: bool = False,
 ) -> str:
     """Where photo `index` (0-based) of a message is, for one of the thread's two sides only.
 
@@ -330,7 +358,7 @@ def photo_url(
     if not keys or not 0 <= index < len(keys):
         raise ChatError("not_found")
     key = str(keys[index])
-    return get_storage().url(new_key("c", thumb_of=key) if thumb else key)
+    return storage.url(new_key("c", thumb_of=key) if thumb else key)
 
 
 def reportable_message(db: Session, user: User, message_id: int) -> ChatThread | None:
@@ -390,9 +418,9 @@ def send_text(db: Session, user: User, thread_id: int, text: str) -> ChatMessage
 
 
 def send_address(db: Session, user: User, thread_id: int) -> ChatMessage:
-    """The client sends the request's address to this master ("Отправить адрес")."""
+    """The client sends the request's address ("Отправить адрес") to the chosen master only."""
     thread, scene = _writable(db, user, thread_id, lock=True)
-    if not scene.is_client or not scene.request.address:
+    if not scene.is_client or not _address_allowed(scene):
         raise ChatError("address")
     return _add(db, user, thread, "address", text=scene.request.address)
 

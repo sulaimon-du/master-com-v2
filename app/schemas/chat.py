@@ -28,7 +28,7 @@ class ThreadView(BaseModel):
     other_deleted: bool
     writable: bool
     read_only_reason: ReadOnlyReason | None
-    can_send_address: bool  # client only, while writable, and only if the request has one
+    can_send_address: bool  # client only, in the chosen master's thread, if the request has one
 
 
 class MessageView(BaseModel):

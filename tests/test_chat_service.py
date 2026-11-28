@@ -108,7 +108,8 @@ def test_open_request_client_and_every_responder_can_write(db: Session, scene: S
         assert for_client.writable and for_master.writable
         assert for_client.is_client and not for_master.is_client
         assert for_client.other_name == "Мастер" and for_master.other_name == "Клиент"
-        assert for_client.can_send_address and not for_master.can_send_address
+        # The address goes only to the chosen master (BRIEF §4.6): nobody is chosen yet.
+        assert not for_client.can_send_address and not for_master.can_send_address
         chat.send_text(db, scene.client, for_client.id, "Когда сможете прийти?")
         chat.send_text(db, owner, for_master.id, "Завтра утром")
         assert chat.can_write(db, owner, db.get(ChatThread, for_master.id))
@@ -163,7 +164,9 @@ def test_outsiders_get_not_found_for_every_id(db: Session, scene: Scene, tmp_pat
         assert _code(chat.send_photos, db, get_storage(), user, thread.id, [_png()]) == (
             "not_found"
         )
-        assert _code(chat.photo_url, db, user, thread.id, message.id, 0) == "not_found"
+        assert (
+            _code(chat.photo_url, db, get_storage(), user, thread.id, message.id, 0) == "not_found"
+        )
         assert not chat.can_write(db, user, db.get(ChatThread, thread.id))
     # A master who never responded has no thread, not even with the client.
     assert _code(chat.thread_for, db, scene.client, scene.request.id, lurker_profile.id) == (
@@ -185,12 +188,21 @@ def test_a_photo_of_another_thread_is_not_found(db: Session, scene: Scene) -> No
     b_thread = scene.thread(db, scene.client, scene.b_profile)
     in_a = chat.send_photos(db, get_storage(), scene.client, a_thread.id, [_png()])
     # B's own thread id with A's message id: the message is not in that thread.
-    assert _code(chat.photo_url, db, scene.b, b_thread.id, in_a.id, 0) == "not_found"
-    assert _code(chat.photo_url, db, scene.client, b_thread.id, in_a.id, 0) == "not_found"
+    assert _code(chat.photo_url, db, get_storage(), scene.b, b_thread.id, in_a.id, 0) == "not_found"
+    assert (
+        _code(chat.photo_url, db, get_storage(), scene.client, b_thread.id, in_a.id, 0)
+        == "not_found"
+    )
     text = chat.send_text(db, scene.client, a_thread.id, "Текст")
-    assert _code(chat.photo_url, db, scene.client, a_thread.id, text.id, 0) == "not_found"
+    assert (
+        _code(chat.photo_url, db, get_storage(), scene.client, a_thread.id, text.id, 0)
+        == "not_found"
+    )
     for index in (1, -1):
-        assert _code(chat.photo_url, db, scene.a, a_thread.id, in_a.id, index) == "not_found"
+        assert (
+            _code(chat.photo_url, db, get_storage(), scene.a, a_thread.id, in_a.id, index)
+            == "not_found"
+        )
 
 
 # --- the access matrix: state changes ---------------------------------------------------------
@@ -285,6 +297,8 @@ def test_a_deleted_user_shows_as_deleted(db: Session, scene: Scene) -> None:
 
 def test_address_only_by_the_client_and_only_if_set(db: Session, scene: Scene) -> None:
     thread = scene.thread(db, scene.client, scene.a_profile)
+    scene.choose(db, scene.a_profile)
+    assert scene.thread(db, scene.client, scene.a_profile).can_send_address
     assert _code(chat.send_address, db, scene.a, thread.id) == "address"
     message = chat.send_address(db, scene.client, thread.id)
     assert message.kind == "address" and message.text == ADDRESS
@@ -298,10 +312,41 @@ def test_address_only_by_the_client_and_only_if_set(db: Session, scene: Scene) -
     assert ADDRESS not in str(queued.payload)
 
 
+def test_address_only_to_the_chosen_master(db: Session, scene: Scene) -> None:
+    a = scene.thread(db, scene.client, scene.a_profile)
+    b = scene.thread(db, scene.client, scene.b_profile)
+    # An open request: nobody gets the address yet, though both threads are writable.
+    assert a.writable and not a.can_send_address
+    assert _code(chat.send_address, db, scene.client, a.id) == "address"
+    scene.choose(db, scene.b_profile)
+    assert scene.thread(db, scene.client, scene.b_profile).can_send_address
+    assert not scene.thread(db, scene.client, scene.a_profile).can_send_address
+    assert _code(chat.send_address, db, scene.client, a.id) == "read_only"
+    assert chat.send_address(db, scene.client, b.id).text == ADDRESS
+    request_svc.complete_request(db, scene.client, scene.request.id)
+    assert scene.thread(db, scene.client, scene.b_profile).can_send_address
+    assert chat.send_address(db, scene.client, b.id).kind == "address"
+    assert all(m.kind != "address" for m in chat.messages_since(db, scene.a, a.id))
+
+
+def test_a_withdrawn_master_never_starts_a_thread(db: Session, scene: Scene) -> None:
+    responses.withdraw(db, scene.b, scene.request.id)
+    for user in (scene.client, scene.b):
+        assert _code(chat.thread_for, db, user, scene.request.id, scene.b_profile.id) == (
+            "not_found"
+        )
+    assert (
+        db.scalar(select(ChatThread.id).where(ChatThread.master_id == scene.b_profile.id)) is None
+    )
+
+
 def test_no_address_no_button(db: Session) -> None:
     s = Scene(db, address=None)
     thread = s.thread(db, s.client, s.a_profile)
     assert thread.writable and not thread.can_send_address
+    assert _code(chat.send_address, db, s.client, thread.id) == "address"
+    s.choose(db, s.a_profile)
+    assert not s.thread(db, s.client, s.a_profile).can_send_address
     assert _code(chat.send_address, db, s.client, thread.id) == "address"
 
 
@@ -320,9 +365,9 @@ def test_photos_go_through_the_pipeline_under_chat_keys(db: Session, scene: Scen
             assert img.format == "WEBP" and max(img.size) <= 1600
     [view] = chat.messages_since(db, scene.a, thread.id)
     assert view.photo_count == 2
-    url = chat.photo_url(db, scene.a, thread.id, message.id, 1)
+    url = chat.photo_url(db, storage, scene.a, thread.id, message.id, 1)
     assert url == storage.url(message.photo_keys[1])
-    thumb = chat.photo_url(db, scene.client, thread.id, message.id, 0, thumb=True)
+    thumb = chat.photo_url(db, storage, scene.client, thread.id, message.id, 0, thumb=True)
     assert thumb.endswith("-t.webp")
 
 
@@ -397,7 +442,10 @@ def test_a_hidden_message_is_a_placeholder_for_both_sides(db: Session, scene: Sc
             (True, None, 0),
             (True, None, 0),
         ]
-    assert _code(chat.photo_url, db, scene.client, thread.id, photo.id, 0) == "not_found"
+    assert (
+        _code(chat.photo_url, db, get_storage(), scene.client, thread.id, photo.id, 0)
+        == "not_found"
+    )
     with pytest.raises(moderation.ModerationError) as exc:
         moderation.hide_message(db, admin, words.id)
     assert exc.value.code == "stale"
