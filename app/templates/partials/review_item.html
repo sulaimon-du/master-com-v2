@@ -1,0 +1,85 @@
+{# Reviews: the stars, one review with the master's reply, the review form and the pager.
+   Review text is user content: always autoescaped, never |safe. The author is a first name only. #}
+{% import "partials/report_link.html" as rl with context %}
+
+{% macro stars(n) -%}
+<span role="img" aria-label="{{ t('reviews.stars', n=n) }}" class="text-accent whitespace-nowrap"><span aria-hidden="true">{{ '★' * n }}{{ '☆' * (5 - n) }}</span></span>
+{%- endmacro %}
+
+{% macro error_notice(error) -%}
+{% if error %}<p role="alert" class="notice notice-error">{{ t(error) }}</p>{% endif %}
+{%- endmacro %}
+
+{# The star choice and the text: one form for writing and for editing. #}
+{% macro form(action, rating, text, submit_key, text_range, prefix='rv') -%}
+<form method="post" action="{{ action }}" class="card grid gap-4">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <fieldset class="grid gap-2">
+    <legend class="text-sm font-semibold">{{ t('reviews.rating') }}</legend>
+    <div class="flex flex-wrap gap-2">
+      {% for n in [5, 4, 3, 2, 1] %}
+      <label class="pill" for="{{ prefix }}-rating-{{ n }}">
+        <input id="{{ prefix }}-rating-{{ n }}" type="radio" name="rating" value="{{ n }}" required {% if rating == n|string %}checked{% endif %}>
+        {{ n }} ★
+      </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  <div class="grid gap-1.5">
+    <label for="{{ prefix }}-text" class="text-sm font-semibold">{{ t('reviews.text') }}</label>
+    <textarea id="{{ prefix }}-text" name="text" rows="5" required minlength="{{ text_range[0] }}" maxlength="{{ text_range[1] }}" class="input" aria-describedby="{{ prefix }}-text-hint">{{ text }}</textarea>
+    <p id="{{ prefix }}-text-hint" class="text-sm text-muted">{{ t('reviews.text_hint', min=text_range[0], max=text_range[1]) }}</p>
+  </div>
+  <button class="btn btn-primary" type="submit">{{ t(submit_key) }}</button>
+</form>
+{%- endmacro %}
+
+{# One public review. `owner`: the viewer owns the reviewed profile (may reply). #}
+{% macro item(r, owner=false, can_report=false, reply_editable=false) -%}
+{% set my = r.created_at | local_month_year %}
+<li id="review-{{ r.id }}" class="card grid gap-2">
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+    {{ stars(r.rating) }}
+    <strong>{{ r.author_name if r.author_name else t('reviews.deleted_user') }}</strong>
+    <span class="text-sm text-muted">{{ t(review_months[my[0]]) }} {{ my[1] }}</span>
+  </div>
+  <p class="whitespace-pre-line">{{ r.text }}</p>
+  {% if r.master_reply %}
+  <div class="grid gap-1 border-s-4 ps-3">
+    <p class="text-sm font-semibold">{{ t('reviews.reply_title') }}</p>
+    <p class="whitespace-pre-line">{{ r.master_reply }}</p>
+  </div>
+  {% endif %}
+  {% set form_shown = owner and (not r.master_reply or reply_editable) %}
+  {% if reply_for == r.id and not form_shown %}{{ error_notice(reply_error) }}{% endif %}
+  {% if owner and not r.master_reply %}
+  {{ reply_form('/reviews/%d/reply' % r.id, r.id, 'reviews.reply_submit') }}
+  {% elif owner and reply_editable %}
+  {{ reply_form('/reviews/%d/reply/edit' % r.id, r.id, 'reviews.reply_edit', r.master_reply) }}
+  {% endif %}
+  {% if can_report %}<p>{{ rl.report_link('review', r.id) }}</p>{% endif %}
+</li>
+{%- endmacro %}
+
+{% macro reply_form(action, review_id, submit_key, current='') -%}
+{% set typed = reply_text if reply_for == review_id else current %}
+<form method="post" action="{{ action }}" class="grid gap-2">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="page" value="{{ review_page.page }}">
+  {% if reply_for == review_id %}{{ error_notice(reply_error) }}{% endif %}
+  <label for="reply-{{ review_id }}" class="text-sm font-semibold">{{ t('reviews.reply_label') }}</label>
+  <textarea id="reply-{{ review_id }}" name="text" rows="3" required maxlength="{{ reply_max }}" class="input" aria-describedby="reply-{{ review_id }}-hint">{{ typed }}</textarea>
+  <p id="reply-{{ review_id }}-hint" class="text-sm text-muted">{{ t('reviews.reply_hint', max=reply_max) }}</p>
+  <button class="btn btn-secondary" type="submit">{{ t(submit_key) }}</button>
+</form>
+{%- endmacro %}
+
+{% macro pager(base, page, pages) -%}
+{% if pages > 1 %}
+<nav class="flex items-center justify-between gap-3" aria-label="{{ t('reviews.pages') }}">
+  {% if page > 1 %}<a class="btn btn-secondary no-underline" href="{{ base }}?page={{ page - 1 }}#reviews">{{ t('reviews.prev') }}</a>{% else %}<span></span>{% endif %}
+  <span class="text-sm text-muted">{{ t('reviews.page', page=page, pages=pages) }}</span>
+  {% if page < pages %}<a class="btn btn-secondary no-underline" href="{{ base }}?page={{ page + 1 }}#reviews">{{ t('reviews.next') }}</a>{% else %}<span></span>{% endif %}
+</nav>
+{% endif %}
+{%- endmacro %}

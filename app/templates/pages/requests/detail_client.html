@@ -2,6 +2,7 @@
 {% import "partials/request_form.html" as rf with context %}
 {% import "partials/portfolio_forms.html" as pf with context %}
 {% import "partials/request_facts.html" as rq with context %}
+{% import "partials/review_item.html" as rv with context %}
 {% block title %}{{ t('requests.detail_title', id=view.id) }} · {{ app_name }}{% endblock %}
 {% block content %}
 <section class="mx-auto grid max-w-3xl gap-6">
@@ -27,6 +28,40 @@
       {% endif %}
     </dl>
   </div>
+
+  {% if not (can_review or review) %}{{ rv.error_notice(review_error) }}{% endif %}
+  {% if can_review or review %}
+  <section class="grid gap-3" aria-labelledby="review-title">
+    {% if can_review %}
+    <h2 id="review-title" class="text-2xl">{{ t('reviews.form_title') }}</h2>
+    <p class="text-muted">{{ t('reviews.prompt') }}</p>
+    {{ rv.error_notice(review_error) }}
+    {{ rv.form('/requests/%d/review' % view.id, review_rating, review_text, 'reviews.submit', review_text_range) }}
+    {% else %}
+    <h2 id="review-title" class="text-2xl">{{ t('reviews.your_title') }}</h2>
+    {{ rv.error_notice(review_error) }}
+    {% if review.is_hidden %}
+    <p class="notice">{{ t('reviews.hidden') }}</p>
+    {% endif %}
+    <div class="card grid gap-2">
+      <p>{{ rv.stars(review.rating) }}</p>
+      <p class="whitespace-pre-line">{{ review.text }}</p>
+      {% if review.master_reply %}
+      <div class="grid gap-1 border-s-4 ps-3">
+        <p class="text-sm font-semibold">{{ t('reviews.reply_title') }}</p>
+        <p class="whitespace-pre-line">{{ review.master_reply }}</p>
+      </div>
+      {% endif %}
+    </div>
+    {% if review.can_edit %}
+    <p class="text-sm text-muted">{{ t('reviews.edit_hint') }}</p>
+    {{ rv.form('/requests/%d/review/edit' % view.id, review_rating, review_text, 'reviews.save', review_text_range, 'rve') }}
+    {% elif not review.is_hidden %}
+    <p class="text-sm text-muted">{{ t('reviews.locked') }}</p>
+    {% endif %}
+    {% endif %}
+  </section>
+  {% endif %}
 
   {% if view.feed_paused and view.status == 'open' %}
   <form method="post" action="/requests/{{ view.id }}/reopen" class="card grid gap-3">

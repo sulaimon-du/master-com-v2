@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "partials/profile_collections.html" as pc with context %}
 {% import "partials/report_link.html" as rl with context %}
+{% import "partials/review_item.html" as rv with context %}
 {% block content %}
 <article class="mx-auto grid max-w-2xl gap-6">
   {% if notice == 'published' %}
@@ -68,6 +69,26 @@
   </section>
 
   {{ pc.grid(profile, is_owner) }}
+
+  <section id="reviews" class="grid gap-3" aria-labelledby="reviews-title">
+    <h2 id="reviews-title" class="text-2xl">{{ t('reviews.title') }}</h2>
+    {% if reply_error and reply_for not in review_page.items | map(attribute='id') | list %}{{ rv.error_notice(reply_error) }}{% endif %}
+    {% if review_page.reviews_count %}
+    <p>{{ rv.stars(review_page.rating_avg | float | round(0, 'common') | int) }}
+      <strong>{{ ('%.1f' % review_page.rating_avg) | replace('.', ',') }}</strong>
+      <span class="text-muted">· {{ t('reviews.count', n=review_page.reviews_count) }}</span></p>
+    {% endif %}
+    {% if review_page.items %}
+    <ul class="grid gap-3">
+      {% for r in review_page.items %}
+      {{ rv.item(r, owner=is_owner, can_report=user is not none and r.id not in own_reviews, reply_editable=r.id in reply_editable) }}
+      {% endfor %}
+    </ul>
+    {{ rv.pager('/m/' ~ profile.slug, review_page.page, review_page.pages) }}
+    {% else %}
+    <p class="text-muted">{{ t('reviews.empty') }}</p>
+    {% endif %}
+  </section>
 
   <p class="text-sm text-muted">{{ t('profile.since', date=profile.since.strftime('%d.%m.%Y')) }}</p>
   {% if user and not is_owner and profile_id is defined %}<p>{{ rl.report_link('master_profile', profile_id) }}</p>{% endif %}

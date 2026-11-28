@@ -22,7 +22,8 @@ from app.core.db import DbSession
 from app.models.request import MAX_REQUEST_PHOTOS
 from app.models.user import User
 from app.schemas.requests import FormValues, RequestInput, RequestView
-from app.services import request_options, requests
+from app.services import request_options, requests, reviews
+from app.services.auth import is_active
 from app.services.images import ImageError, read_limited
 from app.services.requests import DESCRIPTION_RANGE, MAX_ADDRESS, RequestCode, RequestError
 from app.services.storage import Storage, StorageError, get_storage
@@ -199,12 +200,19 @@ def _detail_page(
     values: FormValues | None = None,
     form_error: str | None = None,
     choose: tuple[int, str] | None = None,
+    review_error: str | None = None,
+    review_values: tuple[str, str] | None = None,
 ) -> HTMLResponse:
-    """`choose` = (response id, phone as typed) to show again after a refused choice."""
+    """`choose` = (response id, phone as typed) to show again after a refused choice;
+    `review_values` = (rating, text as typed) likewise for a refused review."""
     view = requests.request_for_client(db, user, request_id, lang=current_lang(request))
     cards = requests.responses_for_client(db, user, request_id)
     done = request.query_params.get("done", "")
     context = _form_context(db, request) if view.editable else {}
+    review = reviews.review_for_request(db, user, request_id)
+    typed_rating, typed_text = review_values or (
+        (str(review.rating), review.text) if review else ("", "")
+    )
     return render(
         request,
         "pages/requests/detail_client.html",
@@ -222,8 +230,17 @@ def _detail_page(
         phone_prefill=requests.contact_phone_prefill(user) or "",
         choose_response=choose[0] if choose else None,
         choose_phone=choose[1] if choose else None,
+        review=review,
+        can_review=view.status == "completed" and review is None and is_active(user),
+        review_error=review_error,
+        review_rating=typed_rating,
+        review_text=typed_text,
+        review_text_range=reviews.TEXT_RANGE,
         **context,
     )
+
+
+detail_page = _detail_page  # the review forms show this page again when they refuse
 
 
 @router.get(NEW, name="request_new")

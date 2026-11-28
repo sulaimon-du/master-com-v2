@@ -11,7 +11,7 @@ from datetime import timedelta
 from decimal import Decimal
 from typing import Any, Literal
 
-from sqlalchemy import Select, and_, delete, or_, select
+from sqlalchemy import Select, and_, delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.time import local_today, utcnow
@@ -393,6 +393,13 @@ def complete_request(db: Session, user: User, request_id: int) -> JobRequest:
         raise RequestError("state")
     request.status = "completed"
     request.completed_at = utcnow()
+    # Once per request: only this master_chosen -> completed step gets here.
+    db.execute(
+        update(MasterProfile)
+        .where(MasterProfile.id == request.chosen_master_id)
+        .values(completed_requests_count=MasterProfile.completed_requests_count + 1)
+        .execution_options(synchronize_session="fetch")
+    )
     db.flush()
     jobs.enqueue(
         db, "review_prompt", {"request_id": request.id}, dedupe_key=f"review_prompt:{request.id}"

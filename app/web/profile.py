@@ -6,14 +6,17 @@ for signed-in users (the service leaves them out of the view for guests).
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 from app.core.db import DbSession
+from app.core.time import utcnow
 from app.models.user import User
-from app.services import masters, portfolio, seo
+from app.services import masters, portfolio, reviews, seo
 from app.services.portfolio import PortfolioError
+from app.services.reviews import MAX_REPLY, REPLY_EDIT_WINDOW, TEXT_RANGE
 from app.web.auth import notice_page
 from app.web.deps import current_lang, current_user
 from app.web.render import render
@@ -40,8 +43,27 @@ def _missing_items(codes: list[str]) -> list[MissingItem]:
     return [MissingItem(text_key=f"master.missing_{c}", href=FIX_LINKS.get(c)) for c in codes]
 
 
-@router.get("/m/{slug}", name="master_profile")
-def master_profile(slug: str, request: Request, db: DbSession, user: CurrentUser) -> HTMLResponse:
+MAX_PAGE_DIGITS = 6
+
+
+def _page_number(raw: str) -> int:
+    """`?page=` as typed; junk is page 1 (the service clamps a number out of range)."""
+    return int(raw) if raw.isascii() and raw.isdigit() and len(raw) <= MAX_PAGE_DIGITS else 1
+
+
+def profile_response(
+    request: Request,
+    db: Session,
+    user: User | None,
+    slug: str,
+    *,
+    page: int = 1,
+    status: int = 200,
+    reply_error: str | None = None,
+    reply_for: int | None = None,
+    reply_text: str = "",
+) -> HTMLResponse:
+    """The profile page; also what a refused reply shows again (`reply_*`: which review, why)."""
     master = masters.public_master(db, slug, user)
     if master is None:
         return notice_page(
@@ -51,10 +73,21 @@ def master_profile(slug: str, request: Request, db: DbSession, user: CurrentUser
     is_owner = user is not None and master.user_id == user.id
     missing = _missing_items(list(masters.missing_for_publish(db, master))) if is_owner else []
     notice = request.query_params.get("notice")
+    # Only after the visibility check above: `reviews_for_profile` does not make one.
+    review_page = reviews.reviews_for_profile(db, master.id, page)
+    ids = [r.id for r in review_page.items]
+    own = reviews.own_review_ids(db, user, ids) if user is not None else set()
+    now = utcnow()
+    reply_editable = {
+        r.id
+        for r in review_page.items
+        if r.master_replied_at is not None and now <= r.master_replied_at + REPLY_EDIT_WINDOW
+    }
     return render(
         request,
         "pages/master/profile.html",
         user=user,
+        status=status,
         profile=view,
         meta=seo.profile_meta(view, lang=current_lang(request)),
         is_owner=is_owner,
@@ -62,7 +95,26 @@ def master_profile(slug: str, request: Request, db: DbSession, user: CurrentUser
         missing=missing if view.is_draft or notice == "incomplete" else [],
         notice=notice if is_owner and notice in NOTICES else None,
         signin_next=f"/signin?next=/m/{view.slug}",
+        review_page=review_page,
+        own_reviews=own,
+        reply_editable=reply_editable,
+        reply_error=reply_error,
+        reply_for=reply_for,
+        reply_text=reply_text,
+        reply_max=MAX_REPLY,
+        review_text_range=TEXT_RANGE,
     )
+
+
+@router.get("/m/{slug}", name="master_profile")
+def master_profile(
+    slug: str,
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    page: Annotated[str, Query()] = "1",
+) -> HTMLResponse:
+    return profile_response(request, db, user, slug, page=_page_number(page))
 
 
 @router.get("/m/{slug}/c/{collection_id}", name="public_collection")
