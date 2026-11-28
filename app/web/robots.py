@@ -22,6 +22,7 @@ DISALLOW = (
     "/password/",
     "/confirm",
     "/partials/",
+    "/admin",
 )
 
 

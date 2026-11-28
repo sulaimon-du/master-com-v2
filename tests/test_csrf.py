@@ -72,7 +72,12 @@ def test_every_post_route_checks_csrf() -> None:
     app = create_app(get_settings())
     posts = [route for route in _api_routes(app.routes) if "POST" in route.methods]
     assert len(posts) >= 9, "expected the nine auth POST routes"
+    # The admin catch-alls take every method only to answer 404 (never 405, never a CSRF 403
+    # that would reveal the area); they read no input and change nothing.
+    no_ops = {"admin_not_found", "admin_root_not_found"}
     for route in posts:
+        if route.name in no_ops:
+            continue
         checks = [d.call for d in route.dependant.dependencies]
         assert verify_csrf in checks, f"{route.path} has no CSRF check"
 

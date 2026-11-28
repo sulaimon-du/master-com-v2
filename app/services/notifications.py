@@ -32,7 +32,7 @@ from app.core.i18n import normalize_lang, translate
 from app.core.time import LOCAL_TZ, utcnow
 from app.models import JobRequest, JobResponse, MasterProfile, User
 from app.models.jobs import CHANNELS, EVENTS, NOTIFY, PREF_EVENTS, Job, NotificationPref
-from app.services import feed, jobs, telegram_send
+from app.services import admin_auth, feed, jobs, telegram_send
 from app.services import requests as request_svc
 from app.services.auth import is_active
 from app.services.email import EmailSender, OutgoingEmail, get_email_sender
@@ -342,9 +342,11 @@ def handle_notify(db: Session, payload: dict[str, Any]) -> None:
 
 
 def install() -> None:
-    """Register the notification handlers with the job runner."""
+    """Register the notification handlers (and the admin sign-in code) with the job runner."""
     jobs.register("new_request", fan_out_new_request)
     for event in EVENTS:
         if event != "new_request":
             jobs.register(event, handle_event(event))
     jobs.register(NOTIFY, handle_notify)
+    # The admin sign-in code is made and sent only here, in the worker (R-021, spec Part 1).
+    jobs.register("admin_code", admin_auth.handle_admin_code)

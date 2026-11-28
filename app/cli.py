@@ -1,4 +1,8 @@
-"""Owner commands until the admin panel exists (week 10).
+"""Owner commands.
+
+    uv run python -m app.cli admin grant <email>
+    uv run python -m app.cli admin revoke <email>
+    uv run python -m app.cli admin emergency-code <email>
 
     uv run python -m app.cli claims list
     uv run python -m app.cli claims approve <id>
@@ -17,6 +21,7 @@ On staging (no shell on Render free) the same decision is one statement in the N
 """
 
 import argparse
+import getpass
 import sys
 
 from sqlalchemy.engine import make_url
@@ -24,7 +29,8 @@ from sqlalchemy.engine import make_url
 from app.core.config import Settings, get_settings
 from app.core.db import get_sessionmaker
 from app.models.user import User
-from app.services import auth, jobs, search_index
+from app.schemas.auth import PASSWORD_MAX, PASSWORD_MIN
+from app.services import admin_auth, auth, jobs, search_index
 from app.services.storage import get_storage
 from app.worker import loop, periodic
 
@@ -96,6 +102,54 @@ def run_demo(args: argparse.Namespace) -> int:
         return 0
 
 
+ADMIN_ERRORS = {
+    "not_found": "no account with this email",
+    "inactive": "the account is blocked or deleted",
+    "no_telegram": "link Telegram to this account first: the sign-in code is sent there",
+    "not_admin": "this account is not an admin (or is blocked, or has no Telegram)",
+    "no_challenge": "no sign-in is waiting: enter the email and password at /admin/signin "
+    "first, then run this again within 5 minutes",
+}
+
+
+def _ask_password() -> str | None:
+    """Ask twice without echo. Never printed or logged."""
+    first = getpass.getpass("New admin password: ")
+    if not PASSWORD_MIN <= len(first) <= PASSWORD_MAX:
+        print(f"the password needs {PASSWORD_MIN}-{PASSWORD_MAX} characters", file=sys.stderr)
+        return None
+    if getpass.getpass("Repeat it: ") != first:
+        print("the passwords differ; nothing was changed", file=sys.stderr)
+        return None
+    return first
+
+
+def run_admin(args: argparse.Namespace) -> int:
+    """Grant or revoke admin rights, or print an emergency sign-in code (spec Part 1)."""
+    password = _ask_password() if args.action == "grant" else None
+    if args.action == "grant" and password is None:
+        return 1
+    with get_sessionmaker()() as db:
+        try:
+            if args.action == "grant":
+                assert password is not None  # noqa: S101
+                admin_auth.grant(db, args.email, password)
+                message = "admin rights granted; every session of the account was ended"
+            elif args.action == "revoke":
+                admin_auth.revoke(db, args.email)
+                message = "admin rights revoked; every session of the account was ended"
+            else:
+                code = admin_auth.emergency_code(db, args.email)
+                message = f"one-time code (5 minutes, shown only now): {code}"
+        except admin_auth.AdminAuthError as exc:
+            db.rollback()
+            print(ADMIN_ERRORS.get(exc.code, exc.code), file=sys.stderr)
+            return 1
+        db.commit()
+    print(message)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     groups = parser.add_subparsers(dest="group", required=True)
@@ -114,7 +168,13 @@ def main(argv: list[str] | None = None) -> int:
     demo_actions = demo_cmd.add_subparsers(dest="action", required=True)
     demo_actions.add_parser("seed").add_argument("--count", type=int, default=DEMO_COUNT)
     demo_actions.add_parser("remove")
+    admin_cmd = groups.add_parser("admin", help="Admin rights and sign-in (week 10)")
+    admin_actions = admin_cmd.add_subparsers(dest="action", required=True)
+    for name in ("grant", "revoke", "emergency-code"):
+        admin_actions.add_parser(name).add_argument("email")
     args = parser.parse_args(argv)
+    if args.group == "admin":
+        return run_admin(args)
     if args.group == "demo":
         return run_demo(args)
 

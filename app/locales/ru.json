@@ -535,5 +535,19 @@
   "notify.expiry_reminder": "Ваша заявка закроется через 3 дня: {summary}. Если она больше не нужна — закройте её; потом можно создать новую.",
   "notify.expiry_reminder.subject": "Заявка скоро закроется",
   "notify.done_check": "Мастер уже выполнил работу по заявке? {summary}. Отметьте «Работа выполнена» или закройте заявку на её странице.",
-  "notify.done_check.subject": "Работа выполнена?"
+  "notify.done_check.subject": "Работа выполнена?",
+  "admin.title": "Админка",
+  "admin.signin_title": "Вход в админку",
+  "admin.signin_submit": "Дальше",
+  "admin.signin_wrong": "Неверная почта или пароль.",
+  "admin.code_title": "Код из Telegram",
+  "admin.code_hint": "Бот прислал вам код из 6 цифр. Если бот спал, код может прийти через минуту. Код действует 5 минут, можно ошибиться не больше 5 раз.",
+  "admin.code_label": "Код",
+  "admin.code_submit": "Войти",
+  "admin.code_wrong": "Код неверный или устарел. Попробуйте ещё раз или войдите заново.",
+  "admin.code_restart": "Войти заново",
+  "admin.code_message": "Код для входа в админку UstoiMan: {code}\n\nДействует 5 минут. Если вы не входили, никому его не сообщайте и смените пароль.",
+  "admin.signout": "Выйти из админки",
+  "admin.dashboard_title": "Обзор",
+  "admin.dashboard_hello": "Вы вошли как {name}."
 }

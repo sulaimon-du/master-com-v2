@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**537 texts, 441 drafts to check.**
+**551 texts, 455 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -51,6 +51,20 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `account.telegram_not_linked` | не привязан | пайваст нашудааст | draft |
 | `account.telegram_unavailable` | Вход через Telegram сейчас недоступен. | Воридшавӣ бо Telegram ҳоло дастрас нест. | draft |
 | `account.title` | Аккаунт | Ҳисоб | approved |
+| `admin.code_hint` | Бот прислал вам код из 6 цифр. Если бот спал, код может прийти через минуту. Код действует 5 минут, можно ошибиться не больше 5 раз. | Бот ба шумо рамзи 6-рақама фиристод. Агар бот хоб бошад, рамз метавонад баъд аз як дақиқа ояд. Рамз 5 дақиқа амал мекунад, на бештар аз 5 бор хато кардан мумкин аст. | draft |
+| `admin.code_label` | Код | Рамз | draft |
+| `admin.code_message` | Код для входа в админку UstoiMan: {code}  Действует 5 минут. Если вы не входили, никому его не сообщайте и смените пароль. | Рамз барои воридшавӣ ба идоракунии UstoiMan: {code}  5 дақиқа амал мекунад. Агар шумо ворид нашуда бошед, онро ба касе нагӯед ва рамзи худро иваз кунед. | draft |
+| `admin.code_restart` | Войти заново | Аз нав ворид шудан | draft |
+| `admin.code_submit` | Войти | Ворид шудан | draft |
+| `admin.code_title` | Код из Telegram | Рамз аз Telegram | draft |
+| `admin.code_wrong` | Код неверный или устарел. Попробуйте ещё раз или войдите заново. | Рамз нодуруст ё кӯҳна аст. Боз кӯшиш кунед ё аз нав ворид шавед. | draft |
+| `admin.dashboard_hello` | Вы вошли как {name}. | Шумо ҳамчун {name} ворид шудед. | draft |
+| `admin.dashboard_title` | Обзор | Шарҳ | draft |
+| `admin.signin_submit` | Дальше | Минбаъд | draft |
+| `admin.signin_title` | Вход в админку | Воридшавӣ ба идоракунӣ | draft |
+| `admin.signin_wrong` | Неверная почта или пароль. | Почта ё рамз нодуруст аст. | draft |
+| `admin.signout` | Выйти из админки | Баромадан аз идоракунӣ | draft |
+| `admin.title` | Админка | Идоракунӣ | draft |
 | `app.name` | UstoiMan | UstoiMan | approved |
 | `bot.ask_phone` | Нажмите кнопку ниже и поделитесь своим номером телефона. | Тугмаи поёнро пахш карда, рақами телефони худро фиристед. | draft |
 | `bot.cancelled` | Отменено. Ничего не изменилось. | Бекор карда шуд. Ҳеҷ чиз тағйир наёфт. | draft |

@@ -22,7 +22,7 @@ from app.models.auth import AuthSession, AuthToken, OAuthFlow, TelegramSignin
 from app.models.jobs import PERIODIC_KINDS, PURGE_AUTH, REQUEST_EXPIRY, REQUEST_STALE, Job
 from app.models.request import JobRequest
 from app.services import jobs
-from app.services.auth import SESSION_IDLE
+from app.services.auth import ADMIN_SESSION_IDLE, SESSION_IDLE
 
 WINDOW = timedelta(minutes=10)
 # C4: an open request, from `opened_at` (creation or the last reopen).
@@ -131,12 +131,18 @@ def stale_requests(db: Session, now: datetime) -> tuple[list[int], list[int]]:
 
 
 def purge_auth(db: Session, now: datetime) -> int:
-    """Delete expired sign-in rows: sessions past their absolute or idle limit, one-time links,
-    Google sign-in flows and Telegram sign-ins past `expires_at`. Returns the number deleted.
+    """Delete expired sign-in rows: sessions past their absolute or idle limit (admin sessions
+    idle for 30 minutes), one-time links, Google sign-in flows and Telegram sign-ins past
+    `expires_at`. Returns the number deleted.
     """
     statements = (
         delete(AuthSession).where(
-            (AuthSession.expires_at <= now) | (AuthSession.last_seen_at <= now - SESSION_IDLE)
+            (AuthSession.expires_at <= now)
+            | (AuthSession.last_seen_at <= now - SESSION_IDLE)
+            | (
+                (AuthSession.kind == "admin")
+                & (AuthSession.last_seen_at <= now - ADMIN_SESSION_IDLE)
+            )
         ),
         delete(AuthToken).where(AuthToken.expires_at <= now),
         delete(OAuthFlow).where(OAuthFlow.expires_at <= now),
