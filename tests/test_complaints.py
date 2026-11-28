@@ -211,11 +211,11 @@ def test_invisible_targets_are_404(web: TestClient, db: Session) -> None:
         report_url("master_profile", hidden.id),
         report_url("master_profile", draft.id),
         report_url("master_profile", blocked.id),
-        report_url("master_profile", 2**31 - 1),
+        report_url("master_profile", 2**62),
         report_url("request", someone_elses.id),
-        report_url("request", 2**31 - 1),
+        report_url("request", 2**62),
         report_url("review", hidden_review.id),
-        report_url("review", 2**31 - 1),
+        report_url("review", 2**62),
         report_url("chat_message", 1),  # not before week 10's chat tasks
         report_url("user", reporter.id),
         report_url("nonsense", 1),
@@ -579,7 +579,7 @@ def test_alert_is_dropped_when_it_no_longer_fits(
     for j in queued:
         notifications.handle_notify(db, j.payload)
     assert tg.sent == [] and mail.sent == []
-    for payload in ({"complaint_id": 2**31 - 1}, {"complaint_id": "x"}, {}):
+    for payload in ({"complaint_id": 2**62}, {"complaint_id": "x"}, {}):
         notifications.fan_out_admin_alert(db, payload)
     assert len(notify_jobs(db)) == len(queued)
 
@@ -613,7 +613,7 @@ def test_report_link_on_profile_and_master_request_pages(web: TestClient, db: Se
     request = fs.post(db, city_id=city.id)
     visitor = fs.user(db)
     guest = web.get(f"/m/{profile.slug}")
-    assert f'href="/report/master_profile/{profile.id}"' in guest.text
+    assert "/report/master_profile/" not in guest.text  # guests are not offered the link
     as_user(web, db, visitor)
     assert f'href="/report/master_profile/{profile.id}"' in web.get(f"/m/{profile.slug}").text
     as_user(web, db, owner)
@@ -643,3 +643,60 @@ def test_report_texts_exist_in_both_languages() -> None:
         "report.err.save",
     ):
         assert needed in ru and needed in tg, needed
+
+
+# --- dismissing a wrong_number complaint lifts its automatic hide -------------------------------
+
+
+def wrong_number(db: Session, profile: MasterProfile) -> Complaint:
+    return complaints.file(db, fs.user(db), "master_profile", profile.id, "wrong_number", None)
+
+
+def test_dismissing_wrong_number_makes_the_profile_visible_again(db: Session) -> None:
+    admin = an_admin(db)
+    profile = an_unclaimed(db)
+    row = wrong_number(db, profile)
+    assert profile.hidden_at is not None
+    moderation.resolve_complaint(db, admin, row.id, "dismissed", "номер верный")
+    assert profile.hidden_at is None
+    logged = db.scalars(
+        select(AdminAction.action)
+        .where(AdminAction.target_type == "master_profile", AdminAction.target_id == profile.id)
+        .order_by(AdminAction.id)
+    ).all()
+    assert list(logged) == ["auto_hide_wrong_number", "unhide_profile"]
+
+
+def test_resolving_wrong_number_keeps_the_profile_hidden(db: Session) -> None:
+    admin = an_admin(db)
+    profile = an_unclaimed(db)
+    row = wrong_number(db, profile)
+    moderation.resolve_complaint(db, admin, row.id, "resolved")
+    assert profile.hidden_at is not None
+
+
+def test_another_open_wrong_number_complaint_keeps_it_hidden(db: Session) -> None:
+    admin = an_admin(db)
+    profile = an_unclaimed(db)
+    first = wrong_number(db, profile)
+    # the profile is hidden now, so a second reporter cannot file; the row exists if both
+    # reported before the first hide
+    other = Complaint(
+        reporter_id=fs.user(db).id, master_profile_id=profile.id, reason="wrong_number"
+    )
+    db.add(other)
+    db.flush()
+    moderation.resolve_complaint(db, admin, first.id, "dismissed")
+    assert profile.hidden_at is not None
+    moderation.resolve_complaint(db, admin, other.id, "dismissed")
+    assert profile.hidden_at is None
+
+
+def test_an_admin_hide_is_not_undone_by_dismissing(db: Session) -> None:
+    admin = an_admin(db)
+    profile = an_unclaimed(db)
+    row = wrong_number(db, profile)
+    moderation.unhide_profile(db, admin, profile.id)
+    moderation.hide_profile(db, admin, profile.id, "по своей причине")
+    moderation.resolve_complaint(db, admin, row.id, "dismissed")
+    assert profile.hidden_at is not None

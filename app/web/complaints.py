@@ -26,7 +26,8 @@ router = APIRouter(include_in_schema=False)
 
 CurrentUser = Annotated[User | None, Depends(current_user)]
 
-MAX_ID_DIGITS = 9  # ids are 32-bit; longer digit strings can never match a row
+MAX_ID = 2**63 - 1  # ids are bigint; a bigger number can never be a row
+MAX_ID_DIGITS = 19
 SENT = "/report/sent"
 STATUS: dict[ComplaintCode, int] = {
     "not_found": 404,
@@ -65,7 +66,7 @@ TITLE_KEYS = {
 def _id(raw: str) -> int | None:
     raw = raw.strip()
     ok = raw.isascii() and raw.isdigit() and len(raw) <= MAX_ID_DIGITS
-    return int(raw) if ok and int(raw) >= 1 else None
+    return int(raw) if ok and 1 <= int(raw) <= MAX_ID else None
 
 
 def _path(target_type: str, target_id: str) -> str:

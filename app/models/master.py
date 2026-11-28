@@ -58,7 +58,7 @@ class MasterProfile(IdPk, Timestamps, Base):
     # Hidden by moderation, or after a "wrong number" report on an unclaimed profile (R-016).
     hidden_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    # Trust signals, recalculated by a background job (BRIEF §4.11, docs/DATA_MODEL.md).
+    # Trust signals, recomputed in the same transaction (Task 5, R-029; BRIEF §4.11).
     completed_requests_count: Mapped[int] = mapped_column(Integer, server_default="0")
     reviews_count: Mapped[int] = mapped_column(Integer, server_default="0")
     rating_avg: Mapped[Decimal | None] = mapped_column(Numeric(3, 2))

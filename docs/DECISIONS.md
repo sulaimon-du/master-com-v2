@@ -13,7 +13,7 @@ Supersedes the old 14_DECISIONS.md. The new brief is `redefinition/BRIEF.md`. Nu
 - No separate SPA. No public API in v1; JSON endpoints added when a mobile app is needed.
 
 ## R-003 Supporting libraries (2026-10-22)
-- Admin: SQLAdmin.
+- Admin: SQLAdmin (admin part superseded by R-029).
 - Images: Pillow.
 - Telegram bot: aiogram, run as a **separate process/container** (it is async-only). The web app sends notifications with plain sync HTTP calls to the Telegram Bot API, so the "no mixing" rule holds per process.
 
@@ -308,7 +308,7 @@ Design: `docs/superpowers/specs/2026-11-28-week-10-admin-reviews-chat-import-des
 7. **"Remove my data"** hides the unclaimed profile at once (like `wrong_number`) until the admin decides; a second pending request for the same profile merges into the first. `data_removal_requests` gets `resolved_by_id` and `resolution_note`.
 8. **Import duplicates:** a row is a duplicate if its phone equals any `source_phone`, any verified user phone or any profile contact phone/WhatsApp, or its `source_url` was imported before. The blocklist and duplicate checks run again at confirm.
 9. **Stack and brief changes:** BRIEF §4.12 notes that reference-data editing and "add a master manually with consent" move to after the v1 launch (followups); the seed keeps overwriting reference data (R-018's insert-only switch is postponed with admin editing). Reference data is read-only counts in the admin.
-10. **Admin alerts:** the `admin_alert` event (new complaint now; new removal request and pending import batch in later tasks) goes through the normal notify jobs on both channels (Telegram and email) to every active admin, shows on the dashboard and is not on the prefs page (saving the page never turns it off). The message says only that a complaint waits and links to `/admin/complaints`: no reporter, target or complaint text.
+10. **Admin alerts:** the `admin_alert` event (new complaint now; new removal request and pending import batch in later tasks) goes through the normal notify jobs on both channels (Telegram and email) to every active admin, shows on the dashboard and is not on the prefs page (saving the page never turns it off). Alerts also reach an admin without Telegram by email. The message says only that a complaint waits and links to `/admin/complaints`: no reporter, target or complaint text.
 11. **Ratings** are recomputed in the same transaction as the change (the old model comment "background job" is outdated).
 12. **Blocking or hiding a master does not change `responses_count`** of open requests (R-026 #13 stays as it is): the count means "responses received"; the client's list already leaves such masters out.
 
@@ -319,9 +319,9 @@ Design: `docs/superpowers/specs/2026-11-28-week-10-admin-reviews-chat-import-des
 16. **Public caches** (sitemap, SEO counts, home block) are process-local; every moderation write clears them when its transaction commits (a listener on the session), so a hidden profile leaves the sitemap at once on this process. Another process catches up when its cache entries expire.
 
 **Complaints (public side, Task 4)**
-17. **Where:** `GET/POST /report/{target_type}/{target_id}` (a normal site route, signed-in only: a guest goes to sign in and back; CSRF), linked as "Пожаловаться" from the master profile and from a request as a master sees it. Reviews get the link when the reviews page ships (Task 6), chat messages in Task 7. The client's own request page has no link: a client cannot report their own request, and no one else can open it.
+17. **Where:** `GET/POST /report/{target_type}/{target_id}` (a normal site route, signed-in only: a guest goes to sign in and back; CSRF), linked as "Пожаловаться" from the master profile (signed-in visitors only; guests do not see the link, and opening the form as a guest goes to sign-in) and from a request as a master sees it. Reviews get the link when the reviews page ships (Task 6), chat messages in Task 7. The client's own request page has no link: a client cannot report their own request, and no one else can open it.
 18. **Rules:** reasons `spam, fraud, insult, fake_photos, other` (`other` needs text; text up to 1000 characters), plus `wrong_number` only on unclaimed (imported) profiles; a target the reporter may not see is a 404 (a request only if it is in their feed or they answered it, a profile only if it is public); own content (own profile, own request, own review) is a 422 in words; one open complaint per (reporter, target) is a 409; **10 complaints a day** per user is a 429 (fixed 24 h window; only valid complaints count, so typos never use it up). The reporter's row is locked while filing, so two clicks cannot both pass.
-19. **`wrong_number` on an unclaimed profile hides it at once** through `moderation.hide_profile(db, None, ...)` as the system action `auto_hide_wrong_number`, until an admin resolves the complaint (R-016). Everything else is post-moderation (BRIEF §4.11): content stays up until the admin acts.
+19. **`wrong_number` on an unclaimed profile hides it at once** through `moderation.hide_profile(db, None, ...)` as the system action `auto_hide_wrong_number`, until an admin decides (R-016): resolving the complaint keeps it hidden; dismissing it unhides the profile again (logged as an admin action) when the latest hide was this automatic one and no other open `wrong_number` complaint about the profile exists; a profile an admin hid by hand stays hidden. Everything else is post-moderation (BRIEF §4.11): content stays up until the admin acts.
 20. **Each new complaint queues `admin_alert {complaint_id}`;** the job does nothing if the complaint is no longer open or the recipient is no longer an active admin when it runs.
 21. After sending, the person sees a short "complaint sent" page (`/report/sent`), not the target, because a `wrong_number` complaint has just hidden it.
 

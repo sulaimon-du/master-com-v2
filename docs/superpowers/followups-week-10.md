@@ -10,6 +10,7 @@ Minor findings from the per-task reviews of week 10, taken from the SDD ledger s
 - Task 3 M4: admin user search is a sequential `ILIKE '%…%'` on email and name; add a trigram index if the users table grows.
 - Task 3 M5: the admin request and review detail pages show full user text and the client's name (no address or phone); keep it that way when fields are added.
 - Task 4: a complaint has no unique database index for "one open complaint per reporter and target"; the service holds it with a lock on the reporter's row. A partial unique index per target column would make it independent of the code path.
+- Task 4: no two-session race test for duplicate complaints / the daily limit.
 - Task 4: the report link for a review (Task 6) and for a chat message (Task 7) is added with those features; `complaints.file` accepts `chat_message` once Task 7 adds the column.
 - Task 4: path ids that are not numbers on `/report/...` give a 404; the app-wide `RequestValidationError` handler (see weeks 8–9) is still open for the other routes.
 

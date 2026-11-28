@@ -252,7 +252,7 @@ It combines three things:
 | Web | FastAPI, **sync** routes only |
 | Database | PostgreSQL, SQLAlchemy 2.0, Alembic |
 | Pages | Jinja2 + HTMX + Alpine.js + Tailwind (CLI build) |
-| Admin | SQLAdmin |
+| Admin | own pages (Jinja + HTMX), R-029 |
 | Images | Pillow → Cloudflare R2 |
 | Telegram bot | aiogram, separate process |
 | Search | Postgres full-text search + `pg_trgm` |

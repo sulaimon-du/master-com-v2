@@ -298,7 +298,46 @@ def resolve_complaint(
     db.flush()
     action = "resolve_complaint" if status == "resolved" else "dismiss_complaint"
     log(db, admin, action, "complaint", complaint.id, note)
+    if status == "dismissed":
+        _undo_wrong_number_hide(db, admin, complaint, note)
     return complaint
+
+
+def _undo_wrong_number_hide(
+    db: Session, admin: User, complaint: Complaint, note: str | None
+) -> None:
+    """A dismissed `wrong_number` complaint lifts its own automatic hide, so a false report
+    does not hide an imported profile for good. Only when the profile is still hidden, the
+    latest hide of it was the automatic one (never an admin's), and no other open
+    `wrong_number` complaint about it waits."""
+    profile_id = complaint.master_profile_id
+    if complaint.reason != "wrong_number" or profile_id is None:
+        return
+    profile = db.get(MasterProfile, profile_id)
+    if profile is None or profile.hidden_at is None:
+        return
+    last_hide = db.scalar(
+        select(AdminAction.action)
+        .where(
+            AdminAction.target_type == "master_profile",
+            AdminAction.target_id == profile_id,
+            AdminAction.action.in_(("hide_profile", *SYSTEM_ACTIONS)),
+        )
+        .order_by(AdminAction.id.desc())
+        .limit(1)
+    )
+    if last_hide != "auto_hide_wrong_number":
+        return
+    still_open = db.scalar(
+        select(Complaint.id).where(
+            Complaint.master_profile_id == profile_id,
+            Complaint.reason == "wrong_number",
+            Complaint.status == "open",
+            Complaint.id != complaint.id,
+        )
+    )
+    if still_open is None:
+        unhide_profile(db, admin, profile_id, note)
 
 
 # --- read side: dashboard ---------------------------------------------------------------------
