@@ -13,7 +13,7 @@ Supersedes the old 14_DECISIONS.md. The new brief is `redefinition/BRIEF.md`. Nu
 - No separate SPA. No public API in v1; JSON endpoints added when a mobile app is needed.
 
 ## R-003 Supporting libraries (2026-10-22)
-- Admin: SQLAdmin.
+- Admin: SQLAdmin (admin part superseded by R-029).
 - Images: Pillow.
 - Telegram bot: aiogram, run as a **separate process/container** (it is async-only). The web app sends notifications with plain sync HTTP calls to the Telegram Bot API, so the "no mixing" rule holds per process.
 
@@ -292,6 +292,38 @@ Spec `docs/superpowers/specs/2026-11-26-requests-responses-notifications-design.
 - **Masters block** ("Мастера", after "Как это работает"): up to **8** visible masters from the search service (`search(..., limit=8)`, sort `rating`), so visibility rules are never duplicated and cards never carry contacts. Compact card: h3 title, headline up to 2 lines, at most 2 specialties and 3 photos. Grid 1 / 2 (md) / 4 (lg) columns; cards are equal height from md up (on one column, equal height would only add empty space). Empty state text and a "Все мастера →" link to `/search` with the same filters.
 - **Quick filters:** "Все" + the **top 4 cities by visible masters** (`counts_by_city`, each master counted once, cached 10 minutes like the SEO counts; ties keep catalog order) + a "Свободны сейчас" toggle (`available=1`). Chips are plain links `/?m_city=<slug>&m_available=1#masters` (work without JS), enhanced with HTMX: `hx-get /partials/home-masters?city=&available=`, `hx-push-url` the home URL. The active chip has `aria-current="true"`. A city that is not one of the chips (unknown, inactive or outside the top 4) and any `available` other than `1` fall back to "all", never an error.
 - **Fragment** `GET /partials/home-masters` returns the whole block below the heading (chips, tiles, "all masters" link), not only the tiles, so the active chip and the "all masters" link stay in step after a swap. It is `no-store` like every page and disallowed in production `robots.txt` (`/partials/`). The home page itself is not cached (`no-store`), so the filtered view always matches its URL.
+
+## R-029 Admin panel, moderation and week 10 (2026-11-28; owner chose the admin approach, details Claude's calls, owner to confirm)
+Design: `docs/superpowers/specs/2026-11-28-week-10-admin-reviews-chat-import-design.md`. This entry records every call the builder check settled.
+
+**Admin area (owner's choices)**
+1. **Own admin pages (Jinja + HTMX), not SQLAdmin** (owner, option C): strict CSP everywhere, one security model, every action through a service. Replaces the "Admin: SQLAdmin" line of the stack and BRIEF §4.12 (CLAUDE.md and the BRIEF note updated). Costs more work and gives fewer table conveniences: only the screens moderation needs.
+2. **Second factor (owner, option 2):** password plus a one-time code from our Telegram bot. The sign-in creates a challenge row and a job `admin_code`; only the worker (the bot service, R-021: the only process with the token) makes the 6-digit code, stores its HMAC and sends it, so the code never passes through the site, a log or a job payload. 5 minutes, 5 attempts, constant-time compare. `admin grant` refuses a user without a linked Telegram. Emergency fallback: `python -m app.cli admin emergency-code <email>` (logged in `admin_actions`).
+3. **Admin session** is a separate kind of session (`auth_sessions.kind` = `site` / `admin`), its own `__Host-` cookie, 8 h absolute and 30 min idle, rotated at sign-in, independent of site sign-out; blocking or revoking an admin ends both kinds. Non-admins and guests get 404 on every `/admin` path, `X-Robots-Tag: noindex`, `/admin` disallowed in `robots.txt`.
+
+**Claude's calls**
+4. **Chat photos** are stored like request photos (unguessable key in the public bucket, R-026 #6) and shown only on the access-checked chat page; no second bucket in v1. "Private" means "never linked outside the thread", not "unreachable by URL". Revisit with a private bucket before launch if needed.
+5. **Masters not chosen** keep a read-only thread once the client chooses another master; only the chosen master's thread stays writable (through `completed`).
+6. **The admin password** is set by `python -m app.cli admin grant <email>` (prompts for a new password, Argon2id) and **is the site password** of that account: Telegram-only and Google-only accounts gain email sign-in by it, and a site password reset also resets the admin's first factor. The code from the bot is the second factor, not a second password.
+7. **"Remove my data"** hides the unclaimed profile at once (like `wrong_number`) until the admin decides; a second pending request for the same profile merges into the first. `data_removal_requests` gets `resolved_by_id` and `resolution_note`.
+8. **Import duplicates:** a row is a duplicate if its phone equals any `source_phone`, any verified user phone or any profile contact phone/WhatsApp, or its `source_url` was imported before. The blocklist and duplicate checks run again at confirm.
+9. **Stack and brief changes:** BRIEF §4.12 notes that reference-data editing and "add a master manually with consent" move to after the v1 launch (followups); the seed keeps overwriting reference data (R-018's insert-only switch is postponed with admin editing). Reference data is read-only counts in the admin.
+10. **Admin alerts:** the `admin_alert` event (new complaint now; new removal request and pending import batch in later tasks) goes through the normal notify jobs on both channels (Telegram and email) to every active admin, shows on the dashboard and is not on the prefs page (saving the page never turns it off). Alerts also reach an admin without Telegram by email. The message says only that a complaint waits and links to `/admin/complaints`: no reporter, target or complaint text.
+11. **Ratings** are recomputed in the same transaction as the change (the old model comment "background job" is outdated).
+12. **Blocking or hiding a master does not change `responses_count`** of open requests (R-026 #13 stays as it is): the count means "responses received"; the client's list already leaves such masters out.
+
+**Security notes**
+13. **The real exposure is the bot's `DATABASE_URL`:** whoever holds it can read or write the database, admin tables included. `ADMIN_CODE_SECRET` (a dedicated secret, at least 32 characters, on the site and the bot only, and the site fails closed without it) is defence in depth, not the main wall. The bot service keeps its own generated `SECRET_KEY`.
+14. **Lockout recovery:** the per-email sign-in limit could be used to lock an admin out, so `python -m app.cli admin unlock <email>` clears the limiter row (audited in `admin_actions`).
+15. **System actions:** `admin_actions.admin_id` is NULL for what the system does on its own (an automatic hide after a `wrong_number` complaint or a removal request, `auto_hide_wrong_number` / `auto_hide_removal_request`); the dashboard shows them as "Система".
+16. **Public caches** (sitemap, SEO counts, home block) are process-local; every moderation write clears them when its transaction commits (a listener on the session), so a hidden profile leaves the sitemap at once on this process. Another process catches up when its cache entries expire.
+
+**Complaints (public side, Task 4)**
+17. **Where:** `GET/POST /report/{target_type}/{target_id}` (a normal site route, signed-in only: a guest goes to sign in and back; CSRF), linked as "Пожаловаться" from the master profile (signed-in visitors only; guests do not see the link, and opening the form as a guest goes to sign-in) and from a request as a master sees it. Reviews get the link when the reviews page ships (Task 6), chat messages in Task 7. The client's own request page has no link: a client cannot report their own request, and no one else can open it.
+18. **Rules:** reasons `spam, fraud, insult, fake_photos, other` (`other` needs text; text up to 1000 characters), plus `wrong_number` only on unclaimed (imported) profiles; a target the reporter may not see is a 404 (a request only if it is in their feed or they answered it, a profile only if it is public); own content (own profile, own request, own review) is a 422 in words; one open complaint per (reporter, target) is a 409; **10 complaints a day** per user is a 429 (fixed 24 h window; only valid complaints count, so typos never use it up). The reporter's row is locked while filing, so two clicks cannot both pass.
+19. **`wrong_number` on an unclaimed profile hides it at once** through `moderation.hide_profile(db, None, ...)` as the system action `auto_hide_wrong_number`, until an admin decides (R-016): resolving the complaint keeps it hidden; dismissing it unhides the profile again (logged as an admin action) when the latest hide was this automatic one and no other open `wrong_number` complaint about the profile exists; a profile an admin hid by hand stays hidden. Everything else is post-moderation (BRIEF §4.11): content stays up until the admin acts.
+20. **Each new complaint queues `admin_alert {complaint_id}`;** the job does nothing if the complaint is no longer open or the recipient is no longer an active admin when it runs.
+21. After sending, the person sees a short "complaint sent" page (`/report/sent`), not the target, because a `wrong_number` complaint has just hidden it.
 
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); final name and domain still open.

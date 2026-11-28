@@ -13,7 +13,9 @@ from app.core.monitoring import init_sentry
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.web import (
     account,
+    admin,
     auth,
+    complaints,
     feed,
     master,
     media,
@@ -79,9 +81,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(search.router)
     app.include_router(requests.router)
     app.include_router(feed.router)
+    app.include_router(complaints.router)
     app.include_router(media.router)
     app.include_router(robots.router)
     app.include_router(sitemap.router)
+    app.include_router(admin.router)
     # Last: `/<city>/<specialty>` would otherwise shadow any two-segment path (spec D4).
     app.include_router(seo.router)
     app.add_exception_handler(CSRFError, csrf_failed)

@@ -16,12 +16,14 @@ DISALLOW = (
     "/requests/",
     "/feed",
     "/responses/",
+    "/report/",
     "/auth/",
     "/signin",
     "/register",
     "/password/",
     "/confirm",
     "/partials/",
+    "/admin",
 )
 
 

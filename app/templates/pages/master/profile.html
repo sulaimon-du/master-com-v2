@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "partials/profile_collections.html" as pc with context %}
+{% import "partials/report_link.html" as rl with context %}
 {% block content %}
 <article class="mx-auto grid max-w-2xl gap-6">
   {% if notice == 'published' %}
@@ -69,6 +70,7 @@
   {{ pc.grid(profile, is_owner) }}
 
   <p class="text-sm text-muted">{{ t('profile.since', date=profile.since.strftime('%d.%m.%Y')) }}</p>
+  {% if user and not is_owner and profile_id is defined %}<p>{{ rl.report_link('master_profile', profile_id) }}</p>{% endif %}
   {% if is_owner %}<p><a class="btn btn-secondary no-underline" href="/master/edit">{{ t('account.master_edit') }}</a></p>{% endif %}
 </article>
 {% endblock %}

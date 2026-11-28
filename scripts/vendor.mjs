@@ -17,6 +17,7 @@ copyFileSync(nm("@alpinejs", "csp", "dist", "cdn.min.js"), out("js", "alpine-csp
 
 // Our own small Alpine components (CSP build: no inline code, so they live in static files).
 copyFileSync(join(root, "assets", "js", "gallery.js"), out("js", "gallery.js"));
+copyFileSync(join(root, "assets", "js", "admin.js"), out("js", "admin.js"));
 
 // Subsets we need: cyrillic-ext carries the Tajik letters ғ ӣ қ ӯ ҳ ҷ.
 const SUBSETS = ["cyrillic-ext", "cyrillic", "latin-ext", "latin"];

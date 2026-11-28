@@ -1,0 +1,19 @@
+{% extends "admin/panel.html" %}
+{% block title %}{{ t('admin.review_title', id=view.id|string) }} · {{ app_name }}{% endblock %}
+{% block panel %}
+<section class="grid gap-4">
+  <h1 class="text-4xl">{{ t('admin.review_title', id=view.id|string) }}</h1>
+  <dl class="card grid gap-2 sm:grid-cols-2">
+    <div><dt class="text-sm text-muted">{{ t('admin.master') }}</dt><dd>
+      <a class="link" href="{{ url_for('admin_profile', target_id=view.master_id).path }}">{{ view.master_name }}</a></dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.author') }}</dt><dd>
+      <a class="link" href="{{ url_for('admin_user', user_id=view.author_id).path }}">{{ view.author_name or t('admin.deleted_user') }}</a></dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.request') }}</dt><dd>
+      <a class="link" href="{{ url_for('admin_request', target_id=view.request_id).path }}">#{{ view.request_id }}</a></dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.rating') }}</dt><dd>{{ view.rating }} / 5</dd></div>
+  </dl>
+  <p class="card whitespace-pre-line break-words">{{ view.text }}</p>
+  {% if view.master_reply %}<p class="card whitespace-pre-line break-words"><span class="text-sm text-muted">{{ t('admin.master_reply') }}:</span> {{ view.master_reply }}</p>{% endif %}
+  {% include "admin/_box.html" %}
+</section>
+{% endblock %}

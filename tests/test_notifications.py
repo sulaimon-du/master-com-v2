@@ -266,6 +266,14 @@ def test_an_opt_out_on_one_channel_keeps_the_other(db: Session, scene) -> None:
     assert _channels(db, owner, "new_request") == ["telegram"]
 
 
+def test_saving_the_prefs_page_never_turns_off_admin_alerts(db: Session, scene) -> None:
+    _, owner, _, _ = scene
+    notifications.save_prefs(db, owner.id, set())
+    switches = notifications.prefs(db, owner.id)
+    assert all(switches[("admin_alert", c)] for c in CHANNELS)
+    assert not any(on for (e, _), on in switches.items() if e != "admin_alert")
+
+
 def _old_notifications(db: Session, user: User, n: int, at: datetime) -> None:
     db.add_all(
         Job(
@@ -578,7 +586,7 @@ def test_save_prefs_overwrites_the_users_own_switches_only(db: Session) -> None:
     notifications.save_prefs(db, a.id, set())
     notifications.save_prefs(db, a.id, {("chosen", "email")})
     mine = notifications.prefs(db, a.id)
-    assert [k for k, on in mine.items() if on] == [("chosen", "email")]
+    assert [k for k, on in mine.items() if on and k[0] != "admin_alert"] == [("chosen", "email")]
     assert all(notifications.prefs(db, b.id).values())
 
 

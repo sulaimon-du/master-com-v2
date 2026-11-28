@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from sqlalchemy import case, func
+from sqlalchemy import case, delete, func
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -30,3 +30,8 @@ def allow(db: Session, scope: str, identity: str, *, limit: int, window: timedel
     )
     hits = db.execute(stmt).scalar_one()
     return hits <= limit
+
+
+def forget(db: Session, scope: str, identity: str) -> None:
+    """Drop the counter of one scope and identity (an owner's unlock)."""
+    db.execute(delete(RateLimit).where(RateLimit.key_hash == hash_token(f"{scope}:{identity}")))

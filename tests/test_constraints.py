@@ -14,10 +14,14 @@ from sqlalchemy.orm import Session
 
 from app.core.db import Base
 from app.models import (
+    AdminAction,
+    AdminLoginChallenge,
+    AuthSession,
     AuthToken,
     Category,
     City,
     Complaint,
+    DataRemovalRequest,
     District,
     ImportBlocklist,
     Job,
@@ -633,6 +637,96 @@ def test_telegram_signin_token_hash_is_unique(db: Session) -> None:
 
     accept(db, signin())
     reject(db, "uq_telegram_signins_token_hash", signin())
+
+
+# ---- admin: sessions, sign-in codes and the audit log (week 10) ----
+
+
+def _session(owner: User, n: int, **kw) -> AuthSession:
+    return AuthSession(
+        user_id=owner.id, token_hash=f"{n:064x}", last_seen_at=NOW, expires_at=NOW, **kw
+    )
+
+
+def test_session_kind_is_site_or_admin(db: Session, client_user: User) -> None:
+    site = _session(client_user, 1)
+    accept(db, site, _session(client_user, 2, kind="admin"))
+    db.refresh(site)
+    assert site.kind == "site"
+    reject(db, "ck_auth_sessions_kind", _session(client_user, 3, kind="root"))
+
+
+def _challenge(admin: User, **kw) -> AdminLoginChallenge:
+    return AdminLoginChallenge(admin_id=admin.id, expires_at=NOW, **kw)
+
+
+def test_admin_code_attempts_are_0_to_5(db: Session, client_user: User) -> None:
+    fresh = _challenge(client_user)
+    accept(db, fresh, _challenge(client_user, attempts=5))
+    db.refresh(fresh)
+    assert (fresh.attempts, fresh.code_hmac, fresh.used_at) == (0, None, None)
+    reject(db, "ck_admin_login_challenges_attempts_range", _challenge(client_user, attempts=6))
+    reject(db, "ck_admin_login_challenges_attempts_range", _challenge(client_user, attempts=-1))
+
+
+def test_admin_code_is_kept_only_as_a_hex_hmac(db: Session, client_user: User) -> None:
+    accept(db, _challenge(client_user, code_hmac="0f" * 32))
+    reject(
+        db, "ck_admin_login_challenges_code_hmac_hex", _challenge(client_user, code_hmac="123456")
+    )
+    accept(db, _challenge(client_user, code_key_fp="0a1b2c3d"))
+    bad_fp = _challenge(client_user, code_key_fp="x" * 8)
+    reject(db, "ck_admin_login_challenges_code_key_fp_hex", bad_fp)
+
+
+def _action(admin: User, **kw) -> AdminAction:
+    return AdminAction(
+        **{"admin_id": admin.id, "action": "hide_profile", "target_type": "master_profile"}
+        | {"target_id": 1}
+        | kw
+    )
+
+
+@pytest.mark.parametrize(
+    "target_type",
+    [
+        "user",
+        "master_profile",
+        "request",
+        "review",
+        "chat_message",
+        "complaint",
+        "removal_request",
+        "import_batch",
+    ],
+)
+def test_admin_action_accepts_every_target_type(
+    db: Session, client_user: User, target_type: str
+) -> None:
+    accept(db, _action(client_user, target_type=target_type))
+
+
+def test_admin_action_rules(db: Session, client_user: User) -> None:
+    reject(db, "ck_admin_actions_target_type", _action(client_user, target_type="city"))
+    reject(db, "ck_admin_actions_action_not_blank", _action(client_user, action=" "))
+
+
+def test_admin_alert_is_a_known_event(db: Session, client_user: User) -> None:
+    accept(
+        db,
+        NotificationPref(
+            user_id=client_user.id, event="admin_alert", channel="email", enabled=True
+        ),
+    )
+
+
+def test_removal_request_records_who_resolved_it(db: Session, client_user: User) -> None:
+    removal = DataRemovalRequest(
+        status="rejected", resolved_at=NOW, resolved_by_id=client_user.id, resolution_note="Owner"
+    )
+    accept(db, removal)
+    db.refresh(removal)
+    assert (removal.resolved_by_id, removal.resolution_note) == (client_user.id, "Owner")
 
 
 # ---- search index and place synonyms ----

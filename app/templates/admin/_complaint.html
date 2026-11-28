@@ -1,0 +1,28 @@
+{# One open complaint with its resolve / dismiss form; HTMX swaps the whole item. #}
+<li id="complaint-{{ c.id }}" class="card grid gap-3">
+  {% if row_error %}<p role="alert" class="notice notice-error">{{ t(row_error) }}</p>{% endif %}
+  <div class="grid gap-1">
+    <span class="text-sm text-muted">#{{ c.id }} · {{ c.created_at.strftime('%Y-%m-%d %H:%M') }} · {{ t('admin.reporter') }}: {{ c.reporter_name or t('admin.deleted_user') }}</span>
+    <span class="font-semibold">{% set key = 'admin.reason.' ~ c.reason %}{{ t(key) }}</span>
+    {% if c.text %}<p class="break-words">{{ c.text }}</p>{% endif %}
+    <p class="break-words">{% set key = 'admin.target.' ~ c.target_type %}{{ t(key) }}: <a class="link" href="{{ c.target_url }}">{{ c.target_label }}</a>
+      {% if c.target_hidden %}<span class="pill">{{ t('admin.state_hidden') }}</span>{% endif %}</p>
+  </div>
+  {% set action = url_for('admin_complaint_resolve', complaint_id=c.id).path %}
+  <form method="post" action="{{ action }}" hx-post="{{ action }}" hx-target="#complaint-{{ c.id }}" hx-swap="outerHTML" class="grid gap-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="page" value="{{ page_no }}">
+    <label for="note-{{ c.id }}" class="text-sm font-semibold">{{ t('admin.note') }}</label>
+    <textarea id="note-{{ c.id }}" name="note" rows="2" maxlength="1000" class="input"></textarea>
+    <label for="also-{{ c.id }}" class="text-sm font-semibold">{{ t('admin.also') }}</label>
+    <select id="also-{{ c.id }}" name="also" class="input">
+      <option value="">{{ t('admin.also_none') }}</option>
+      {% if not c.target_hidden %}<option value="hide">{{ t('admin.also_hide') }}</option>{% endif %}
+      {% if c.can_block %}<option value="block">{{ t('admin.also_block') }}</option>{% endif %}
+    </select>
+    <div class="flex flex-wrap gap-2">
+      <button class="btn btn-primary" type="submit" name="status" value="resolved">{{ t('admin.resolve') }}</button>
+      <button class="btn btn-secondary" type="submit" name="status" value="dismissed">{{ t('admin.dismiss') }}</button>
+    </div>
+  </form>
+</li>

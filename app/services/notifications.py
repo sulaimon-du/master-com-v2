@@ -13,6 +13,9 @@ is hidden or gone, the recipient or the other side is blocked or deleted, or the
 fits (a withdrawn response, a request closed meanwhile, ...). Handlers never commit: the job
 runner commits under the job's row lock.
 
+`admin_alert` (a new complaint) goes to every active admin on every channel they can be
+reached on; it is not on the prefs page and its message names no one and quotes nothing.
+
 Messages carry the event, the specialties and place of the request and a link to its page;
 never an address, a phone or an email of the other side.
 """
@@ -30,9 +33,9 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.i18n import normalize_lang, translate
 from app.core.time import LOCAL_TZ, utcnow
-from app.models import JobRequest, JobResponse, MasterProfile, User
-from app.models.jobs import CHANNELS, EVENTS, NOTIFY, Job, NotificationPref
-from app.services import feed, jobs, telegram_send
+from app.models import Complaint, JobRequest, JobResponse, MasterProfile, User
+from app.models.jobs import CHANNELS, EVENTS, NOTIFY, PREF_EVENTS, Job, NotificationPref
+from app.services import admin_auth, feed, jobs, telegram_send
 from app.services import requests as request_svc
 from app.services.auth import is_active
 from app.services.email import EmailSender, OutgoingEmail, get_email_sender
@@ -70,10 +73,13 @@ def prefs(db: Session, user_id: int) -> dict[tuple[str, str], bool]:
 
 
 def save_prefs(db: Session, user_id: int, enabled: set[tuple[str, str]]) -> None:
-    """Store every switch of the user: on for the pairs in `enabled`, off for all others."""
+    """Store every prefs-page switch of the user: on for the pairs in `enabled`, off for the rest.
+
+    Admin alerts are not on the page, so saving it never turns them off.
+    """
     rows = [
         {"user_id": user_id, "event": e, "channel": c, "enabled": (e, c) in enabled}
-        for e in EVENTS
+        for e in PREF_EVENTS
         for c in CHANNELS
     ]
     stmt = insert(NotificationPref).values(rows)
@@ -291,6 +297,61 @@ def fan_out_new_request(
         _queue(db, "new_request", Target(master, request, str(request.id)), channels)
 
 
+# --- admin alerts -----------------------------------------------------------------------------
+
+
+def fan_out_admin_alert(db: Session, payload: dict[str, Any]) -> None:
+    """Queue one `notify` job per active admin and channel for a new complaint.
+
+    Admins are always told on every channel they can be reached on: the event has no switch on
+    the prefs page (an explicit row can still turn a channel off).
+    """
+    if _open_complaint(db, payload.get("complaint_id")) is None:
+        return
+    complaint_id = payload["complaint_id"]
+    admins = db.scalars(
+        select(User)
+        .where(User.is_admin.is_(True), User.blocked_at.is_(None), User.deleted_at.is_(None))
+        .order_by(User.id)
+    )
+    for admin in admins:
+        for channel in _wants(db, admin, "admin_alert"):
+            jobs.enqueue(
+                db,
+                NOTIFY,
+                {
+                    "event": "admin_alert",
+                    "complaint_id": complaint_id,
+                    "user_id": admin.id,
+                    "channel": channel,
+                },
+                dedupe_key=f"notify:admin_alert:{complaint_id}:{admin.id}:{channel}",
+            )
+
+
+def _open_complaint(db: Session, complaint_id: Any) -> Complaint | None:
+    if not isinstance(complaint_id, int):
+        return None
+    complaint = db.get(Complaint, complaint_id)
+    return complaint if complaint is not None and complaint.status == "open" else None
+
+
+def _admin_alert_message(db: Session, payload: dict[str, Any]) -> tuple[User, str, str] | None:
+    """(admin, subject, text) while the alert still fits: the complaint is open and the
+    recipient is still an active admin. Names the kind of event and links to the admin queue;
+    never who complained, about whom, or what was written."""
+    user_id = payload.get("user_id")
+    user = db.get(User, user_id) if isinstance(user_id, int) else None
+    if user is None or not user.is_admin or not is_active(user):
+        return None
+    if _open_complaint(db, payload.get("complaint_id")) is None:
+        return None
+    lang = normalize_lang(user.locale)
+    site = get_settings().site_url.rstrip("/")
+    body = "\n\n".join((translate(lang, "notify.admin_alert"), f"{site}/admin/complaints"))
+    return user, translate(lang, "notify.admin_alert.subject"), body
+
+
 # --- send one message -------------------------------------------------------------------------
 
 
@@ -316,13 +377,21 @@ def handle_notify(db: Session, payload: dict[str, Any]) -> None:
     if event not in EVENTS or channel not in CHANNELS:
         log.warning("notify job with an unknown event or channel skipped")
         return
-    target = _resolve(db, event, payload)
-    if target is None or target.user.id != user_id:
-        return
-    user = target.user
-    if not channel_ready(user, channel) or not prefs(db, user.id)[(event, channel)]:
-        return
-    subject, body = render(event, normalize_lang(user.locale), target.request, db)
+    if event == "admin_alert":
+        alert = _admin_alert_message(db, payload)
+        if alert is None or alert[0].id != user_id:
+            return
+        user, subject, body = alert
+        if not channel_ready(user, channel) or not prefs(db, user.id)[(event, channel)]:
+            return
+    else:
+        target = _resolve(db, event, payload)
+        if target is None or target.user.id != user_id:
+            return
+        user = target.user
+        if not channel_ready(user, channel) or not prefs(db, user.id)[(event, channel)]:
+            return
+        subject, body = render(event, normalize_lang(user.locale), target.request, db)
     if channel == "email":
         assert user.email is not None  # noqa: S101  (channel_ready)
         email_sender().send(OutgoingEmail(to=user.email, subject=subject, body=body))
@@ -339,9 +408,12 @@ def handle_notify(db: Session, payload: dict[str, Any]) -> None:
 
 
 def install() -> None:
-    """Register the notification handlers with the job runner."""
+    """Register the notification handlers (and the admin sign-in code) with the job runner."""
     jobs.register("new_request", fan_out_new_request)
+    jobs.register("admin_alert", fan_out_admin_alert)
     for event in EVENTS:
-        if event != "new_request":
+        if event not in ("new_request", "admin_alert"):
             jobs.register(event, handle_event(event))
     jobs.register(NOTIFY, handle_notify)
+    # The admin sign-in code is made and sent only here, in the worker (R-021, spec Part 1).
+    jobs.register("admin_code", admin_auth.handle_admin_code)

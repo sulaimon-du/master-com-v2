@@ -1,5 +1,6 @@
 """All SQLAlchemy models are imported here so Alembic sees them."""
 
+from app.models.admin import AdminAction, AdminLoginChallenge
 from app.models.auth import (
     AuthSession,
     AuthToken,
@@ -22,6 +23,8 @@ from app.models.support import SupportMessage, SupportThread
 from app.models.user import User
 
 __all__ = [
+    "AdminAction",
+    "AdminLoginChallenge",
     "AuthSession",
     "AuthToken",
     "Category",

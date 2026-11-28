@@ -47,7 +47,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         headers.setdefault("X-Frame-Options", "DENY")
         headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
-        if self.noindex:
+        # The admin panel never goes into search, in production too (spec Part 1).
+        if self.noindex or request.url.path == "/admin" or request.url.path.startswith("/admin/"):
             headers["X-Robots-Tag"] = "noindex, nofollow"
         if self.hsts:
             headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")

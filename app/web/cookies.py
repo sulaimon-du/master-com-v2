@@ -4,6 +4,8 @@ Staging and production use the `__Host-` prefix with Secure (R-011). Development
 on plain http://localhost, so they use the same names without the prefix or Secure flag.
 """
 
+from typing import Literal
+
 from fastapi import Response
 
 from app.core.config import Settings
@@ -12,6 +14,9 @@ SESSION = "mc_session"
 CSRF = "mc_csrf"
 OAUTH = "mc_oauth"
 LANG = "mc_lang"
+# The admin panel (week 10): its own session cookie and the challenge between the two screens.
+ADMIN = "admin"
+ADMIN_CHALLENGE = "admin_challenge"
 
 CSRF_MAX_AGE = 60 * 60 * 24 * 90
 OAUTH_MAX_AGE = 60 * 10
@@ -22,7 +27,13 @@ def cookie_name(base: str, settings: Settings) -> str:
 
 
 def set_cookie(
-    response: Response, base: str, value: str, settings: Settings, *, max_age: int
+    response: Response,
+    base: str,
+    value: str,
+    settings: Settings,
+    *,
+    max_age: int,
+    samesite: Literal["lax", "strict"] = "lax",
 ) -> None:
     response.set_cookie(
         cookie_name(base, settings),
@@ -31,15 +42,21 @@ def set_cookie(
         path="/",
         secure=settings.secure_cookies,
         httponly=True,
-        samesite="lax",
+        samesite=samesite,
     )
 
 
-def delete_cookie(response: Response, base: str, settings: Settings) -> None:
+def delete_cookie(
+    response: Response,
+    base: str,
+    settings: Settings,
+    *,
+    samesite: Literal["lax", "strict"] = "lax",
+) -> None:
     response.delete_cookie(
         cookie_name(base, settings),
         path="/",
         secure=settings.secure_cookies,
         httponly=True,
-        samesite="lax",
+        samesite=samesite,
     )

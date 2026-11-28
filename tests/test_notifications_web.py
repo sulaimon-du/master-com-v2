@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.core.db import get_sessionmaker
 from app.core.time import utcnow
-from app.models.jobs import CHANNELS, EVENTS
+from app.models.jobs import CHANNELS, PREF_EVENTS
 from app.models.user import User
 from app.services import notifications
 from tests.support import make_user, post, sign_in
@@ -16,8 +16,9 @@ PAGE = "/account/notifications"
 
 
 def _prefs(user_id: int) -> dict[tuple[str, str], bool]:
+    """The switches shown on the page (admin alerts are not)."""
     with get_sessionmaker()() as db:
-        return notifications.prefs(db, user_id)
+        return {k: v for k, v in notifications.prefs(db, user_id).items() if k[0] in PREF_EVENTS}
 
 
 def _set(user_id: int, **values: object) -> None:
@@ -39,10 +40,10 @@ def test_the_page_lists_every_switch_on_by_default(client: TestClient) -> None:
     sign_in(client)
     r = client.get(PAGE)
     assert r.status_code == 200
-    for e in EVENTS:
+    for e in PREF_EVENTS:
         for c in CHANNELS:
             assert f'value="{e}:{c}" ' in r.text
-    assert r.text.count(" checked>") == len(EVENTS) * len(CHANNELS)
+    assert r.text.count(" checked>") == len(PREF_EVENTS) * len(CHANNELS)
     assert 'role="alert"' not in r.text
 
 
@@ -108,7 +109,7 @@ def test_every_switch_label_is_translated() -> None:
     from app.core.i18n import translate
     from app.web.notifications import CHANNEL_LABELS, EVENT_LABELS
 
-    assert EVENT_LABELS.keys() == set(EVENTS) and CHANNEL_LABELS.keys() == set(CHANNELS)
+    assert EVENT_LABELS.keys() == set(PREF_EVENTS) and CHANNEL_LABELS.keys() == set(CHANNELS)
     for key in (*EVENT_LABELS.values(), *CHANNEL_LABELS.values()):
         for lang in ("ru", "tg"):
             assert translate(lang, key) != key

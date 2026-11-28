@@ -19,6 +19,9 @@ services:
         value: "1"
       - key: SECRET_KEY
         generateValue: true
+      # Keys the admin sign-in code's HMAC (week 10); the bot service copies it (fromService).
+      - key: ADMIN_CODE_SECRET
+        generateValue: true
       - key: DATABASE_URL
         sync: false # paste the Neon connection string in the Render dashboard
       - key: FORWARDED_ALLOW_IPS
@@ -74,6 +77,12 @@ services:
         sync: false # the same Neon connection string as the web service
       - key: SECRET_KEY
         generateValue: true # signs only the bot's own buttons; need not match the site's
+      # The worker here makes the admin sign-in code and stores its HMAC; the site checks it.
+      - key: ADMIN_CODE_SECRET
+        fromService:
+          type: web
+          name: master-com-staging
+          envVarKey: ADMIN_CODE_SECRET
       - key: TELEGRAM_BOT_TOKEN
         sync: false # the staging bot from BotFather (never the development bot)
       - key: TELEGRAM_WEBHOOK_SECRET

@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse, Response
 
 from app.core.db import DbSession
-from app.models.jobs import CHANNELS, EVENTS
+from app.models.jobs import CHANNELS, PREF_EVENTS
 from app.models.user import User
 from app.services import notifications
 from app.web.csrf import CSRFProtected
@@ -47,7 +47,7 @@ def notifications_page(
         "pages/notifications.html",
         user=user,
         # Translation keys are chosen here, so every one is a literal (checked by the page tests).
-        events=[(e, EVENT_LABELS[e]) for e in EVENTS],
+        events=[(e, EVENT_LABELS[e]) for e in PREF_EVENTS],
         channels=[(c, CHANNEL_LABELS[c]) for c in CHANNELS],
         switches={f"{e}:{c}": on for (e, c), on in switches.items()},
         ready={c: notifications.channel_ready(user, c) for c in CHANNELS},
@@ -64,7 +64,7 @@ def notifications_save(
 ) -> Response:
     if user is None:
         return RedirectResponse(f"/signin?next={PAGE}", status_code=303)
-    valid = {f"{e}:{c}": (e, c) for e in EVENTS for c in CHANNELS}
+    valid = {f"{e}:{c}": (e, c) for e in PREF_EVENTS for c in CHANNELS}
     # Unknown values are ignored; a switch left out of the form is off.
     notifications.save_prefs(db, user.id, {valid[v] for v in on if v in valid})
     return RedirectResponse(f"{PAGE}?notice=saved", status_code=303)

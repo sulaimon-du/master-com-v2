@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     app_env: Literal["development", "test", "staging", "production"] = "development"
     app_name: str = "UstoiMan"  # working brand name, exactly this casing (R-023)
     secret_key: SecretStr = Field(min_length=32)
+    # Keys the HMAC of the admin sign-in code (week 10). The same value on the site (which checks
+    # the code) and the bot service (whose worker makes it); unset: admin sign-in is refused.
+    admin_code_secret: SecretStr | None = Field(default=None, min_length=32)
     database_url: PostgresDsn
     allowed_hosts: list[str] = ["localhost", "127.0.0.1", "testserver"]
     log_level: str = "INFO"
@@ -113,6 +116,7 @@ class Settings(BaseSettings):
         "sentry_dsn",
         "sentry_release",
         "worker_wake_url",
+        "admin_code_secret",
         mode="before",
     )
     @classmethod

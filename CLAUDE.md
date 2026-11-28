@@ -17,7 +17,7 @@ If they disagree or are silent, stop and ask; propose a decision. Never invent r
 ## Stack (do not change without a decision)
 - Python 3.12, FastAPI with **sync** routes only, SQLAlchemy 2.0 (sync `Session`), Alembic, PostgreSQL 16, psycopg 3.
 - Server-rendered Jinja2 + HTMX + Alpine.js **CSP build** + Tailwind CSS v4 (CLI). No SPA, no public JSON API in v1.
-- Admin: SQLAdmin. Images: Pillow → Cloudflare R2. Telegram bot: aiogram in its own process (the only async code; it never shares a process with the web app).
+- Admin: own pages (Jinja + HTMX), R-029. Images: Pillow → Cloudflare R2. Telegram bot: aiogram in its own process (the only async code; it never shares a process with the web app).
 - Background jobs and rate limits in Postgres (`FOR UPDATE SKIP LOCKED`). No Redis in v1.
 - Packages: `uv` (Python), `npm` (build tools only). New dependencies need a reason in the PR description.
 

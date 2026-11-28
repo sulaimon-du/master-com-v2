@@ -15,6 +15,7 @@ from app.core.db import get_sessionmaker
 from app.core.security import hash_token
 from app.core.time import utcnow
 from app.models import JobRequest, User
+from app.models.admin import AdminLoginChallenge
 from app.models.auth import AuthSession, AuthToken, OAuthFlow, TelegramSignin
 from app.models.jobs import Job
 from app.schemas.requests import ResponseInput
@@ -26,6 +27,7 @@ from tests import feed_support as fs
 
 T = datetime(2020, 3, 1, 19, 30, tzinfo=UTC)
 SECOND = timedelta(seconds=1)
+MINUTE = timedelta(minutes=1)
 DAY = timedelta(days=1)
 PHONE = "+992901234567"
 
@@ -268,18 +270,34 @@ def test_purge_deletes_only_expired_sign_in_rows(db: Session) -> None:
     def signin(expires: datetime) -> TelegramSignin:
         return TelegramSignin(token_hash=_hash(), telegram_id=1, first_name="A", expires_at=expires)
 
+    def admin_session(seen: datetime) -> AuthSession:
+        return AuthSession(
+            user_id=user.id,
+            token_hash=_hash(),
+            last_seen_at=seen,
+            expires_at=now + DAY,
+            kind="admin",
+        )
+
+    def challenge(expires: datetime) -> AdminLoginChallenge:
+        return AdminLoginChallenge(admin_id=user.id, expires_at=expires)
+
     expired = [
         session(now, now),  # absolute limit reached
         session(now + DAY, now - 30 * DAY),  # idle for 30 days
         token(now),
         flow(now - SECOND),
         signin(now - SECOND),
+        admin_session(now - 30 * MINUTE),  # admin: idle for 30 minutes
+        challenge(now),
     ]
     kept = [
         session(now + SECOND, now - 30 * DAY + SECOND),
         token(now + SECOND),
         flow(now + SECOND),
         signin(now + SECOND),
+        admin_session(now - 30 * MINUTE + SECOND),
+        challenge(now + SECOND),
     ]
     db.add_all(expired + kept)
     db.flush()

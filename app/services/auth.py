@@ -28,6 +28,10 @@ log = logging.getLogger(__name__)
 SESSION_IDLE = timedelta(days=30)
 SESSION_ABSOLUTE = timedelta(days=90)
 SESSION_TOUCH_EVERY = timedelta(hours=1)
+# The admin panel's session (week 10): much shorter, and touched often enough for the idle limit.
+ADMIN_SESSION_IDLE = timedelta(minutes=30)
+ADMIN_SESSION_ABSOLUTE = timedelta(hours=8)
+ADMIN_SESSION_TOUCH_EVERY = timedelta(minutes=1)
 CONFIRM_TTL = timedelta(hours=48)
 RESET_TTL = timedelta(hours=1)
 # An owner's decision on a Google claim counts for 30 days; after that a new request is needed.
@@ -301,14 +305,28 @@ def sign_in_with_password(
 # --- Sessions -----------------------------------------------------------------------------
 
 
-def open_session(db: Session, user: User, *, replace: str | None = None) -> str:
+def _lifetimes(kind: str) -> tuple[timedelta, timedelta, timedelta]:
+    """(idle, absolute, touch every) of a session kind."""
+    if kind == "admin":
+        return ADMIN_SESSION_IDLE, ADMIN_SESSION_ABSOLUTE, ADMIN_SESSION_TOUCH_EVERY
+    if kind == "site":
+        return SESSION_IDLE, SESSION_ABSOLUTE, SESSION_TOUCH_EVERY
+    raise ValueError(f"unknown session kind {kind!r}")
+
+
+def open_session(db: Session, user: User, *, replace: str | None = None, kind: str = "site") -> str:
     """Start a session and return its cookie value. `replace` is the old cookie, deleted here.
 
     Called at every sign-in and privilege change, so a session ID fixed before sign-in is useless
-    afterwards (R-011).
+    afterwards (R-011). `kind` is "site" or "admin" (the admin panel's own session, week 10).
     """
+    _, absolute, _ = _lifetimes(kind)
     if replace is not None:
-        db.execute(delete(AuthSession).where(AuthSession.token_hash == hash_token(replace)))
+        db.execute(
+            delete(AuthSession).where(
+                AuthSession.token_hash == hash_token(replace), AuthSession.kind == kind
+            )
+        )
     raw = new_token()
     now = utcnow()
     db.add(
@@ -316,17 +334,25 @@ def open_session(db: Session, user: User, *, replace: str | None = None) -> str:
             user_id=user.id,
             token_hash=hash_token(raw),
             last_seen_at=now,
-            expires_at=now + SESSION_ABSOLUTE,
+            expires_at=now + absolute,
+            kind=kind,
         )
     )
     db.flush()
     return raw
 
 
-def user_for_session(db: Session, raw: str | None) -> User | None:
+def user_for_session(db: Session, raw: str | None, *, kind: str = "site") -> User | None:
+    """The user of a live session of this kind: a site cookie never opens the admin panel, and
+    an admin cookie is not a site session."""
+    idle, _, touch_every = _lifetimes(kind)
     if not raw:
         return None
-    row = db.scalar(select(AuthSession).where(AuthSession.token_hash == hash_token(raw)))
+    row = db.scalar(
+        select(AuthSession).where(
+            AuthSession.token_hash == hash_token(raw), AuthSession.kind == kind
+        )
+    )
     if row is None:
         return None
     now = utcnow()
@@ -334,20 +360,26 @@ def user_for_session(db: Session, raw: str | None) -> User | None:
     if user is None or not is_active(user) or row.expires_at <= now:
         db.delete(row)
         return None
-    if row.last_seen_at <= now - SESSION_IDLE:
+    if row.last_seen_at <= now - idle:
         db.delete(row)
         return None
-    if now - row.last_seen_at >= SESSION_TOUCH_EVERY:
+    if now - row.last_seen_at >= touch_every:
         row.last_seen_at = now
     return user
 
 
-def end_session(db: Session, raw: str | None) -> None:
+def end_session(db: Session, raw: str | None, *, kind: str = "site") -> None:
+    """Sign out this browser of one kind: site sign-out leaves the admin session alone."""
     if raw:
-        db.execute(delete(AuthSession).where(AuthSession.token_hash == hash_token(raw)))
+        db.execute(
+            delete(AuthSession).where(
+                AuthSession.token_hash == hash_token(raw), AuthSession.kind == kind
+            )
+        )
 
 
 def revoke_all_sessions(db: Session, user_id: int) -> None:
+    """End every session of the user, site and admin alike (block, password change)."""
     db.execute(delete(AuthSession).where(AuthSession.user_id == user_id))
 
 

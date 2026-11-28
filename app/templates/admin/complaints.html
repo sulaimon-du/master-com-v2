@@ -1,0 +1,18 @@
+{% extends "admin/panel.html" %}
+{% block title %}{{ t('admin.complaints_title') }} · {{ app_name }}{% endblock %}
+{% block panel %}
+<section class="grid gap-4">
+  <h1 class="text-4xl">{{ t('admin.complaints_title') }}</h1>
+  <p class="text-muted">{{ t('admin.complaints_total', count=view.total|string) }}</p>
+  {% if error %}<p role="alert" class="notice notice-error">{{ t(error) }}</p>{% endif %}
+  {% if view.items %}
+  <ul class="grid gap-3">
+    {% for c in view.items %}{% include "admin/_complaint.html" %}{% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-muted">{{ t('admin.complaints_empty') }}</p>
+  {% endif %}
+  {% set page = view.page %}{% set has_next = view.has_next %}
+  {% include "admin/_pager.html" %}
+</section>
+{% endblock %}
