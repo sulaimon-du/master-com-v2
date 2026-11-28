@@ -379,11 +379,12 @@ def test_reply_twice_and_late_edit_are_friendly(web: TestClient, db: Session) ->
     as_user(web, db, owner)
     assert web.post(f"/reviews/{review.id}/reply", data=form(text="Раз")).status_code == 303
     again = web.post(f"/reviews/{review.id}/reply", data=form(text="Два"))
-    assert again.status_code == 409 and "уже" in again.text
+    assert again.status_code == 409 and "уже ответили" in again.text
     review.master_replied_at = utcnow() - timedelta(hours=25)
     db.commit()  # a savepoint: the refused attempt rolls back to here
     late = web.post(f"/reviews/{review.id}/reply/edit", data=form(text="Три"))
-    assert late.status_code == 409
+    assert late.status_code == 409 and "в течение 24 часов" in late.text
+    assert 'role="alert"' in late.text
     db.refresh(review)
     assert review.master_reply == "Раз"
     assert f'action="/reviews/{review.id}/reply/edit"' not in web.get(f"/m/{profile.slug}").text
@@ -434,3 +435,37 @@ def test_reply_posts_need_csrf(web: TestClient, db: Session, path: str) -> None:
     assert resp.status_code == 403
     resp = web.post("/reviews/2000000000/reply", data=form(text="Ответ"))
     assert resp.status_code == 404
+
+
+def test_a_stale_reply_to_a_review_hidden_meanwhile_says_why(web: TestClient, db: Session) -> None:
+    _, _, owner, _, review = reviewed(db)
+    as_user(web, db, owner)
+    review.hidden_at = utcnow()
+    db.commit()
+    resp = web.post(f"/reviews/{review.id}/reply", data=form(text="Ответ"))
+    assert resp.status_code == 409
+    assert resp.text.count('role="alert"') == 1 and "Сейчас оставить или изменить" in resp.text
+
+
+def test_a_stale_first_reply_when_one_exists_shows_the_message(
+    web: TestClient, db: Session
+) -> None:
+    _, _, owner, _, review = reviewed(db)
+    as_user(web, db, owner)
+    review.master_reply = "Уже есть"
+    review.master_replied_at = utcnow() - timedelta(hours=30)  # no edit form either
+    db.commit()
+    resp = web.post(f"/reviews/{review.id}/reply", data=form(text="Ещё"))
+    assert resp.status_code == 409 and "уже ответили" in resp.text
+    assert resp.text.count('role="alert"') == 1
+
+
+def test_a_refused_review_on_an_unfinished_request_shows_the_message(
+    web: TestClient, db: Session
+) -> None:
+    client = fs.user(db)
+    request = fs.post(db, client, city_id=fs.city_without_districts(db).id)
+    as_user(web, db, client)
+    resp = web.post(f"{rurl(request)}/review", data=form(rating="5", text=TEXT))
+    assert resp.status_code == 409 and 'role="alert"' in resp.text
+    assert "Сейчас оставить или изменить" in resp.text

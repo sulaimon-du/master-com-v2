@@ -72,6 +72,7 @@
 
   <section id="reviews" class="grid gap-3" aria-labelledby="reviews-title">
     <h2 id="reviews-title" class="text-2xl">{{ t('reviews.title') }}</h2>
+    {% if reply_error and reply_for not in review_page.items | map(attribute='id') | list %}{{ rv.error_notice(reply_error) }}{% endif %}
     {% if review_page.reviews_count %}
     <p>{{ rv.stars(review_page.rating_avg | float | round(0, 'common') | int) }}
       <strong>{{ ('%.1f' % review_page.rating_avg) | replace('.', ',') }}</strong>

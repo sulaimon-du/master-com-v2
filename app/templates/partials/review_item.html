@@ -50,6 +50,8 @@
     <p class="whitespace-pre-line">{{ r.master_reply }}</p>
   </div>
   {% endif %}
+  {% set form_shown = owner and (not r.master_reply or reply_editable) %}
+  {% if reply_for == r.id and not form_shown %}{{ error_notice(reply_error) }}{% endif %}
   {% if owner and not r.master_reply %}
   {{ reply_form('/reviews/%d/reply' % r.id, r.id, 'reviews.reply_submit') }}
   {% elif owner and reply_editable %}

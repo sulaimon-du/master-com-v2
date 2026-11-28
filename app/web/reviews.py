@@ -48,6 +48,12 @@ STATUS: dict[ReviewCode, int] = {
     "too_late": 409,
     "inactive": 404,
 }
+REPLY_ERROR_KEYS: dict[ReviewCode, str] = {
+    **ERROR_KEYS,
+    "exists": "reviews.err.reply_exists",
+    "text": "reviews.err.reply_text",
+    "too_late": "reviews.err.reply_too_late",
+}
 SAVE_ERROR = "reviews.err.save"
 MAX_PAGE_DIGITS = 6
 
@@ -177,7 +183,7 @@ def _reply(
         db.rollback()
         if STATUS[exc.code] == 404:
             return not_found_page(request, user)
-        return again(STATUS[exc.code], ERROR_KEYS[exc.code])
+        return again(STATUS[exc.code], REPLY_ERROR_KEYS[exc.code])
     except SQLAlchemyError:
         db.rollback()
         return again(422, SAVE_ERROR)

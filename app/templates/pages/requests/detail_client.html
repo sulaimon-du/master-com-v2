@@ -29,6 +29,7 @@
     </dl>
   </div>
 
+  {% if not (can_review or review) %}{{ rv.error_notice(review_error) }}{% endif %}
   {% if can_review or review %}
   <section class="grid gap-3" aria-labelledby="review-title">
     {% if can_review %}
