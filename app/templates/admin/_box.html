@@ -1,0 +1,17 @@
+{# The hide/unhide or block/unblock box of a detail page; HTMX swaps it in place.
+   `box`: state (translation key), url (POST target or none), button (translation key). #}
+<div id="mod-box" class="card grid gap-3">
+  {% if box_done %}<p role="status" class="notice">{% set key = 'admin.done_' ~ box_done %}{{ t(key) }}</p>{% endif %}
+  {% if error %}<p role="alert" class="notice notice-error">{{ t(error) }}</p>{% endif %}
+  <p>{{ t('admin.state') }}: <strong>{{ t(box.state) }}</strong></p>
+  {% if box.url %}
+  <form method="post" action="{{ box.url }}" hx-post="{{ box.url }}" hx-target="#mod-box" hx-swap="outerHTML" class="grid gap-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="note" class="text-sm font-semibold">{{ t('admin.note') }}</label>
+    <textarea id="note" name="note" rows="2" maxlength="1000" class="input"></textarea>
+    <button class="btn btn-primary" type="submit">{{ t(box.button) }}</button>
+  </form>
+  {% elif box.hint %}
+  <p class="text-sm text-muted">{{ t(box.hint) }}</p>
+  {% endif %}
+</div>

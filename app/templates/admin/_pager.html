@@ -1,0 +1,7 @@
+{# Previous / next links; `pager_url(page)` builds the URL of a page. #}
+{% if page > 1 or has_next %}
+<nav aria-label="{{ t('admin.pages') }}" class="flex flex-wrap gap-2">
+  {% if page > 1 %}<a class="btn btn-secondary" href="{{ pager_url(page - 1) }}">{{ t('admin.prev') }}</a>{% endif %}
+  {% if has_next %}<a class="btn btn-secondary" href="{{ pager_url(page + 1) }}">{{ t('admin.next') }}</a>{% endif %}
+</nav>
+{% endif %}

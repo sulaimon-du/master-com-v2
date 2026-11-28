@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**551 texts, 455 drafts to check.**
+**658 texts, 562 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -51,6 +51,27 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `account.telegram_not_linked` | не привязан | пайваст нашудааст | draft |
 | `account.telegram_unavailable` | Вход через Telegram сейчас недоступен. | Воридшавӣ бо Telegram ҳоло дастрас нест. | draft |
 | `account.title` | Аккаунт | Ҳисоб | approved |
+| `admin.action.block_user` | Блокировка | Манъ кардан | draft |
+| `admin.action.dismiss_complaint` | Жалоба отклонена | Шикоят рад шуд | draft |
+| `admin.action.emergency_code` | Аварийный код входа | Рамзи фавқулоддаи воридшавӣ | draft |
+| `admin.action.grant` | Выданы права админа | Ҳуқуқи идоракунӣ дода шуд | draft |
+| `admin.action.hide_profile` | Профиль скрыт | Профил пинҳон шуд | draft |
+| `admin.action.hide_request` | Заявка скрыта | Дархост пинҳон шуд | draft |
+| `admin.action.hide_review` | Отзыв скрыт | Шарҳ пинҳон шуд | draft |
+| `admin.action.resolve_complaint` | Жалоба решена | Шикоят ҳал шуд | draft |
+| `admin.action.revoke` | Сняты права админа | Ҳуқуқи идоракунӣ гирифта шуд | draft |
+| `admin.action.unblock_user` | Разблокировка | Аз манъ баровардан | draft |
+| `admin.action.unhide_profile` | Профиль показан | Профил нишон дода шуд | draft |
+| `admin.action.unhide_request` | Заявка показана | Дархост нишон дода шуд | draft |
+| `admin.action.unhide_review` | Отзыв показан | Шарҳ нишон дода шуд | draft |
+| `admin.action.unlock` | Снята блокировка входа | Қулфи воридшавӣ кушода шуд | draft |
+| `admin.also` | Заодно | Ҳамзамон | draft |
+| `admin.also_block` | Заблокировать владельца | Соҳибро манъ кардан | draft |
+| `admin.also_hide` | Скрыть то, на что пожаловались | Он чиро, ки аз он шикоят карданд, пинҳон кардан | draft |
+| `admin.also_none` | Ничего больше | Дигар ҳеҷ чиз | draft |
+| `admin.author` | Автор | Муаллиф | draft |
+| `admin.block` | Заблокировать | Манъ кардан | draft |
+| `admin.client` | Клиент | Мизоҷ | draft |
 | `admin.code_hint` | Бот прислал вам код из 6 цифр. Если бот спал, код может прийти через минуту. Код действует 5 минут, можно ошибиться не больше 5 раз. | Бот ба шумо рамзи 6-рақама фиристод. Агар бот хоб бошад, рамз метавонад баъд аз як дақиқа ояд. Рамз 5 дақиқа амал мекунад, на бештар аз 5 бор хато кардан мумкин аст. | draft |
 | `admin.code_label` | Код | Рамз | draft |
 | `admin.code_message` | Код для входа в админку UstoiMan: {code}  Действует 5 минут. Если вы не входили, никому его не сообщайте и смените пароль. | Рамз барои воридшавӣ ба идоракунии UstoiMan: {code}  5 дақиқа амал мекунад. Агар шумо ворид нашуда бошед, онро ба касе нагӯед ва рамзи худро иваз кунед. | draft |
@@ -58,13 +79,99 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.code_submit` | Войти | Ворид шудан | draft |
 | `admin.code_title` | Код из Telegram | Рамз аз Telegram | draft |
 | `admin.code_wrong` | Код неверный или устарел. Попробуйте ещё раз или войдите заново. | Рамз нодуруст ё кӯҳна аст. Боз кӯшиш кунед ё аз нав ворид шавед. | draft |
+| `admin.complaints_empty` | Открытых жалоб нет. | Шикояти кушода нест. | draft |
+| `admin.complaints_filed` | Жалоб подал | Шикоятҳои додааш | draft |
+| `admin.complaints_title` | Жалобы | Шикоятҳо | draft |
+| `admin.complaints_total` | Открытых жалоб: {count}. Сначала самые старые. | Шикоятҳои кушода: {count}. Аввал кӯҳнатаринҳо. | draft |
+| `admin.count_complaints` | Открытые жалобы | Шикоятҳои кушода | draft |
+| `admin.count_removals` | Запросы на удаление данных | Дархостҳои нест кардани маълумот | draft |
+| `admin.created` | Создан | Сохта шуд | draft |
 | `admin.dashboard_hello` | Вы вошли как {name}. | Шумо ҳамчун {name} ворид шудед. | draft |
 | `admin.dashboard_title` | Обзор | Шарҳ | draft |
+| `admin.deleted_user` | Удалённый пользователь | Корбари нестшуда | draft |
+| `admin.dismiss` | Отклонить | Рад кардан | draft |
+| `admin.done_blocked` | Пользователь заблокирован, все его сеансы завершены. | Корбар манъ шуд, ҳамаи сеансҳояш қатъ шуданд. | draft |
+| `admin.done_dismissed` | Жалоба отклонена. | Шикоят рад шуд. | draft |
+| `admin.done_hidden` | Скрыто. | Пинҳон шуд. | draft |
+| `admin.done_resolved` | Жалоба решена. | Шикоят ҳал шуд. | draft |
+| `admin.done_unblocked` | Пользователь разблокирован. | Корбар аз манъ бароварда шуд. | draft |
+| `admin.done_unhidden` | Снова видно. | Боз намоён аст. | draft |
+| `admin.email` | Почта | Почта | draft |
+| `admin.error_bad_input` | Проверьте форму: заметка не длиннее 1000 знаков, отклонить можно только без скрытия и блокировки. | Шаклро санҷед: эзоҳ на зиёда аз 1000 аломат, рад кардан танҳо бе пинҳон ва манъ кардан мумкин аст. | draft |
+| `admin.error_no_owner` | У этого профиля нет владельца: заблокировать некого. Скройте профиль. | Ин профил соҳиб надорад: касеро манъ кардан мумкин нест. Профилро пинҳон кунед. | draft |
+| `admin.error_protected` | Админа нельзя заблокировать здесь. Права снимаются через командную строку. | Идоракунандаро дар ин ҷо манъ кардан мумкин нест. Ҳуқуқ тавассути сатри фармон гирифта мешавад. | draft |
+| `admin.error_stale` | Это уже сделано: кто-то успел раньше или страница устарела. Обновите её. | Ин аллакай анҷом шудааст: касе пештар кард ё саҳифа кӯҳна шуд. Онро нав кунед. | draft |
+| `admin.find` | Найти | Ёфтан | draft |
+| `admin.hide` | Скрыть | Пинҳон кардан | draft |
+| `admin.hint_admin_cli` | Права админа меняются только командой python -m app.cli admin. | Ҳуқуқи идоракунӣ танҳо бо фармони python -m app.cli admin иваз мешавад. | draft |
+| `admin.inactive` | выключена | хомӯш | draft |
+| `admin.master` | Мастер | Усто | draft |
+| `admin.master_reply` | Ответ мастера | Ҷавоби усто | draft |
+| `admin.nav_label` | Разделы админки | Бахшҳои идоракунӣ | draft |
+| `admin.next` | Дальше | Минбаъд | draft |
+| `admin.no` | нет | не | draft |
+| `admin.no_actions` | Действий пока нет. | Ҳоло амале нест. | draft |
+| `admin.note` | Заметка (необязательно) | Эзоҳ (ихтиёрӣ) | draft |
+| `admin.owner` | Владелец | Соҳиб | draft |
+| `admin.pages` | Страницы | Саҳифаҳо | draft |
+| `admin.phone` | Телефон | Телефон | draft |
+| `admin.prev` | Назад | Ба қафо | draft |
+| `admin.profile` | Профиль мастера | Профили усто | draft |
+| `admin.public_page` | Публичная страница | Саҳифаи ошкоро | draft |
+| `admin.published` | Опубликован | Нашр шудааст | draft |
+| `admin.rating` | Оценка | Баҳо | draft |
+| `admin.reason.fake_photos` | Чужие фото | Аксҳои бегона | draft |
+| `admin.reason.fraud` | Мошенничество | Қаллобӣ | draft |
+| `admin.reason.insult` | Оскорбление | Таҳқир | draft |
+| `admin.reason.other` | Другое | Дигар | draft |
+| `admin.reason.spam` | Спам | Спам | draft |
+| `admin.reason.wrong_number` | Чужой номер | Рақами бегона | draft |
+| `admin.recent_actions` | Последние действия | Амалҳои охирин | draft |
+| `admin.ref_by_category` | Специальности по категориям | Ихтисосҳо аз рӯи категорияҳо | draft |
+| `admin.ref_categories` | Категории | Категорияҳо | draft |
+| `admin.ref_cities` | Города | Шаҳрҳо | draft |
+| `admin.ref_districts` | Районы | Ноҳияҳо | draft |
+| `admin.ref_place_synonyms` | Синонимы мест | Муродифҳои ҷойҳо | draft |
+| `admin.ref_specialties` | Специальности | Ихтисосҳо | draft |
+| `admin.ref_specialty_synonyms` | Синонимы специальностей | Муродифҳои ихтисосҳо | draft |
+| `admin.reference_hint` | Только просмотр: справочники меняются в файлах app/seed/data и командой python -m app.seed. | Танҳо дидан: маълумотномаҳо дар файлҳои app/seed/data ва бо фармони python -m app.seed иваз мешаванд. | draft |
+| `admin.reference_title` | Справочники | Маълумотномаҳо | draft |
+| `admin.reporter` | Автор жалобы | Муаллифи шикоят | draft |
+| `admin.request` | Заявка | Дархост | draft |
+| `admin.request_title` | Заявка #{id} | Дархост #{id} | draft |
+| `admin.requests_count` | Заявок | Дархостҳо | draft |
+| `admin.resolve` | Решить | Ҳал кардан | draft |
+| `admin.review_title` | Отзыв #{id} | Шарҳ #{id} | draft |
+| `admin.reviews_count` | Отзывов | Шарҳҳо | draft |
 | `admin.signin_submit` | Дальше | Минбаъд | draft |
 | `admin.signin_title` | Вход в админку | Воридшавӣ ба идоракунӣ | draft |
 | `admin.signin_wrong` | Неверная почта или пароль. | Почта ё рамз нодуруст аст. | draft |
 | `admin.signout` | Выйти из админки | Баромадан аз идоракунӣ | draft |
+| `admin.state` | Состояние | Ҳолат | draft |
+| `admin.state_active` | активен | фаъол | draft |
+| `admin.state_admin` | админ | идоракунанда | draft |
+| `admin.state_blocked` | заблокирован | манъ шудааст | draft |
+| `admin.state_deleted` | удалён | нест шудааст | draft |
+| `admin.state_hidden` | скрыто | пинҳон | draft |
+| `admin.state_visible` | видно | намоён | draft |
+| `admin.status` | Статус | Ҳолат | draft |
+| `admin.target.chat_message` | Сообщение | Паём | draft |
+| `admin.target.complaint` | Жалоба | Шикоят | draft |
+| `admin.target.import_batch` | Импорт | Воридот | draft |
+| `admin.target.master_profile` | Профиль | Профил | draft |
+| `admin.target.removal_request` | Запрос на удаление | Дархости нест кардан | draft |
+| `admin.target.request` | Заявка | Дархост | draft |
+| `admin.target.review` | Отзыв | Шарҳ | draft |
+| `admin.target.user` | Пользователь | Корбар | draft |
 | `admin.title` | Админка | Идоракунӣ | draft |
+| `admin.unblock` | Разблокировать | Аз манъ баровардан | draft |
+| `admin.unclaimed` | нет (импорт) | нест (воридот) | draft |
+| `admin.unhide` | Показать снова | Боз нишон додан | draft |
+| `admin.user_title` | Пользователь #{id} | Корбар #{id} | draft |
+| `admin.users_empty` | Никого не нашли. | Касе ёфт нашуд. | draft |
+| `admin.users_search` | Почта, телефон или имя | Почта, телефон ё ном | draft |
+| `admin.users_title` | Пользователи | Корбарон | draft |
+| `admin.yes` | да | ҳа | draft |
 | `app.name` | UstoiMan | UstoiMan | approved |
 | `bot.ask_phone` | Нажмите кнопку ниже и поделитесь своим номером телефона. | Тугмаи поёнро пахш карда, рақами телефони худро фиристед. | draft |
 | `bot.cancelled` | Отменено. Ничего не изменилось. | Бекор карда шуд. Ҳеҷ чиз тағйир наёфт. | draft |

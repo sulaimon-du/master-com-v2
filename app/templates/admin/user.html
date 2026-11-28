@@ -1,0 +1,19 @@
+{% extends "admin/panel.html" %}
+{% block title %}{{ t('admin.user_title', id=view.id|string) }} · {{ app_name }}{% endblock %}
+{% block panel %}
+<section class="grid gap-4">
+  <h1 class="text-4xl break-all">{{ view.name or t('admin.deleted_user') }}</h1>
+  <dl class="card grid gap-2 sm:grid-cols-2">
+    <div><dt class="text-sm text-muted">ID</dt><dd>#{{ view.id }}</dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.email') }}</dt><dd class="break-all">{{ view.email or '—' }}</dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.phone') }}</dt><dd>{{ view.phone or '—' }}</dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.created') }}</dt><dd>{{ view.created_at.strftime('%Y-%m-%d') }}</dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.profile') }}</dt><dd>
+      {% if view.profile_id %}<a class="link" href="{{ url_for('admin_profile', target_id=view.profile_id).path }}">#{{ view.profile_id }}</a>{% else %}—{% endif %}</dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.requests_count') }}</dt><dd>{{ view.requests_count }}</dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.reviews_count') }}</dt><dd>{{ view.reviews_count }}</dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.complaints_filed') }}</dt><dd>{{ view.complaints_filed }}</dd></div>
+  </dl>
+  {% include "admin/_box.html" %}
+</section>
+{% endblock %}

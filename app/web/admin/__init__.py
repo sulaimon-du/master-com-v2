@@ -13,7 +13,7 @@ catch-all never sees /admin/... and no method is ever 405.
 
 from fastapi import APIRouter
 
-from app.web.admin import auth, dashboard
+from app.web.admin import auth, complaints, content, dashboard, reference, users
 from app.web.admin.deps import not_found
 
 # Each included router carries the /admin prefix itself (FastAPI refuses an empty path under an
@@ -23,6 +23,10 @@ router.include_router(auth.router)
 
 # --- panel: admin session required (each router from deps.panel_router()) ---------------------
 router.include_router(dashboard.router)
+router.include_router(complaints.router)
+router.include_router(users.router)
+router.include_router(content.router)
+router.include_router(reference.router)
 
 # The only /admin routes open without an admin session (plus the 404 catch-alls).
 PUBLIC_ROUTES = frozenset(

@@ -1,0 +1,22 @@
+{% extends "admin/panel.html" %}
+{% block title %}{{ t('admin.reference_title') }} · {{ app_name }}{% endblock %}
+{% block panel %}
+<section class="grid gap-4">
+  <h1 class="text-4xl">{{ t('admin.reference_title') }}</h1>
+  <p class="text-muted">{{ t('admin.reference_hint') }}</p>
+  <dl class="card grid gap-2 sm:grid-cols-3">
+    {% for key, value in [('admin.ref_categories', view.categories), ('admin.ref_specialties', view.specialties), ('admin.ref_specialty_synonyms', view.specialty_synonyms), ('admin.ref_cities', view.cities), ('admin.ref_districts', view.districts), ('admin.ref_place_synonyms', view.place_synonyms)] %}
+    <div><dt class="text-sm text-muted">{{ t(key) }}</dt><dd class="text-2xl font-bold">{{ value }}</dd></div>
+    {% endfor %}
+  </dl>
+  <h2 class="text-2xl">{{ t('admin.ref_by_category') }}</h2>
+  <ul class="grid gap-2">
+    {% for c in view.by_category %}
+    <li class="card flex flex-wrap justify-between gap-2">
+      <span class="break-words">{{ c.name }}{% if not c.is_active %} <span class="pill">{{ t('admin.inactive') }}</span>{% endif %}</span>
+      <span class="text-muted">{{ t('admin.ref_specialties') }}: {{ c.specialties }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

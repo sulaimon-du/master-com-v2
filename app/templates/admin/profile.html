@@ -1,0 +1,17 @@
+{% extends "admin/panel.html" %}
+{% block title %}{{ view.display_name }} · {{ app_name }}{% endblock %}
+{% block panel %}
+<section class="grid gap-4">
+  <h1 class="text-4xl break-words">{{ view.display_name }}</h1>
+  {% if view.headline %}<p class="text-muted break-words">{{ view.headline }}</p>{% endif %}
+  <dl class="card grid gap-2 sm:grid-cols-2">
+    <div><dt class="text-sm text-muted">ID</dt><dd>#{{ view.id }}</dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.public_page') }}</dt><dd><a class="link break-all" href="/m/{{ view.slug }}">/m/{{ view.slug }}</a></dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.owner') }}</dt><dd>
+      {% if view.owner_id %}<a class="link" href="{{ url_for('admin_user', user_id=view.owner_id).path }}">{{ view.owner_name or ('#' ~ view.owner_id) }}</a>{% else %}{{ t('admin.unclaimed') }}{% endif %}</dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.published') }}</dt><dd>{{ t('admin.yes') if view.published else t('admin.no') }}</dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.reviews_count') }}</dt><dd>{{ view.reviews_count }}</dd></div>
+  </dl>
+  {% include "admin/_box.html" %}
+</section>
+{% endblock %}

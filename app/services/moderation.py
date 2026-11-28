@@ -1,0 +1,563 @@
+"""Moderation (spec Part 1): what an admin may do, and the read side of the admin screens.
+
+Every write locks its target row, checks it is still in the state the admin saw (a second click
+or a second admin gets "stale", shown as a friendly 409), changes it through the same rules as
+the rest of the site (search index, sessions, rating) and logs one `admin_actions` row per
+change — all in the caller's transaction. Callers commit.
+
+Visibility needs no extra work here: search, SEO pages, the sitemap, the feed's master matching
+and the home block all go through `search._visible`, which checks `hidden_at` and the owner's
+`blocked_at` directly, on top of the `master_search.is_visible` flag refreshed below.
+
+R-026 #13 (spec): blocking a master or hiding their profile does not change `responses_count`
+of open requests; the client's list already leaves such responders out.
+"""
+
+from typing import Any, Literal
+
+from sqlalchemy import Select, func, or_, select
+from sqlalchemy.orm import Session
+
+from app.core.time import utcnow
+from app.models import (
+    AdminAction,
+    Category,
+    City,
+    Complaint,
+    DataRemovalRequest,
+    District,
+    JobRequest,
+    MasterProfile,
+    PlaceSynonym,
+    Review,
+    Specialty,
+    SpecialtySynonym,
+    User,
+)
+from app.schemas.admin import (
+    ActionRow,
+    CategoryCount,
+    ComplaintPage,
+    ComplaintRow,
+    Dashboard,
+    ProfileDetail,
+    ReferenceCounts,
+    RequestDetail,
+    ReviewDetail,
+    UserDetail,
+    UserPage,
+    UserRow,
+)
+from app.services import auth, masters, reviews
+from app.services.search_index import refresh_search, refresh_search_for_user
+
+PAGE_SIZE = 20
+RECENT_ACTIONS = 20
+MAX_NOTE = 1000
+LABEL_MAX = 120
+
+ModerationCode = Literal["not_found", "stale", "protected", "no_owner", "bad_input"]
+ComplaintStatus = Literal["resolved", "dismissed"]
+Also = Literal["hide", "block"]
+
+
+class ModerationError(Exception):
+    """`not_found` → 404; `stale`, `protected`, `no_owner` → 409; `bad_input` → 422."""
+
+    def __init__(self, code: ModerationCode) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+# --- audit log --------------------------------------------------------------------------------
+
+
+def log(
+    db: Session,
+    admin: User,
+    action: str,
+    target_type: str,
+    target_id: int,
+    note: str | None = None,
+) -> AdminAction:
+    row = AdminAction(
+        admin_id=admin.id,
+        action=action,
+        target_type=target_type,
+        target_id=target_id,
+        note=note,
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
+def clean_note(note: str | None) -> str | None:
+    value = (note or "").strip() or None
+    if value is not None and len(value) > MAX_NOTE:
+        raise ModerationError("bad_input")
+    return value
+
+
+def _locked[T](db: Session, model: type[T], target_id: int) -> T:
+    row = db.get(model, target_id, with_for_update=True, populate_existing=True)
+    if row is None:
+        raise ModerationError("not_found")
+    return row
+
+
+# --- users ------------------------------------------------------------------------------------
+
+
+def block_user(db: Session, admin: User, user_id: int, note: str | None = None) -> User:
+    """Block the account: every session of both kinds ends, the profile leaves search."""
+    note = clean_note(note)
+    user = _locked(db, User, user_id)
+    if user.is_admin or user.id == admin.id:
+        raise ModerationError("protected")  # admin rights are removed with the CLI only
+    if user.blocked_at is not None:
+        raise ModerationError("stale")
+    auth.block_user(db, user)
+    log(db, admin, "block_user", "user", user.id, note)
+    return user
+
+
+def unblock_user(db: Session, admin: User, user_id: int, note: str | None = None) -> User:
+    note = clean_note(note)
+    user = _locked(db, User, user_id)
+    if user.blocked_at is None:
+        raise ModerationError("stale")
+    user.blocked_at = None
+    db.flush()
+    refresh_search_for_user(db, user)
+    log(db, admin, "unblock_user", "user", user.id, note)
+    return user
+
+
+# --- content ----------------------------------------------------------------------------------
+
+
+def hide_profile(
+    db: Session, admin: User, profile_id: int, note: str | None = None
+) -> MasterProfile:
+    """Hide at once from every public list; `published_at` is kept for the unhide."""
+    note = clean_note(note)
+    profile = _locked(db, MasterProfile, profile_id)
+    if profile.hidden_at is not None:
+        raise ModerationError("stale")
+    profile.hidden_at = utcnow()
+    db.flush()
+    refresh_search(db, profile)
+    log(db, admin, "hide_profile", "master_profile", profile.id, note)
+    return profile
+
+
+def unhide_profile(
+    db: Session, admin: User, profile_id: int, note: str | None = None
+) -> MasterProfile:
+    note = clean_note(note)
+    profile = _locked(db, MasterProfile, profile_id)
+    if profile.hidden_at is None:
+        raise ModerationError("stale")
+    profile.hidden_at = None
+    db.flush()
+    if profile.user_id is not None:
+        # The owner may have edited while hidden (that clears `published_at`): publish again
+        # if the profile is complete. An unclaimed profile keeps its imported state as it is.
+        masters.refresh_publication(db, profile)
+    else:
+        refresh_search(db, profile)
+    log(db, admin, "unhide_profile", "master_profile", profile.id, note)
+    return profile
+
+
+def hide_request(db: Session, admin: User, request_id: int, note: str | None = None) -> JobRequest:
+    note = clean_note(note)
+    request = _locked(db, JobRequest, request_id)
+    if request.hidden_at is not None:
+        raise ModerationError("stale")
+    request.hidden_at = utcnow()
+    db.flush()
+    log(db, admin, "hide_request", "request", request.id, note)
+    return request
+
+
+def unhide_request(
+    db: Session, admin: User, request_id: int, note: str | None = None
+) -> JobRequest:
+    note = clean_note(note)
+    request = _locked(db, JobRequest, request_id)
+    if request.hidden_at is None:
+        raise ModerationError("stale")
+    request.hidden_at = None
+    db.flush()
+    log(db, admin, "unhide_request", "request", request.id, note)
+    return request
+
+
+def hide_review(db: Session, admin: User, review_id: int, note: str | None = None) -> Review:
+    note = clean_note(note)
+    review = _locked(db, Review, review_id)
+    if review.hidden_at is not None:
+        raise ModerationError("stale")
+    review.hidden_at = utcnow()
+    db.flush()
+    reviews.recompute(db, review.master_id)
+    log(db, admin, "hide_review", "review", review.id, note)
+    return review
+
+
+def unhide_review(db: Session, admin: User, review_id: int, note: str | None = None) -> Review:
+    note = clean_note(note)
+    review = _locked(db, Review, review_id)
+    if review.hidden_at is None:
+        raise ModerationError("stale")
+    review.hidden_at = None
+    db.flush()
+    reviews.recompute(db, review.master_id)
+    log(db, admin, "unhide_review", "review", review.id, note)
+    return review
+
+
+# --- complaints -------------------------------------------------------------------------------
+
+
+def _target(complaint: Complaint) -> tuple[str, int]:
+    if complaint.master_profile_id is not None:
+        return "master_profile", complaint.master_profile_id
+    if complaint.request_id is not None:
+        return "request", complaint.request_id
+    assert complaint.review_id is not None  # noqa: S101  (CHECK one_target)
+    return "review", complaint.review_id
+
+
+def _target_owner_id(db: Session, target_type: str, target_id: int) -> int | None:
+    if target_type == "master_profile":
+        return db.scalar(select(MasterProfile.user_id).where(MasterProfile.id == target_id))
+    if target_type == "request":
+        return db.scalar(select(JobRequest.client_id).where(JobRequest.id == target_id))
+    return db.scalar(select(Review.author_id).where(Review.id == target_id))
+
+
+_HIDE = {"master_profile": hide_profile, "request": hide_request, "review": hide_review}
+
+
+def resolve_complaint(
+    db: Session,
+    admin: User,
+    complaint_id: int,
+    status: ComplaintStatus,
+    note: str | None = None,
+    also: Also | None = None,
+) -> Complaint:
+    """Close an open complaint; with `also`, hide its target or block the target's owner too.
+
+    A target that is already hidden, or an owner already blocked, is left as it is (the
+    complaint still closes); each change made is logged on its own row.
+    """
+    if status not in ("resolved", "dismissed") or also not in (None, "hide", "block"):
+        raise ModerationError("bad_input")
+    if status == "dismissed" and also is not None:
+        raise ModerationError("bad_input")  # dismissing means nothing was wrong
+    note = clean_note(note)
+    complaint = _locked(db, Complaint, complaint_id)
+    if complaint.status != "open":
+        raise ModerationError("stale")
+    target_type, target_id = _target(complaint)
+    if also == "hide":
+        try:
+            _HIDE[target_type](db, admin, target_id, note)
+        except ModerationError as exc:
+            if exc.code != "stale":
+                raise
+    elif also == "block":
+        owner_id = _target_owner_id(db, target_type, target_id)
+        if owner_id is None:
+            raise ModerationError("no_owner")
+        try:
+            block_user(db, admin, owner_id, note)
+        except ModerationError as exc:
+            if exc.code != "stale":
+                raise
+    complaint.status = status
+    complaint.resolved_by_id = admin.id
+    complaint.resolved_at = utcnow()
+    complaint.resolution_note = note
+    db.flush()
+    action = "resolve_complaint" if status == "resolved" else "dismiss_complaint"
+    log(db, admin, action, "complaint", complaint.id, note)
+    return complaint
+
+
+# --- read side: dashboard ---------------------------------------------------------------------
+
+
+def target_url(target_type: str, target_id: int) -> str | None:
+    return {
+        "user": f"/admin/users/{target_id}",
+        "master_profile": f"/admin/profiles/{target_id}",
+        "request": f"/admin/requests/{target_id}",
+        "review": f"/admin/reviews/{target_id}",
+    }.get(target_type)
+
+
+def _display(user: User | None) -> str:
+    if user is None or user.deleted_at is not None:
+        return ""
+    return user.name or user.email or f"#{user.id}"
+
+
+def dashboard(db: Session) -> Dashboard:
+    open_complaints = db.scalar(
+        select(func.count()).select_from(Complaint).where(Complaint.status == "open")
+    )
+    pending_removals = db.scalar(
+        select(func.count())
+        .select_from(DataRemovalRequest)
+        .where(DataRemovalRequest.status == "pending")
+    )
+    rows = db.execute(
+        select(AdminAction, User)
+        .join(User, User.id == AdminAction.admin_id)
+        .order_by(AdminAction.created_at.desc(), AdminAction.id.desc())
+        .limit(RECENT_ACTIONS)
+    ).all()
+    return Dashboard(
+        open_complaints=open_complaints or 0,
+        pending_removals=pending_removals or 0,
+        actions=[
+            ActionRow(
+                created_at=a.created_at,
+                admin_name=_display(u),
+                action=a.action,
+                target_type=a.target_type,
+                target_id=a.target_id,
+                target_url=target_url(a.target_type, a.target_id),
+                note=a.note,
+            )
+            for a, u in rows
+        ],
+    )
+
+
+# --- read side: complaints --------------------------------------------------------------------
+
+
+def _clip(text: str) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= LABEL_MAX else text[: LABEL_MAX - 1].rstrip() + "…"
+
+
+def _complaint_row(db: Session, complaint: Complaint, reporter: User | None) -> ComplaintRow:
+    target_type, target_id = _target(complaint)
+    hidden = False
+    can_block = True
+    if target_type == "master_profile":
+        profile = db.get(MasterProfile, target_id)
+        assert profile is not None  # noqa: S101  (FK, cascade)
+        label = profile.display_name
+        hidden = profile.hidden_at is not None
+        can_block = profile.user_id is not None
+    elif target_type == "request":
+        request = db.get(JobRequest, target_id)
+        assert request is not None  # noqa: S101  (FK)
+        label = _clip(request.description)
+        hidden = request.hidden_at is not None
+    else:
+        review = db.get(Review, target_id)
+        assert review is not None  # noqa: S101  (FK)
+        label = f"{review.rating}★ {_clip(review.text)}"
+        hidden = review.hidden_at is not None
+    url = target_url(target_type, target_id)
+    assert url is not None  # noqa: S101
+    return ComplaintRow(
+        id=complaint.id,
+        created_at=complaint.created_at,
+        reason=complaint.reason,
+        text=complaint.text,
+        reporter_name=_display(reporter),
+        target_type=target_type,
+        target_label=label,
+        target_url=url,
+        target_hidden=hidden,
+        can_block=can_block,
+    )
+
+
+def complaint_row(db: Session, complaint_id: int) -> ComplaintRow | None:
+    complaint = db.get(Complaint, complaint_id)
+    if complaint is None:
+        return None
+    return _complaint_row(db, complaint, db.get(User, complaint.reporter_id))
+
+
+def open_complaints(db: Session, page: int = 1) -> ComplaintPage:
+    """Open complaints, oldest first, `PAGE_SIZE` a page."""
+    page = max(page, 1)
+    total = (
+        db.scalar(select(func.count()).select_from(Complaint).where(Complaint.status == "open"))
+        or 0
+    )
+    rows = db.execute(
+        select(Complaint, User)
+        .join(User, User.id == Complaint.reporter_id)
+        .where(Complaint.status == "open")
+        .order_by(Complaint.created_at, Complaint.id)
+        .offset((page - 1) * PAGE_SIZE)
+        .limit(PAGE_SIZE + 1)
+    ).all()
+    return ComplaintPage(
+        items=[_complaint_row(db, c, u) for c, u in rows[:PAGE_SIZE]],
+        page=page,
+        has_next=len(rows) > PAGE_SIZE,
+        total=total,
+    )
+
+
+# --- read side: users -------------------------------------------------------------------------
+
+
+def _like(value: str) -> str:
+    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def _user_row(user: User) -> UserRow:
+    return UserRow(
+        id=user.id,
+        name=user.name,
+        email=user.email,
+        phone=user.phone,
+        created_at=user.created_at,
+        blocked=user.blocked_at is not None,
+        deleted=user.deleted_at is not None,
+        is_admin=user.is_admin,
+    )
+
+
+def search_users(db: Session, q: str = "", page: int = 1) -> UserPage:
+    """Accounts whose email or name contains `q`, or whose phone contains its digits."""
+    q = q.strip()[:100]
+    page = max(page, 1)
+    stmt: Select[Any] = select(User)
+    if q:
+        pattern = _like(q)
+        found = [User.email.ilike(pattern, escape="\\"), User.name.ilike(pattern, escape="\\")]
+        digits = "".join(ch for ch in q if ch.isascii() and ch.isdigit())
+        if len(digits) >= 3:
+            found.append(User.phone.contains(digits, autoescape=True))
+        stmt = stmt.where(or_(*found))
+    users = list(
+        db.scalars(
+            stmt.order_by(User.id.desc()).offset((page - 1) * PAGE_SIZE).limit(PAGE_SIZE + 1)
+        )
+    )
+    return UserPage(
+        items=[_user_row(u) for u in users[:PAGE_SIZE]],
+        q=q,
+        page=page,
+        has_next=len(users) > PAGE_SIZE,
+    )
+
+
+def _count(db: Session, model: Any, *where: Any) -> int:
+    return db.scalar(select(func.count()).select_from(model).where(*where)) or 0
+
+
+def user_detail(db: Session, user_id: int) -> UserDetail | None:
+    user = db.get(User, user_id)
+    if user is None:
+        return None
+    return UserDetail(
+        **_user_row(user).model_dump(),
+        profile_id=db.scalar(select(MasterProfile.id).where(MasterProfile.user_id == user.id)),
+        requests_count=_count(db, JobRequest, JobRequest.client_id == user.id),
+        reviews_count=_count(db, Review, Review.author_id == user.id),
+        complaints_filed=_count(db, Complaint, Complaint.reporter_id == user.id),
+    )
+
+
+# --- read side: content -----------------------------------------------------------------------
+
+
+def profile_detail(db: Session, profile_id: int) -> ProfileDetail | None:
+    profile = db.get(MasterProfile, profile_id)
+    if profile is None:
+        return None
+    owner = db.get(User, profile.user_id) if profile.user_id is not None else None
+    return ProfileDetail(
+        id=profile.id,
+        slug=profile.slug,
+        display_name=profile.display_name,
+        headline=profile.headline,
+        origin=profile.origin,
+        owner_id=profile.user_id,
+        owner_name=_display(owner) or None,
+        published=profile.published_at is not None,
+        hidden=profile.hidden_at is not None,
+        reviews_count=profile.reviews_count,
+    )
+
+
+def request_detail(db: Session, request_id: int) -> RequestDetail | None:
+    request = db.get(JobRequest, request_id)
+    if request is None:
+        return None
+    return RequestDetail(
+        id=request.id,
+        client_id=request.client_id,
+        client_name=_display(db.get(User, request.client_id)) or None,
+        status=request.status,
+        description=request.description,
+        created_at=request.created_at,
+        hidden=request.hidden_at is not None,
+    )
+
+
+def review_detail(db: Session, review_id: int) -> ReviewDetail | None:
+    review = db.get(Review, review_id)
+    if review is None:
+        return None
+    master = db.get(MasterProfile, review.master_id)
+    assert master is not None  # noqa: S101  (FK)
+    return ReviewDetail(
+        id=review.id,
+        request_id=review.request_id,
+        master_id=review.master_id,
+        master_name=master.display_name,
+        author_id=review.author_id,
+        author_name=_display(db.get(User, review.author_id)) or None,
+        rating=review.rating,
+        text=review.text,
+        master_reply=review.master_reply,
+        created_at=review.created_at,
+        hidden=review.hidden_at is not None,
+    )
+
+
+# --- read side: reference data ----------------------------------------------------------------
+
+
+def reference_counts(db: Session, *, lang: str) -> ReferenceCounts:
+    per_category = db.execute(
+        select(Category, func.count(Specialty.id))
+        .outerjoin(Specialty, Specialty.category_id == Category.id)
+        .group_by(Category.id)
+        .order_by(Category.sort_order, Category.id)
+    ).all()
+    return ReferenceCounts(
+        categories=_count(db, Category),
+        specialties=_count(db, Specialty),
+        specialty_synonyms=_count(db, SpecialtySynonym),
+        cities=_count(db, City),
+        districts=_count(db, District),
+        place_synonyms=_count(db, PlaceSynonym),
+        by_category=[
+            CategoryCount(
+                name=(c.name_tg if lang == "tg" else c.name_ru) or c.name_ru,
+                is_active=c.is_active,
+                specialties=n,
+            )
+            for c, n in per_category
+        ],
+    )

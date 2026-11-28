@@ -1,0 +1,5 @@
+{# What replaces a complaint after an action: the result, or why nothing happened. #}
+<li id="complaint-{{ complaint_id }}" class="card">
+  {% if row_error %}<p role="alert" class="notice notice-error">{{ t(row_error) }}</p>
+  {% else %}<p role="status" class="notice">{% set key = 'admin.done_' ~ row_done %}{{ t(key) }}</p>{% endif %}
+</li>

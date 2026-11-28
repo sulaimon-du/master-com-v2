@@ -1,0 +1,31 @@
+{% extends "admin/panel.html" %}
+{% block title %}{{ t('admin.users_title') }} · {{ app_name }}{% endblock %}
+{% block panel %}
+<section class="grid gap-4">
+  <h1 class="text-4xl">{{ t('admin.users_title') }}</h1>
+  <form method="get" action="{{ url_for('admin_users').path }}" role="search" class="flex flex-wrap items-end gap-2">
+    <div class="grid flex-1 gap-1.5">
+      <label for="q" class="text-sm font-semibold">{{ t('admin.users_search') }}</label>
+      <input id="q" name="q" type="search" value="{{ view.q }}" maxlength="100" class="input">
+    </div>
+    <button class="btn btn-primary" type="submit">{{ t('admin.find') }}</button>
+  </form>
+  {% if view.items %}
+  <ul class="grid gap-2">
+    {% for u in view.items %}
+    <li class="card flex flex-wrap items-center justify-between gap-2">
+      <a class="link break-all" href="{{ url_for('admin_user', user_id=u.id).path }}">#{{ u.id }} {{ u.name or u.email or u.phone or t('admin.deleted_user') }}</a>
+      <span class="text-sm text-muted break-all">{{ u.email or '' }} {{ u.phone or '' }}</span>
+      {% if u.blocked %}<span class="pill">{{ t('admin.state_blocked') }}</span>{% endif %}
+      {% if u.deleted %}<span class="pill">{{ t('admin.state_deleted') }}</span>{% endif %}
+      {% if u.is_admin %}<span class="pill">{{ t('admin.state_admin') }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-muted">{{ t('admin.users_empty') }}</p>
+  {% endif %}
+  {% set page = view.page %}{% set has_next = view.has_next %}
+  {% include "admin/_pager.html" %}
+</section>
+{% endblock %}
