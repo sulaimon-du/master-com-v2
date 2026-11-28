@@ -1,13 +1,294 @@
-"""Reviews and the master's rating (spec Part 2).
+"""Reviews and the master's rating (spec Part 2, PRODUCT_RULES C6, R-018 formula).
 
-Week 10 Task 3 needs only `recompute`, which moderation calls when it hides or unhides a review.
-It is a no-op until Task 5 brings the rating formula; callers already call it in the same
-transaction, so nothing changes for them when it becomes real.
+The author is the client of a `completed` request: one review per request, rating 1-5 and
+text 10-2000, editable for 14 days. The master replies once (≤ 1000), editable for 24 hours.
+Nobody deletes a review; only an admin hides it (moderation).
+
+Every change recomputes the master's numbers in the same transaction (`recompute`), so the
+profile, the search row and the rating sort agree at commit. Callers commit.
+
+Lock order: request row, then review row, then master profile row (moderation locks the review,
+then recompute locks the profile: the same order).
 """
 
+import math
+from datetime import timedelta
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal
+
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+
+from app.core.time import utcnow
+from app.models import JobRequest, MasterProfile, MasterSearch, Review, User
+from app.schemas.reviews import ReviewPage, ReviewView
+from app.services import cache
+from app.services.auth import is_active
+from app.services.masters import master_for_user
+
+ReviewCode = Literal["not_found", "state", "exists", "rating", "text", "too_late", "inactive"]
+
+TEXT_RANGE = (10, 2000)
+MAX_REPLY = 1000
+EDIT_WINDOW = timedelta(days=14)
+REPLY_EDIT_WINDOW = timedelta(hours=24)
+PAGE_SIZE = 10
+# R-018: every master starts as if they had PRIOR_WEIGHT reviews of PRIOR_MEAN stars, so one
+# lucky 5 does not outrank forty 4.8s.
+PRIOR_WEIGHT = 5
+PRIOR_MEAN = Decimal("4.0")
+
+
+class ReviewError(Exception):
+    """A rule was broken; `code` says which, so the page can show the matching message."""
+
+    def __init__(self, code: ReviewCode) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+# --- checks -----------------------------------------------------------------------------------
+
+
+def _require_active(user: User) -> None:
+    if not is_active(user):
+        raise ReviewError("inactive")
+
+
+def _rating(value: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 5:
+        raise ReviewError("rating")
+    return value
+
+
+def _text(value: str, low: int, high: int) -> str:
+    text = (value or "").strip()
+    if not low <= len(text) <= high or "\x00" in text:  # Postgres text cannot hold NUL
+        raise ReviewError("text")
+    return text
+
+
+def _review_text(value: str) -> str:
+    return _text(value, *TEXT_RANGE)
+
+
+def _reply_text(value: str) -> str:
+    return _text(value, 1, MAX_REPLY)
+
+
+def _locked_review(db: Session, review_id: int) -> Review | None:
+    return db.scalar(
+        select(Review)
+        .where(Review.id == review_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
+def _own_review(db: Session, user: User, review_id: int) -> Review:
+    review = _locked_review(db, review_id)
+    if review is None or review.author_id != user.id:
+        raise ReviewError("not_found")
+    return review
+
+
+def _reviewed_master_review(db: Session, user: User, review_id: int) -> Review:
+    """The review, if it is about the master profile of `user`; else "not found"."""
+    profile = master_for_user(db, user)
+    review = _locked_review(db, review_id) if profile is not None else None
+    if review is None or profile is None or review.master_id != profile.id:
+        raise ReviewError("not_found")
+    return review
+
+
+def _editable(review: Review) -> bool:
+    return review.hidden_at is None and utcnow() <= review.created_at + EDIT_WINDOW
+
+
+# --- writes -----------------------------------------------------------------------------------
+
+
+def create_review(db: Session, user: User, request_id: int, rating: int, text: str) -> Review:
+    """The client reviews the chosen master of their completed request, once."""
+    _require_active(user)
+    # Two tabs submitting at once serialise on the request row; the second then sees the first.
+    request = db.scalar(
+        select(JobRequest)
+        .where(JobRequest.id == request_id, JobRequest.client_id == user.id)
+        .with_for_update(of=JobRequest)
+        .execution_options(populate_existing=True)
+    )
+    if request is None:
+        raise ReviewError("not_found")
+    if request.status != "completed" or request.chosen_master_id is None:
+        raise ReviewError("state")
+    rating = _rating(rating)
+    text = _review_text(text)
+    if db.scalar(select(Review.id).where(Review.request_id == request.id)) is not None:
+        raise ReviewError("exists")
+    review = Review(
+        request_id=request.id,
+        master_id=request.chosen_master_id,
+        author_id=user.id,
+        rating=rating,
+        text=text,
+    )
+    try:
+        with db.begin_nested():  # the unique key is the last word if the lock was skipped
+            db.add(review)
+            db.flush()
+    except IntegrityError:
+        raise ReviewError("exists") from None
+    recompute(db, review.master_id)
+    return review
+
+
+def edit_review(db: Session, user: User, review_id: int, rating: int, text: str) -> Review:
+    """The author changes rating and text within 14 days of writing; a hidden review is frozen."""
+    _require_active(user)
+    review = _own_review(db, user, review_id)
+    if review.hidden_at is not None:
+        raise ReviewError("state")
+    if not _editable(review):
+        raise ReviewError("too_late")
+    review.rating = _rating(rating)
+    review.text = _review_text(text)
+    db.flush()
+    recompute(db, review.master_id)
+    return review
+
+
+def reply(db: Session, master_user: User, review_id: int, text: str) -> Review:
+    """The reviewed master answers publicly, once."""
+    _require_active(master_user)
+    review = _reviewed_master_review(db, master_user, review_id)
+    if review.hidden_at is not None:
+        raise ReviewError("state")
+    if review.master_reply is not None:
+        raise ReviewError("exists")
+    review.master_reply = _reply_text(text)
+    review.master_replied_at = utcnow()
+    db.flush()
+    cache.clear_after_commit(db)
+    return review
+
+
+def edit_reply(db: Session, master_user: User, review_id: int, text: str) -> Review:
+    """Fix the reply within 24 hours of first posting it (typos, not rewriting history)."""
+    _require_active(master_user)
+    review = _reviewed_master_review(db, master_user, review_id)
+    if review.hidden_at is not None or review.master_replied_at is None:
+        raise ReviewError("state")
+    if utcnow() > review.master_replied_at + REPLY_EDIT_WINDOW:
+        raise ReviewError("too_late")
+    review.master_reply = _reply_text(text)
+    db.flush()
+    cache.clear_after_commit(db)
+    return review
+
+
+# --- the rating -------------------------------------------------------------------------------
+
+
+def _round(value: Decimal, places: str) -> Decimal:
+    return value.quantize(Decimal(places), rounding=ROUND_HALF_UP)
 
 
 def recompute(db: Session, master_id: int) -> None:
-    """Recompute the master's review count and rating (Task 5). No-op for now."""
-    del db, master_id
+    """Count, average and Bayesian score of the master's visible reviews, on the profile and
+    in its search row. No visible review: count 0, average and score NULL.
+
+    The profile row is locked first, so two reviews of one master landing at once cannot both
+    compute from a state that misses the other.
+    """
+    profile = db.scalar(
+        select(MasterProfile)
+        .where(MasterProfile.id == master_id)
+        .with_for_update(of=MasterProfile)
+        .execution_options(populate_existing=True)
+    )
+    if profile is None:
+        return
+    count, total = db.execute(
+        select(func.count(Review.id), func.coalesce(func.sum(Review.rating), 0)).where(
+            Review.master_id == master_id, Review.hidden_at.is_(None)
+        )
+    ).one()
+    profile.reviews_count = count
+    if count:
+        profile.rating_avg = _round(Decimal(total) / count, "0.01")
+        profile.rating_score = _round(
+            (PRIOR_WEIGHT * PRIOR_MEAN + total) / (PRIOR_WEIGHT + count), "0.001"
+        )
+    else:
+        profile.rating_avg = profile.rating_score = None
+    db.flush()
+    # Only the score is in the search row; an absent row is built later from the profile.
+    db.execute(
+        update(MasterSearch)
+        .where(MasterSearch.master_id == master_id)
+        .values(rating_score=profile.rating_score, updated_at=func.now())
+        .execution_options(synchronize_session="fetch")
+    )
+    cache.clear_after_commit(db)
+
+
+# --- views ------------------------------------------------------------------------------------
+
+
+def _first_name(user: User) -> str | None:
+    if user.deleted_at is not None or not user.name:
+        return None
+    return user.name.split()[0]
+
+
+def _view(review: Review, author: User, *, can_edit: bool = False) -> ReviewView:
+    return ReviewView(
+        id=review.id,
+        rating=review.rating,
+        text=review.text,
+        author_name=_first_name(author),
+        created_at=review.created_at,
+        master_reply=review.master_reply,
+        master_replied_at=review.master_replied_at,
+        is_hidden=review.hidden_at is not None,
+        can_edit=can_edit,
+    )
+
+
+def reviews_for_profile(db: Session, master_id: int, page: int) -> ReviewPage:
+    """One page of the master's visible reviews, newest first (a page out of range is clamped)."""
+    visible = (Review.master_id == master_id, Review.hidden_at.is_(None))
+    total = db.scalar(select(func.count(Review.id)).where(*visible)) or 0
+    pages = math.ceil(total / PAGE_SIZE)
+    page = max(min(page, pages), 1)
+    rows = db.execute(
+        select(Review, User)
+        .join(User, User.id == Review.author_id)
+        .where(*visible)
+        .order_by(Review.created_at.desc(), Review.id.desc())
+        .limit(PAGE_SIZE)
+        .offset((page - 1) * PAGE_SIZE)
+    ).all()
+    profile = db.get(MasterProfile, master_id)
+    return ReviewPage(
+        items=[_view(review, author) for review, author in rows],
+        total=total,
+        page=page,
+        pages=pages,
+        rating_avg=profile.rating_avg if profile is not None else None,
+        reviews_count=profile.reviews_count if profile is not None else 0,
+    )
+
+
+def review_for_request(db: Session, user: User, request_id: int) -> ReviewView | None:
+    """The client's own review of their request (hidden ones included, flagged), or None."""
+    row = db.execute(
+        select(Review)
+        .join(JobRequest, JobRequest.id == Review.request_id)
+        .where(Review.request_id == request_id, JobRequest.client_id == user.id)
+    ).scalar_one_or_none()
+    if row is None:
+        return None
+    return _view(row, user, can_edit=is_active(user) and _editable(row))
