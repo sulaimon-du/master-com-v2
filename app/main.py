@@ -24,6 +24,7 @@ from app.web import (
     portfolio,
     profile,
     requests,
+    reviews,
     robots,
     search,
     seo,
@@ -80,6 +81,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(profile.router)
     app.include_router(search.router)
     app.include_router(requests.router)
+    app.include_router(reviews.router)
     app.include_router(feed.router)
     app.include_router(complaints.router)
     app.include_router(media.router)

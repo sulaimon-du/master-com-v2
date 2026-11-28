@@ -292,3 +292,12 @@ def review_for_request(db: Session, user: User, request_id: int) -> ReviewView |
     if row is None:
         return None
     return _view(row, user, can_edit=is_active(user) and _editable(row))
+
+
+def own_review_ids(db: Session, user: User, review_ids: list[int]) -> set[int]:
+    """Which of these reviews `user` wrote (the page hides "Report" on them)."""
+    if not review_ids:
+        return set()
+    return set(
+        db.scalars(select(Review.id).where(Review.id.in_(review_ids), Review.author_id == user.id))
+    )

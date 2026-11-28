@@ -24,6 +24,8 @@ REQUEST_DONE_CODES = (
     "completed",
     "responded",
     "withdrawn",
+    "reviewed",
+    "review_saved",
 )
 # A request's state for a master (MyResponseStatus), as on "My responses" and the master view.
 MASTER_STATUSES = ("open", "other_chosen", "chosen", "closed", "cancelled", "unavailable")
@@ -40,6 +42,14 @@ templates.env.globals["request_keys"] = {
 }
 
 
+def local_month_year(value: datetime) -> tuple[int, int]:
+    """(month, year) of a stored UTC timestamp in the local calendar: reviews show no day."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    local = value.astimezone(LOCAL_TZ)
+    return local.month, local.year
+
+
 def local_date(value: datetime) -> str:
     """A stored UTC timestamp as the client's calendar date (Asia/Dushanbe), dd.mm.yyyy."""
     if value.tzinfo is None:
@@ -48,3 +58,5 @@ def local_date(value: datetime) -> str:
 
 
 templates.env.filters["local_date"] = local_date
+templates.env.filters["local_month_year"] = local_month_year
+templates.env.globals["review_months"] = {m: f"reviews.month.{m}" for m in range(1, 13)}
