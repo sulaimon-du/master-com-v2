@@ -15,6 +15,7 @@ from app.web import (
     account,
     admin,
     auth,
+    complaints,
     feed,
     master,
     media,
@@ -80,6 +81,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(search.router)
     app.include_router(requests.router)
     app.include_router(feed.router)
+    app.include_router(complaints.router)
     app.include_router(media.router)
     app.include_router(robots.router)
     app.include_router(sitemap.router)

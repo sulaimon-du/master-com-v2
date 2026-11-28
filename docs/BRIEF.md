@@ -161,7 +161,9 @@ It combines three things:
 - **Post-moderation:** content is published immediately, and the owner reviews it afterwards and on complaints.
 - **"Verified" badge** after a manual document check: **v1.1**.
 
-### 4.12 Admin panel (SQLAdmin)
+### 4.12 Admin panel (own pages, R-029)
+> **R-029 (2026-11-28):** the admin is built from our own Jinja + HTMX pages, not SQLAdmin, with a separate admin sign-in (password plus a code from the Telegram bot). Editing reference data (categories, specialties, places) and "add a master manually with a recorded consent" move to after the v1 launch (see the follow-ups); the lists below are what the admin shows or does in week 10.
+
 - **Lists:** users, masters, requests, responses, reviews, complaints, categories, specialties and synonyms, cities and districts.
 - **Actions:**
   - block a user;

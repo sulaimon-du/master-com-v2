@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% import "partials/portfolio_forms.html" as pf with context %}
+{% block title %}{{ t(title_key) }} · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="mx-auto grid max-w-xl gap-6">
+  <h1 class="text-4xl">{{ t(title_key) }}</h1>
+  <p class="text-sm text-muted">{{ t('report.intro') }}</p>
+  {{ pf.error_notice(error) }}
+  <form method="post" action="/report/{{ target.type }}/{{ target.id }}" class="card grid gap-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <fieldset class="grid gap-2">
+      <legend class="text-sm font-semibold">{{ t('report.reason') }}</legend>
+      {% for code, key in reasons %}
+      <label class="flex items-center gap-2">
+        <input type="radio" name="reason" value="{{ code }}" required{% if code == reason %} checked{% endif %}>
+        <span>{{ t(key) }}</span>
+      </label>
+      {% endfor %}
+    </fieldset>
+    <div class="grid gap-1.5">
+      <label for="report-text" class="text-sm font-semibold">{{ t('report.text') }}</label>
+      <textarea id="report-text" name="text" rows="4" maxlength="{{ text_max }}" class="input" aria-describedby="report-text-hint">{{ text }}</textarea>
+      <p id="report-text-hint" class="text-sm text-muted">{{ t('report.text_hint', max=text_max) }}</p>
+    </div>
+    <button class="btn btn-primary" type="submit">{{ t('report.submit') }}</button>
+  </form>
+  <p><a class="link" href="{{ target.back_url }}">{{ t('report.back') }}</a></p>
+</section>
+{% endblock %}

@@ -58,6 +58,7 @@ def master_profile(slug: str, request: Request, db: DbSession, user: CurrentUser
         profile=view,
         meta=seo.profile_meta(view, lang=current_lang(request)),
         is_owner=is_owner,
+        profile_id=master.id,
         missing=missing if view.is_draft or notice == "incomplete" else [],
         notice=notice if is_owner and notice in NOTICES else None,
         signin_next=f"/signin?next=/m/{view.slug}",

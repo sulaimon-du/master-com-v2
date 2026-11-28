@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "partials/request_facts.html" as rq with context %}
 {% import "partials/portfolio_forms.html" as pf with context %}
+{% import "partials/report_link.html" as rl with context %}
 {% block title %}{{ t('requests.detail_title', id=view.id) }} · {{ app_name }}{% endblock %}
 {% block content %}
 {# A request as a master sees it (spec D4): never the address; the client's name and phone
@@ -18,6 +19,7 @@
     <p class="whitespace-pre-line">{{ view.description }}</p>
     {{ rq.facts(view) }}
     <p class="text-sm text-muted">{{ t('feed.no_address') }}</p>
+    <p>{{ rl.report_link('request', view.id) }}</p>
   </div>
 
   {% if view.photos %}
