@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}{{ t('chat.title') }} · {{ app_name }}{% endblock %}
+{% block head %}<script src="{{ url_for('static', path='js/chat-poll.js').path }}" defer></script>{% endblock %}
+{% block content %}
+{# One thread between a request's client and a master (spec Part 3). Works without JavaScript:
+   every form is a plain POST and the page reloads; chat-poll.js adds polling and HTMX sending. #}
+<section class="mx-auto grid max-w-3xl gap-4">
+  <p><a class="link" href="/requests/{{ view.request_id }}">{{ t('chat.back') }}</a></p>
+  <h1 class="text-3xl">
+    {%- if view.other_deleted %}{{ t('chat.deleted_user') }}{% else %}{{ view.other_name }}{% endif -%}
+  </h1>
+  <p class="text-sm text-muted">{{ t('chat.with_client') if not view.is_client else t('chat.with_master') }}</p>
+
+  {% if view.read_only_reason %}
+  <p role="status" class="notice">{% set key = 'chat.read_only.' ~ view.read_only_reason %}{{ t(key) }}</p>
+  {% endif %}
+
+  <ol id="chat-messages" class="grid gap-3" aria-live="polite" aria-label="{{ t('chat.messages') }}"
+      data-poll-url="{{ base }}/messages">
+    {% include "partials/chat_messages.html" %}
+  </ol>
+  {% if not messages %}<p class="text-muted" id="chat-empty">{{ t('chat.empty') }}</p>{% endif %}
+  <span id="chat-end"></span>
+
+  <div id="chat-error">{% include "partials/chat_error.html" %}</div>
+
+  {% if view.writable %}
+  <form method="post" action="{{ base }}/send" class="card grid gap-3" data-chat-form
+        hx-post="{{ base }}/send" hx-target="#chat-messages" hx-swap="beforeend">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="chat-text" class="text-sm font-semibold">{{ t('chat.text_label') }}</label>
+    <textarea id="chat-text" name="text" rows="3" maxlength="{{ text_max }}" required class="input" aria-describedby="chat-text-hint">{{ typed }}</textarea>
+    <p id="chat-text-hint" class="text-sm text-muted">{{ t('chat.text_hint', max=text_max|string) }}</p>
+    <button class="btn btn-primary" type="submit">{{ t('chat.send') }}</button>
+  </form>
+
+  <div class="grid gap-3 sm:grid-cols-2">
+    {% if uploads_enabled %}
+    <form method="post" action="{{ base }}/photos" enctype="multipart/form-data" class="card grid gap-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="chat-photos" class="text-sm font-semibold">{{ t('chat.photos_label') }}</label>
+      <input id="chat-photos" name="photos" type="file" multiple required accept="image/jpeg,image/png,image/webp" class="input">
+      <p class="text-sm text-muted">{{ t('chat.photos_hint', max=max_photos|string) }}</p>
+      <button class="btn btn-secondary" type="submit">{{ t('chat.photos_send') }}</button>
+    </form>
+    {% endif %}
+    {% if view.can_send_address %}
+    <form method="post" action="{{ base }}/address" class="card grid gap-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <p class="text-sm text-muted">{{ t('chat.address_hint') }}</p>
+      <button class="btn btn-secondary" type="submit">{{ t('chat.address_send') }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -23,6 +23,7 @@ from app.models import (
     AdminAction,
     Category,
     ChatMessage,
+    ChatThread,
     City,
     Complaint,
     DataRemovalRequest,
@@ -41,6 +42,7 @@ from app.schemas.admin import (
     ComplaintPage,
     ComplaintRow,
     Dashboard,
+    MessageDetail,
     ProfileDetail,
     ReferenceCounts,
     RequestDetail,
@@ -388,6 +390,7 @@ def target_url(target_type: str, target_id: int) -> str | None:
         "master_profile": f"/admin/profiles/{target_id}",
         "request": f"/admin/requests/{target_id}",
         "review": f"/admin/reviews/{target_id}",
+        "chat_message": f"/admin/messages/{target_id}",
     }.get(target_type)
 
 
@@ -468,7 +471,7 @@ def _complaint_row(db: Session, complaint: Complaint, reporter: User | None) -> 
         # The reported words, so the admin can judge them; never an address or a photo key.
         label = _clip(message.text) if message.kind == "text" and message.text else f"#{message.id}"
         hidden = message.hidden_at is not None
-    url = target_url(target_type, target_id)  # chat messages have no admin page (yet)
+    url = target_url(target_type, target_id)
     return ComplaintRow(
         id=complaint.id,
         created_at=complaint.created_at,
@@ -631,6 +634,39 @@ def review_detail(db: Session, review_id: int) -> ReviewDetail | None:
         master_reply=review.master_reply,
         created_at=review.created_at,
         hidden=review.hidden_at is not None,
+    )
+
+
+def _first_name(user: User | None) -> str | None:
+    if user is None or user.deleted_at is not None or not user.name:
+        return None
+    return user.name.split()[0]
+
+
+def message_detail(db: Session, message_id: int) -> MessageDetail | None:
+    message = db.get(ChatMessage, message_id)
+    if message is None:
+        return None
+    thread = db.get(ChatThread, message.thread_id)
+    assert thread is not None  # noqa: S101  (FK, cascade)
+    request = db.get(JobRequest, thread.request_id)
+    master = db.get(MasterProfile, thread.master_id)
+    assert request is not None and master is not None  # noqa: S101  (FK, cascade)
+    owner = db.get(User, master.user_id) if master.user_id is not None else None
+    return MessageDetail(
+        id=message.id,
+        kind=message.kind,
+        text=message.text if message.kind == "text" else None,
+        photo_count=len(message.photo_keys or []),
+        request_id=request.id,
+        master_id=master.id,
+        client_id=request.client_id,
+        client_first_name=_first_name(db.get(User, request.client_id)),
+        master_user_id=master.user_id,
+        master_first_name=_first_name(owner),
+        from_client=message.sender_id == request.client_id,
+        created_at=message.created_at,
+        hidden=message.hidden_at is not None,
     )
 
 

@@ -1,0 +1,29 @@
+{# Chat messages as list items, oldest first: the page renders them, the polling fragment and an
+   HTMX send append them to #chat-messages. `base` is the thread's URL. Photos go through the
+   access-checked photo route, never a storage URL. #}
+{% import "partials/report_link.html" as rl with context %}
+{% for m in messages %}
+<li data-message-id="{{ m.id }}" class="grid gap-1 {{ 'justify-items-end' if m.mine else 'justify-items-start' }}">
+  <div class="card grid max-w-[85%] gap-2 {{ 'bg-surface-2' if m.mine }}">
+    <p class="text-sm text-muted">
+      {%- if m.mine %}{{ t('chat.you') }}{% elif m.sender_deleted %}{{ t('chat.deleted_user') }}{% else %}{{ m.sender_name }}{% endif %}
+      · <time datetime="{{ m.created_at.isoformat() }}">{{ m.created_at|local_datetime }}</time></p>
+    {% if m.hidden %}
+    <p class="italic text-muted">{{ t('chat.hidden') }}</p>
+    {% elif m.kind == 'photo' %}
+    <ul class="grid grid-cols-2 gap-2">
+      {% for i in range(m.photo_count) %}
+      <li><a href="{{ base }}/photo/{{ m.id }}/{{ i }}" rel="noreferrer" target="_blank">
+        <img src="{{ base }}/photo/{{ m.id }}/{{ i }}?thumb=1" alt="{{ t('chat.photo_alt', n=(i + 1)|string) }}" width="160" height="160" loading="lazy" class="aspect-square w-full rounded-lg object-cover"></a></li>
+      {% endfor %}
+    </ul>
+    {% elif m.kind == 'address' %}
+    <p class="text-sm font-semibold">{{ t('chat.address_label') }}</p>
+    <p class="whitespace-pre-line break-words">{{ m.text }}</p>
+    {% else %}
+    <p class="whitespace-pre-line break-words">{{ m.text }}</p>
+    {% endif %}
+  </div>
+  {% if not m.mine and not m.hidden %}<p>{{ rl.report_link('chat_message', m.id) }}</p>{% endif %}
+</li>
+{% endfor %}

@@ -579,6 +579,7 @@ def responses_for_client(db: Session, user: User, request_id: int) -> list[Clien
     return [
         ClientResponseCard(
             response_id=response.id,
+            master_id=profile.id,
             slug=profile.slug,
             display_name=profile.display_name,
             avatar_url=storage.url(profile.avatar_key) if profile.avatar_key else None,

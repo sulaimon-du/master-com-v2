@@ -1,6 +1,7 @@
-"""Content moderation: detail pages of master profiles, requests and reviews with hide / unhide.
+"""Content moderation: detail pages of master profiles, requests, reviews and chat messages with
+hide / unhide.
 
-The three kinds share one shape, so their routes are made from the table below: GET
+The four kinds share one shape, so their routes are made from the table below: GET
 `/admin/<kind>/<id>`, POST `.../hide` and `.../unhide`, named `admin_<one>`, `admin_<one>_hide`,
 `admin_<one>_unhide`.
 """
@@ -64,6 +65,13 @@ KINDS = (
         moderation.review_detail,
         moderation.hide_review,
         moderation.unhide_review,
+    ),
+    Kind(
+        "messages",
+        "message",
+        moderation.message_detail,
+        moderation.hide_message,
+        moderation.unhide_message,
     ),
 )
 

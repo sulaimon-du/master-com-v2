@@ -1,0 +1,26 @@
+{% extends "admin/panel.html" %}
+{% block title %}{{ t('admin.message_title', id=view.id|string) }} · {{ app_name }}{% endblock %}
+{% block panel %}
+{# A reported chat message: its words for a text, a count for photos, never the address. #}
+<section class="grid gap-4">
+  <h1 class="text-4xl">{{ t('admin.message_title', id=view.id|string) }}</h1>
+  <dl class="card grid gap-2 sm:grid-cols-2">
+    <div><dt class="text-sm text-muted">{{ t('admin.client') }}</dt><dd>
+      <a class="link" href="{{ url_for('admin_user', user_id=view.client_id).path }}">{{ view.client_first_name or t('admin.deleted_user') }}</a></dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.master') }}</dt><dd>
+      {% if view.master_user_id %}<a class="link" href="{{ url_for('admin_user', user_id=view.master_user_id).path }}">{{ view.master_first_name or t('admin.deleted_user') }}</a>{% else %}{{ t('admin.deleted_user') }}{% endif %}
+      · <a class="link" href="{{ url_for('admin_profile', target_id=view.master_id).path }}">#{{ view.master_id }}</a></dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.request') }}</dt><dd>
+      <a class="link" href="{{ url_for('admin_request', target_id=view.request_id).path }}">#{{ view.request_id }}</a></dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.sender') }}</dt><dd>{{ t('admin.client') if view.from_client else t('admin.master') }} · {{ view.created_at|local_date }}</dd></div>
+  </dl>
+  {% if view.kind == 'text' %}
+  <p class="card whitespace-pre-line break-words">{{ view.text }}</p>
+  {% elif view.kind == 'photo' %}
+  <p class="card">{{ t('admin.message_photos', n=view.photo_count|string) }}</p>
+  {% else %}
+  <p class="card">{{ t('admin.message_address') }}</p>
+  {% endif %}
+  {% include "admin/_box.html" %}
+</section>
+{% endblock %}

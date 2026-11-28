@@ -482,7 +482,8 @@ def test_reporting_a_message(db: Session, scene: Scene) -> None:
     admin = admin_user(db)
     complaint_view = moderation.complaint_row(db, row.id)
     assert complaint_view.target_type == "chat_message"
-    assert complaint_view.target_label == "Грубое сообщение" and complaint_view.target_url is None
+    assert complaint_view.target_label == "Грубое сообщение"
+    assert complaint_view.target_url == f"/admin/messages/{rude.id}"
     moderation.resolve_complaint(db, admin, row.id, "resolved", also="hide")
     assert db.get(ChatMessage, rude.id).hidden_at is not None
     assert code(scene.client, rude.id) == "not_found"  # hidden: nothing left to report

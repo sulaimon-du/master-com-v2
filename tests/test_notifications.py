@@ -16,10 +16,10 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.time import LOCAL_TZ, utcnow
-from app.models import District, Job, JobRequest, User
+from app.models import ChatThread, District, Job, JobRequest, User
 from app.models.jobs import CHANNELS, EVENTS, NOTIFY
 from app.schemas.requests import ResponseInput
-from app.services import feed, jobs, notifications, telegram_send
+from app.services import chat, feed, jobs, notifications, telegram_send
 from app.services import requests as request_svc
 from app.services import responses as response_svc
 from app.services.jobs import RetryAfter
@@ -749,3 +749,138 @@ def test_every_event_and_notify_has_a_handler() -> None:
     loop.install_handlers()
     for kind in (*EVENTS, NOTIFY):
         assert kind in jobs.HANDLERS
+
+
+# --- chat messages (spec Part 3) --------------------------------------------------------------
+
+SECRET_WORDS = "Секретные слова сообщения"
+
+
+@pytest.fixture
+def talk(db: Session, scene):  # type: ignore[no-untyped-def]
+    """The scene's master responded; their thread with the client is open."""
+    client, owner, profile, request = scene
+    _respond(db, owner, request)
+    thread = chat.thread_for(db, client, request.id, profile.id)
+    return client, owner, profile, request, thread
+
+
+def _chat(db: Session, sender: User, thread_id: int, words: str = SECRET_WORDS):  # type: ignore[no-untyped-def]
+    return chat.send_text(db, sender, thread_id, words)
+
+
+def _chat_event(db: Session, message_id: int, now: datetime | None = None) -> None:
+    notifications.fan_out_chat_message(db, {"message_id": message_id}, now=now or utcnow())
+
+
+def test_a_chat_message_tells_the_other_side_without_its_content(
+    db: Session, talk, tg: FakeTelegram, mail: Mailbox
+) -> None:
+    client, owner, profile, request, thread = talk
+    message = _chat(db, owner, thread.id)
+    _chat_event(db, message.id)
+    assert _channels(db, client, "chat_message") == ["email", "telegram"]
+    assert _notify_jobs(db, event="chat_message", user=owner) == []
+    payloads = [j.payload for j in _notify_jobs(db, event="chat_message")]
+    keys = {"event", "message_id", "thread_id", "user_id", "channel"}
+    assert all(set(p) == keys for p in payloads)  # ids only
+    _send_all(db, client)
+    text = tg.sent[0][1]["text"]
+    assert f"/requests/{request.id}/chat/{profile.id}" in text
+    assert "Новое сообщение по заявке" in text
+    assert SECRET_WORDS not in text and "Мастер" not in text
+    _assert_private(text, owner)
+    assert SECRET_WORDS not in mail.sent[0].body and SECRET_WORDS not in mail.sent[0].subject
+    # The client's answer goes the other way.
+    answer = _chat(db, client, thread.id, "Ответ клиента")
+    _chat_event(db, answer.id)
+    assert _channels(db, owner, "chat_message") == ["email", "telegram"]
+
+
+def test_at_most_one_chat_notification_per_thread_per_10_minutes(db: Session, talk) -> None:
+    client, owner, _, _, thread = talk
+    start = utcnow()
+    first = _chat(db, owner, thread.id)
+    _chat_event(db, first.id, start)
+    assert len(_notify_jobs(db, event="chat_message", user=client)) == 2  # one per channel
+    second = _chat(db, owner, thread.id, "Ещё одно")
+    _chat_event(db, second.id, start + timedelta(minutes=9))
+    assert len(_notify_jobs(db, event="chat_message", user=client)) == 2  # throttled
+    # The other direction has its own throttle.
+    back = _chat(db, client, thread.id, "Ответ")
+    _chat_event(db, back.id, start + timedelta(minutes=9))
+    assert len(_notify_jobs(db, event="chat_message", user=owner)) == 2
+    third = _chat(db, owner, thread.id, "Третье")
+    _chat_event(db, third.id, start + timedelta(minutes=10, seconds=30))
+    jobs_now = _notify_jobs(db, event="chat_message", user=client)
+    assert len(jobs_now) == 4
+    assert {j.payload["message_id"] for j in jobs_now} == {first.id, third.id}
+
+
+def test_no_chat_notification_while_the_recipient_reads_the_thread(db: Session, talk) -> None:
+    client, owner, _, _, thread = talk
+    message = _chat(db, owner, thread.id)
+    row = db.get(ChatThread, thread.id)
+    # Read 1 minute ago, before the message came: they are on the page, the poll will show it.
+    row.client_read_at = message.created_at - timedelta(seconds=1)
+    db.flush()
+    _chat_event(db, message.id, message.created_at + timedelta(seconds=59))
+    assert _notify_jobs(db, event="chat_message") == []
+    # Read 2 min 30 s before: not looking any more.
+    _chat_event(db, message.id, message.created_at + timedelta(minutes=2, seconds=30))
+    assert _channels(db, client, "chat_message") == ["email", "telegram"]
+
+
+def test_a_chat_message_already_seen_or_hidden_tells_nobody(
+    db: Session, talk, tg: FakeTelegram, mail: Mailbox
+) -> None:
+    client, owner, _, _, thread = talk
+    seen = _chat(db, owner, thread.id)
+    chat.mark_read(db, client, thread.id)
+    _chat_event(db, seen.id, utcnow() + timedelta(hours=1))
+    assert _notify_jobs(db, event="chat_message") == []
+    hidden = _chat(db, owner, thread.id, "Грубость")
+    hidden.created_at = utcnow() + timedelta(hours=2)
+    db.flush()
+    _chat_event(db, hidden.id, utcnow() + timedelta(hours=3))
+    assert len(_notify_jobs(db, event="chat_message", user=client)) == 2
+    hidden.hidden_at = utcnow()
+    db.flush()
+    _send_all(db, client)  # queued, then hidden by a moderator: not sent
+    assert tg.sent == [] and mail.sent == []
+
+
+@pytest.mark.parametrize("change", ["recipient_blocked", "sender_blocked", "request_hidden"])
+def test_a_chat_message_is_dropped_when_it_stopped_fitting(
+    db: Session, talk, tg: FakeTelegram, mail: Mailbox, change: str
+) -> None:
+    client, owner, _, request, thread = talk
+    message = _chat(db, owner, thread.id)
+    _chat_event(db, message.id)
+    assert _notify_jobs(db, event="chat_message", user=client)
+    if change == "recipient_blocked":
+        client.blocked_at = utcnow()
+    elif change == "sender_blocked":
+        owner.blocked_at = utcnow()
+    else:
+        request.hidden_at = utcnow()
+    db.flush()
+    _send_all(db, client)
+    assert tg.sent == [] and mail.sent == []
+
+
+def test_chat_notifications_honour_the_prefs_opt_out(db: Session, talk) -> None:
+    client, owner, _, _, thread = talk
+    everything = {(e, c) for e in EVENTS for c in CHANNELS}
+    notifications.save_prefs(db, client.id, everything - {("chat_message", "telegram")})
+    _chat_event(db, _chat(db, owner, thread.id).id)
+    assert _channels(db, client, "chat_message") == ["email"]
+    notifications.save_prefs(db, client.id, everything - {("chat_message", c) for c in CHANNELS})
+    later = _chat(db, owner, thread.id, "Позже")
+    _chat_event(db, later.id, utcnow() + timedelta(minutes=30))
+    assert _channels(db, client, "chat_message") == ["email"]  # nothing new
+
+
+def test_the_chat_message_job_is_registered() -> None:
+    loop.install_handlers()
+    assert jobs.HANDLERS["chat_message"] is notifications.fan_out_chat_message

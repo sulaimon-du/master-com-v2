@@ -22,7 +22,7 @@ from app.core.db import DbSession
 from app.models.request import MAX_REQUEST_PHOTOS
 from app.models.user import User
 from app.schemas.requests import FormValues, RequestInput, RequestView
-from app.services import request_options, requests, reviews
+from app.services import chat, request_options, requests, reviews
 from app.services.auth import is_active
 from app.services.images import ImageError, read_limited
 from app.services.requests import DESCRIPTION_RANGE, MAX_ADDRESS, RequestCode, RequestError
@@ -210,6 +210,10 @@ def _detail_page(
     done = request.query_params.get("done", "")
     context = _form_context(db, request) if view.editable else {}
     review = reviews.review_for_request(db, user, request_id)
+    try:
+        threads = chat.threads_for_request(db, user, request_id)
+    except chat.ChatError:  # an inactive client reaches no chat
+        threads = []
     typed_rating, typed_text = review_values or (
         (str(review.rating), review.text) if review else ("", "")
     )
@@ -227,6 +231,8 @@ def _detail_page(
         uploads_enabled=bool(get_settings().uploads_enabled),
         max_photos=MAX_REQUEST_PHOTOS,
         responses=cards,
+        threads=threads,
+        unread_masters={t.master_id for t in threads if t.unread},
         phone_prefill=requests.contact_phone_prefill(user) or "",
         choose_response=choose[0] if choose else None,
         choose_phone=choose[1] if choose else None,

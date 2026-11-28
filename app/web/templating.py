@@ -57,6 +57,14 @@ def local_date(value: datetime) -> str:
     return value.astimezone(LOCAL_TZ).strftime("%d.%m.%Y")
 
 
+def local_datetime(value: datetime) -> str:
+    """A stored UTC timestamp as local date and time (Asia/Dushanbe), dd.mm.yyyy HH:MM."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(LOCAL_TZ).strftime("%d.%m.%Y %H:%M")
+
+
 templates.env.filters["local_date"] = local_date
+templates.env.filters["local_datetime"] = local_datetime
 templates.env.filters["local_month_year"] = local_month_year
 templates.env.globals["review_months"] = {m: f"reviews.month.{m}" for m in range(1, 13)}

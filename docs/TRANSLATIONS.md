@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**743 texts, 647 drafts to check.**
+**783 texts, 687 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -112,6 +112,9 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.inactive` | выключена | хомӯш | draft |
 | `admin.master` | Мастер | Усто | draft |
 | `admin.master_reply` | Ответ мастера | Ҷавоби усто | draft |
+| `admin.message_address` | Адрес из заявки (не показывается) | Суроға аз дархост (нишон дода намешавад) | draft |
+| `admin.message_photos` | Фото ×{n} | Акс ×{n} | draft |
+| `admin.message_title` | Сообщение #{id} | Паём #{id} | draft |
 | `admin.nav_label` | Разделы админки | Бахшҳои идоракунӣ | draft |
 | `admin.next` | Дальше | Минбаъд | draft |
 | `admin.no` | нет | не | draft |
@@ -148,6 +151,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.resolve` | Решить | Ҳал кардан | draft |
 | `admin.review_title` | Отзыв #{id} | Шарҳ #{id} | draft |
 | `admin.reviews_count` | Отзывов | Шарҳҳо | draft |
+| `admin.sender` | Отправитель | Фиристанда | draft |
 | `admin.signin_submit` | Дальше | Минбаъд | draft |
 | `admin.signin_title` | Вход в админку | Воридшавӣ ба идоракунӣ | draft |
 | `admin.signin_wrong` | Неверная почта или пароль. | Почта ё рамз нодуруст аст. | draft |
@@ -203,6 +207,40 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `bot.telegram_other_linked` | К этому аккаунту уже привязан другой Telegram. | Ба ин ҳисоб аллакай Telegram-и дигар пайваст шудааст. | draft |
 | `bot.telegram_taken` | Этот Telegram уже привязан к другому аккаунту. | Ин Telegram аллакай ба ҳисоби дигар пайваст шудааст. | draft |
 | `bot.welcome` | Привет! Я бот UstoiMan. Чтобы войти на сайт, нажмите «Войти через Telegram» на странице входа. Чтобы привязать Telegram к аккаунту, откройте раздел «Аккаунт» на сайте. | Салом! Ман боти UstoiMan ҳастам. Барои ворид шудан ба сайт дар саҳифаи воридшавӣ «Ворид шудан бо Telegram»-ро пахш кунед. Барои пайваст кардани Telegram ба ҳисоб, бахши «Ҳисоб»-ро дар сайт кушоед. | draft |
+| `chat.address_hint` | Адрес из заявки увидит только этот мастер. | Суроғаи дархостро танҳо ҳамин усто мебинад. | draft |
+| `chat.address_label` | Адрес | Суроға | draft |
+| `chat.address_send` | Отправить адрес | Фиристодани суроға | draft |
+| `chat.back` | К заявке | Ба дархост | draft |
+| `chat.deleted_user` | Удалённый пользователь | Корбари нестшуда | draft |
+| `chat.empty` | Сообщений пока нет. Напишите первым. | Ҳоло паём нест. Аввал шумо нависед. | draft |
+| `chat.err.address` | Адрес можно отправить только выбранному мастеру, и только если он указан в заявке. | Суроғаро танҳо ба устои интихобшуда фиристодан мумкин аст ва танҳо агар он дар дархост нишон дода шуда бошад. | draft |
+| `chat.err.image` | Один из файлов не подошёл. | Яке аз файлҳо мувофиқ нест. | draft |
+| `chat.err.photos` | Выберите от 1 до 4 фото. | Аз 1 то 4 акс интихоб кунед. | draft |
+| `chat.err.read_only` | В эту переписку больше нельзя писать. Обновите страницу. | Ба ин мукотиба дигар навиштан мумкин нест. Саҳифаро нав кунед. | draft |
+| `chat.err.save` | Не удалось сохранить, попробуйте ещё раз. | Захира нашуд, бори дигар кӯшиш кунед. | draft |
+| `chat.err.text` | Сообщение должно быть не пустым и не длиннее 2000 символов. | Паём набояд холӣ бошад ва аз 2000 аломат дарозтар набошад. | draft |
+| `chat.hidden` | Сообщение скрыто модератором | Паём аз ҷониби модератор пинҳон карда шуд | draft |
+| `chat.messages` | Сообщения | Паёмҳо | draft |
+| `chat.open` | Открыть чат | Кушодани чат | draft |
+| `chat.open_with_client` | Чат с клиентом | Чат бо мизоҷ | draft |
+| `chat.photo_alt` | Фото {n} | Акси {n} | draft |
+| `chat.photos_hint` | До {max} фото за раз: JPEG, PNG или WebP, до 10 МБ каждое. | То {max} акс дар як бор: JPEG, PNG ё WebP, ҳар кадом то 10 МБ. | draft |
+| `chat.photos_label` | Фото | Акс | draft |
+| `chat.photos_send` | Отправить фото | Фиристодани акс | draft |
+| `chat.read_only.closed` | Заявка закрыта: переписка доступна только для чтения. | Дархост пӯшида шуд: мукотиба танҳо барои хондан дастрас аст. | draft |
+| `chat.read_only.other_chosen` | Клиент выбрал другого мастера: переписка доступна только для чтения. | Мизоҷ устои дигарро интихоб кард: мукотиба танҳо барои хондан дастрас аст. | draft |
+| `chat.read_only.unavailable` | Собеседник или заявка сейчас недоступны: переписка доступна только для чтения. | Ҳамсуҳбат ё дархост ҳоло дастрас нест: мукотиба танҳо барои хондан дастрас аст. | draft |
+| `chat.read_only.withdrawn` | Мастер отозвал отклик: переписка доступна только для чтения. | Усто ҷавобашро бозпас гирифт: мукотиба танҳо барои хондан дастрас аст. | draft |
+| `chat.send` | Отправить | Фиристодан | draft |
+| `chat.text_hint` | До {max} символов. Не пишите сюда телефон и адрес, если не готовы ими делиться. | То {max} аломат. Телефон ва суроғаро нанависед, агар омода набошед онҳоро нишон диҳед. | draft |
+| `chat.text_label` | Сообщение | Паём | draft |
+| `chat.thread_read_only` | только чтение | танҳо хондан | draft |
+| `chat.threads_title` | Чаты | Чатҳо | draft |
+| `chat.title` | Чат | Чат | draft |
+| `chat.unread` | Новые сообщения | Паёмҳои нав | draft |
+| `chat.with_client` | Чат с клиентом по заявке | Чат бо мизоҷ оид ба дархост | draft |
+| `chat.with_master` | Чат с мастером по заявке | Чат бо усто оид ба дархост | draft |
+| `chat.you` | Вы | Шумо | draft |
 | `collection.breadcrumb` | Навигация | Паймоиш | draft |
 | `collection.edit` | Редактировать коллекцию | Таҳрири коллексия | draft |
 | `collection.photos` | Фото работ | Аксҳои корҳо | draft |
@@ -400,6 +438,8 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `notifications.title` | Уведомления | Огоҳиномаҳо | draft |
 | `notify.admin_alert` | Новая жалоба ждёт проверки. Откройте очередь жалоб в админке. | Шикояти нав интизори санҷиш аст. Навбати шикоятҳоро дар панели маъмур кушоед. | draft |
 | `notify.admin_alert.subject` | Новая жалоба на UstoiMan | Шикояти нав дар UstoiMan | draft |
+| `notify.chat_message` | Новое сообщение по заявке «{summary}». | Паёми нав оид ба дархости «{summary}». | draft |
+| `notify.chat_message.subject` | Новое сообщение на UstoiMan | Паёми нав дар UstoiMan | draft |
 | `notify.chosen` | Клиент выбрал вас исполнителем по заявке: {summary}. Контактный телефон клиента — на странице заявки. | Мизоҷ шуморо иҷрокунандаи дархост интихоб кард: {summary}. Телефони мизоҷ дар саҳифаи дархост аст. | draft |
 | `notify.chosen.subject` | Вас выбрали исполнителем | Шуморо иҷрокунанда интихоб карданд | draft |
 | `notify.done_check` | Мастер уже выполнил работу по заявке? {summary}. Отметьте «Работа выполнена» или закройте заявку на её странице. | Усто кори дархостро аллакай иҷро кард? {summary}. Дар саҳифаи дархост «Кор иҷро шуд»-ро қайд кунед ё дархостро бандед. | draft |

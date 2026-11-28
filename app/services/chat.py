@@ -245,6 +245,20 @@ def thread_for(db: Session, user: User, request_id: int, master_id: int) -> Thre
     return _view(thread, scene)
 
 
+def existing_thread(db: Session, user: User, request_id: int, master_id: int) -> ThreadView:
+    """Like `thread_for`, but never creates the thread: `ChatError('not_found')` if it does not
+    exist yet. Polling, sending and the photo route use it, so only opening the page makes one."""
+    scene = _scene(db, user, request_id, master_id)
+    thread = db.scalar(
+        select(ChatThread).where(
+            ChatThread.request_id == request_id, ChatThread.master_id == master_id
+        )
+    )
+    if thread is None:
+        raise ChatError("not_found")
+    return _view(thread, scene)
+
+
 def thread_view(db: Session, user: User, thread_id: int) -> ThreadView:
     thread, scene = _readable(db, user, thread_id)
     return _view(thread, scene)

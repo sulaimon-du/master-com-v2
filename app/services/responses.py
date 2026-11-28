@@ -234,6 +234,7 @@ def request_for_master(
             return MasterRequestView(id=request.id, status="unavailable", responded=True)
         view = _master_view(db, request, status, lang)
         view.responded = True
+        view.master_id = profile.id
         view.message = response.message
         view.price_amount = response.price_amount
         view.price_unit = response.price_unit
