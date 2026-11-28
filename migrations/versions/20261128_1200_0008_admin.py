@@ -60,6 +60,7 @@ def upgrade() -> None:
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("attempts", sa.SmallInteger(), server_default="0", nullable=False),
         sa.Column("code_hmac", sa.String(length=64), nullable=True),
+        sa.Column("code_key_fp", sa.String(length=8), nullable=True),
         sa.Column("used_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column(
             "created_at",
@@ -73,6 +74,10 @@ def upgrade() -> None:
         sa.CheckConstraint(
             "code_hmac IS NULL OR code_hmac ~ '^[0-9a-f]{64}$'",
             name=op.f("ck_admin_login_challenges_code_hmac_hex"),
+        ),
+        sa.CheckConstraint(
+            "code_key_fp IS NULL OR code_key_fp ~ '^[0-9a-f]{8}$'",
+            name=op.f("ck_admin_login_challenges_code_key_fp_hex"),
         ),
         sa.ForeignKeyConstraint(
             ["admin_id"],

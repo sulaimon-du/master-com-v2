@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 # Test defaults; CI and local runs can override DATABASE_URL.
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-that-is-long-enough-123456")
+os.environ.setdefault("ADMIN_CODE_SECRET", "test-admin-code-secret-long-enough-654321")
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://mc:mc@localhost:5432/mastercom_test")
 # Process env wins over a developer's .env, so a local .env cannot drop the test host.
 os.environ.setdefault("ALLOWED_HOSTS", '["testserver", "localhost", "127.0.0.1"]')

@@ -46,6 +46,10 @@ class AdminRateLimited(Exception):
     """Too many sign-in or code attempts from this address or for this email."""
 
 
+class AdminCodeSecretMissing(Exception):
+    """ADMIN_CODE_SECRET is not set: admin sign-in and the code job refuse (fail closed)."""
+
+
 class AdminAuthError(Exception):
     """An owner command (grant, revoke, emergency code) cannot be done; `code` says why."""
 
@@ -54,20 +58,43 @@ class AdminAuthError(Exception):
         self.code = code
 
 
-def _key() -> bytes:
+def _site_key() -> bytes:
     return get_settings().secret_key.get_secret_value().encode()
+
+
+def _code_key() -> bytes:
+    """ADMIN_CODE_SECRET: shared by the site (checks codes) and the worker (makes them) only."""
+    secret = get_settings().admin_code_secret
+    if secret is None:
+        raise AdminCodeSecretMissing
+    return secret.get_secret_value().encode()
+
+
+def code_secret_ready() -> bool:
+    return get_settings().admin_code_secret is not None
 
 
 def code_hmac(challenge_id: int, code: str) -> str:
     """HMAC-SHA256 of the code, bound to its challenge: a code never fits another challenge."""
     message = f"admin_code:{challenge_id}:{code}".encode()
-    return hmac.new(_key(), message, hashlib.sha256).hexdigest()
+    return hmac.new(_code_key(), message, hashlib.sha256).hexdigest()
+
+
+def code_key_fingerprint() -> str:
+    """Not secret: tells which key made a code's HMAC (first 8 hex of HMAC(key, "fp"))."""
+    return hmac.new(_code_key(), b"fp", hashlib.sha256).hexdigest()[:8]
 
 
 def challenge_tag(challenge_id: int) -> str:
-    """Signs the challenge id the browser keeps in a cookie between the two screens."""
+    """Signs the challenge id the browser keeps in a cookie between the two screens (site key:
+    only the site makes and reads this cookie)."""
     message = f"admin_challenge:{challenge_id}".encode()
-    return hmac.new(_key(), message, hashlib.sha256).hexdigest()
+    return hmac.new(_site_key(), message, hashlib.sha256).hexdigest()
+
+
+def _ascii_code(value: str) -> bool:
+    """Exactly six ASCII digits (str.isdigit alone also takes other scripts' digits)."""
+    return len(value) == CODE_DIGITS and value.isascii() and value.isdigit()
 
 
 def sign_challenge(challenge_id: int) -> str:
@@ -79,7 +106,7 @@ def read_challenge(value: str | None) -> int | None:
     if not value or "." not in value:
         return None
     raw_id, tag = value.split(".", 1)
-    if not raw_id.isdigit() or len(raw_id) > 18:
+    if not (raw_id.isascii() and raw_id.isdigit()) or len(raw_id) > 18:
         return None
     challenge_id = int(raw_id)
     if not hmac.compare_digest(challenge_tag(challenge_id).encode(), tag.encode()):
@@ -140,6 +167,21 @@ def start(db: Session, *, ip: str, email: str, password: str) -> AdminLoginChall
         # Never the email: it may be a stranger's address, or a password typed into that field.
         log.warning("admin sign-in refused")
         return None
+    if not code_secret_ready():
+        log.error("admin sign-in refused: %s", AdminCodeSecretMissing.__name__)
+        return None
+    # Locked, so two sign-ins at once cannot both leave a live challenge behind. Reloaded under
+    # the lock: a block or revoke committed meanwhile is seen.
+    user = db.scalar(
+        select(User)
+        .where(User.id == user.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if not may_be_admin(user):
+        log.warning("admin sign-in refused")
+        return None
+    assert user is not None  # noqa: S101  (may_be_admin)
     _close_open_challenges(db, user.id)
     now = utcnow()
     challenge = AdminLoginChallenge(
@@ -175,14 +217,21 @@ def verify(db: Session, *, ip: str, challenge_id: int, code: str) -> str | None:
     if challenge is None or not _live(challenge):
         log.warning("admin code refused: no live challenge")
         return None
+    if not code_secret_ready():
+        log.error("admin code refused: %s", AdminCodeSecretMissing.__name__)
+        return None
     challenge.attempts += 1
     given = code.strip()
     stored = challenge.code_hmac
     # The HMAC is computed whatever the input, so a malformed code takes the same time.
     expected = code_hmac(challenge.id, given)
     matches = stored is not None and hmac.compare_digest(expected.encode(), stored.encode())
-    if not matches or not (given.isdigit() and len(given) == CODE_DIGITS):
-        log.warning("admin code refused: wrong code (try %d)", challenge.attempts)
+    if not matches or not _ascii_code(given):
+        if stored is not None and challenge.code_key_fp not in (None, code_key_fingerprint()):
+            # The worker's ADMIN_CODE_SECRET differs from the site's: no code can ever match.
+            log.error("admin code refused: key mismatch between the site and the worker")
+        else:
+            log.warning("admin code refused: wrong code (try %d)", challenge.attempts)
         db.flush()
         return None
     user = db.scalar(
@@ -213,7 +262,10 @@ def handle_admin_code(db: Session, payload: dict[str, Any]) -> None:
     Skipped when the challenge is gone, used, expired, exhausted or already has a code (an
     emergency code from the CLI, or a send that did go out). A failed send raises: the job's
     transaction rolls back, so no HMAC is kept for a code nobody received, and the job retries.
+    Without ADMIN_CODE_SECRET it raises `AdminCodeSecretMissing` (the runner logs the type only).
     """
+    if not code_secret_ready():
+        raise AdminCodeSecretMissing
     challenge_id = payload.get("challenge_id")
     if not isinstance(challenge_id, int):
         log.warning("admin_code job without a challenge id skipped")
@@ -232,6 +284,7 @@ def handle_admin_code(db: Session, payload: dict[str, Any]) -> None:
     assert user is not None and user.telegram_id is not None  # noqa: S101  (may_be_admin)
     code = _new_code()
     challenge.code_hmac = code_hmac(challenge.id, code)
+    challenge.code_key_fp = code_key_fingerprint()
     db.flush()
     text = translate(normalize_lang(user.locale), "admin.code_message", code=code)
     outcome = telegram_send.send_message(user.telegram_id, text)
@@ -302,8 +355,25 @@ def emergency_code(db: Session, email: str) -> str:
     )
     if challenge is None or not _live(challenge):
         raise AdminAuthError("no_challenge")
+    if not code_secret_ready():
+        raise AdminAuthError("no_secret")
     code = _new_code()
     challenge.code_hmac = code_hmac(challenge.id, code)
+    challenge.code_key_fp = code_key_fingerprint()
     _log(db, user, "emergency_code")
     db.flush()
     return code
+
+
+def unlock(db: Session, email: str) -> User:
+    """Clear the per-email sign-in limiter of an admin (a stranger can keep it full with five
+    wrong passwords every 15 minutes). The per-address limiter is keyed by IP only and stays.
+    Logged in the audit log."""
+    user = _user_by_email(db, email)
+    if not user.is_admin:
+        raise AdminAuthError("not_admin")
+    assert user.email is not None  # noqa: S101  (found by email)
+    rate_limit.forget(db, "admin_signin_email", user.email)
+    _log(db, user, "unlock")
+    db.flush()
+    return user

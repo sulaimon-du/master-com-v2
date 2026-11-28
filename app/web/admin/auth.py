@@ -28,7 +28,7 @@ from app.web.csrf import CSRFProtected
 from app.web.deps import client_ip
 from app.web.render import render
 
-router = APIRouter(include_in_schema=False)
+router = APIRouter(prefix="/admin", include_in_schema=False)
 
 ADMIN_MAX_AGE = int(auth.ADMIN_SESSION_ABSOLUTE.total_seconds())
 CHALLENGE_MAX_AGE = int(admin_auth.CHALLENGE_TTL.total_seconds())

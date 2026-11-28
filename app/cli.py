@@ -3,6 +3,7 @@
     uv run python -m app.cli admin grant <email>
     uv run python -m app.cli admin revoke <email>
     uv run python -m app.cli admin emergency-code <email>
+    uv run python -m app.cli admin unlock <email>
 
     uv run python -m app.cli claims list
     uv run python -m app.cli claims approve <id>
@@ -107,6 +108,7 @@ ADMIN_ERRORS = {
     "inactive": "the account is blocked or deleted",
     "no_telegram": "link Telegram to this account first: the sign-in code is sent there",
     "not_admin": "this account is not an admin (or is blocked, or has no Telegram)",
+    "no_secret": "ADMIN_CODE_SECRET is not set (it must equal the site's)",
     "no_challenge": "no sign-in is waiting: enter the email and password at /admin/signin "
     "first, then run this again within 5 minutes",
 }
@@ -125,7 +127,8 @@ def _ask_password() -> str | None:
 
 
 def run_admin(args: argparse.Namespace) -> int:
-    """Grant or revoke admin rights, or print an emergency sign-in code (spec Part 1)."""
+    """Grant or revoke admin rights, clear the sign-in lockout of an admin's email, or print an
+    emergency sign-in code (spec Part 1)."""
     password = _ask_password() if args.action == "grant" else None
     if args.action == "grant" and password is None:
         return 1
@@ -135,6 +138,9 @@ def run_admin(args: argparse.Namespace) -> int:
                 assert password is not None  # noqa: S101
                 admin_auth.grant(db, args.email, password)
                 message = "admin rights granted; every session of the account was ended"
+            elif args.action == "unlock":
+                admin_auth.unlock(db, args.email)
+                message = "unlocked"
             elif args.action == "revoke":
                 admin_auth.revoke(db, args.email)
                 message = "admin rights revoked; every session of the account was ended"
@@ -170,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
     demo_actions.add_parser("remove")
     admin_cmd = groups.add_parser("admin", help="Admin rights and sign-in (week 10)")
     admin_actions = admin_cmd.add_subparsers(dest="action", required=True)
-    for name in ("grant", "revoke", "emergency-code"):
+    for name in ("grant", "revoke", "emergency-code", "unlock"):
         admin_actions.add_parser(name).add_argument("email")
     args = parser.parse_args(argv)
     if args.group == "admin":

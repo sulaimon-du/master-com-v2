@@ -4,6 +4,7 @@ Routes commit for real, so these tests start from empty account tables (`clean_a
 worker step runs the real job runner with a fake Telegram transport that captures the code.
 """
 
+import contextlib
 import json
 import logging
 import re
@@ -722,3 +723,332 @@ def test_cli_emergency_code_refused_for_non_admin() -> None:
 
     make_user("plain@example.com")
     assert cli.main(["admin", "emergency-code", "plain@example.com"]) == 1
+
+
+# --- fix round 1 ------------------------------------------------------------------------------
+
+
+def test_lockout_by_a_stranger_is_recovered_with_unlock(
+    client: TestClient, tg: FakeTelegram, capsys
+) -> None:  # type: ignore[no-untyped-def]
+    from app import cli
+
+    make_admin()
+    # A stranger with many addresses keeps the per-email counter full: the per-IP limit
+    # never stops them.
+    with get_sessionmaker()() as db:
+        for n in range(6):
+            with contextlib.suppress(admin_auth.AdminRateLimited):
+                admin_auth.start(db, ip=f"198.51.100.{n}", email=ADMIN_EMAIL, password="nope 12345")
+        db.commit()
+    assert start(client).status_code == 429
+    # No challenge exists, so the emergency code has nothing to work on.
+    assert cli.main(["admin", "emergency-code", ADMIN_EMAIL]) == 1
+    capsys.readouterr()
+    assert cli.main(["admin", "unlock", ADMIN_EMAIL]) == 0
+    assert capsys.readouterr().out.strip() == "unlocked"
+    assert start(client).status_code == 303
+    assert cli.main(["admin", "emergency-code", ADMIN_EMAIL]) == 0
+    code = CODE_RE.search(capsys.readouterr().out)
+    assert code is not None
+    assert send_code(client, code.group(1)).status_code == 303
+    assert client.get("/admin").status_code == 200
+    with get_sessionmaker()() as db:
+        actions = db.scalars(select(AdminAction.action).order_by(AdminAction.id)).all()
+    assert actions == ["unlock", "emergency_code"]
+
+
+def test_unlock_refuses_unknown_and_non_admin_accounts(capsys) -> None:  # type: ignore[no-untyped-def]
+    from app import cli
+
+    make_user("plain@example.com")
+    assert cli.main(["admin", "unlock", "ghost@example.com"]) == 1
+    assert cli.main(["admin", "unlock", "plain@example.com"]) == 1
+    assert count(AdminAction) == 0
+
+
+@pytest.fixture
+def no_code_secret(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("ADMIN_CODE_SECRET", "")
+    get_settings.cache_clear()
+
+
+def test_sign_in_fails_closed_without_the_code_secret(
+    client: TestClient, tg: FakeTelegram, no_code_secret: None, caplog
+) -> None:  # type: ignore[no-untyped-def]
+    make_admin()
+    assert get_settings().admin_code_secret is None
+    caplog.set_level(logging.ERROR)
+    assert start(client).status_code == 401
+    assert count(AdminLoginChallenge) == 0
+    assert "AdminCodeSecretMissing" in caplog.text
+
+
+def test_worker_and_cli_refuse_without_the_code_secret(
+    client: TestClient, tg: FakeTelegram, monkeypatch, capsys
+) -> None:  # type: ignore[no-untyped-def]
+    from app import cli
+
+    make_admin()
+    assert start(client).status_code == 303
+    monkeypatch.setenv("ADMIN_CODE_SECRET", "")
+    get_settings.cache_clear()
+    run_worker()
+    assert tg.sent == []
+    with get_sessionmaker()() as db:
+        job = db.scalars(select(Job).where(Job.kind == "admin_code")).one()
+        assert job.last_error == "AdminCodeSecretMissing" and job.done_at is None
+        assert db.scalars(select(AdminLoginChallenge)).one().code_hmac is None
+        with pytest.raises(admin_auth.AdminCodeSecretMissing):
+            admin_auth.handle_admin_code(db, {"challenge_id": job.payload["challenge_id"]})
+        db.rollback()
+    assert cli.main(["admin", "emergency-code", ADMIN_EMAIL]) == 1
+    assert "ADMIN_CODE_SECRET" in capsys.readouterr().err
+    csrf_token(client)
+    assert send_code(client, "123456").status_code == 401
+
+
+def test_code_secret_is_short_or_blank_refused_by_settings(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from pydantic import ValidationError
+
+    monkeypatch.setenv("ADMIN_CODE_SECRET", "too-short")
+    get_settings.cache_clear()
+    with pytest.raises(ValidationError) as exc:
+        get_settings()
+    assert "too-short" not in str(exc.value)
+    monkeypatch.setenv("ADMIN_CODE_SECRET", "   ")
+    get_settings.cache_clear()
+    assert get_settings().admin_code_secret is None
+
+
+def test_code_uses_its_own_secret_not_the_site_key(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    before_code = admin_auth.code_hmac(1, "123456")
+    before_tag = admin_auth.challenge_tag(1)
+    monkeypatch.setenv("SECRET_KEY", "another-site-key-that-is-long-enough-000000")
+    get_settings.cache_clear()
+    assert admin_auth.code_hmac(1, "123456") == before_code
+    assert admin_auth.challenge_tag(1) != before_tag
+    monkeypatch.setenv("ADMIN_CODE_SECRET", "another-admin-code-secret-long-enough-000")
+    get_settings.cache_clear()
+    assert admin_auth.code_hmac(1, "123456") != before_code
+
+
+def test_key_mismatch_between_worker_and_site_is_logged(
+    client: TestClient, tg: FakeTelegram, monkeypatch, caplog
+) -> None:  # type: ignore[no-untyped-def]
+    make_admin()
+    start(client)
+    run_worker()  # the worker's key
+    with get_sessionmaker()() as db:
+        assert len(db.scalars(select(AdminLoginChallenge)).one().code_key_fp or "") == 8
+    monkeypatch.setenv("ADMIN_CODE_SECRET", "a-different-admin-code-secret-on-the-site")
+    get_settings.cache_clear()
+    caplog.set_level(logging.WARNING)
+    assert send_code(client, tg.last_code()).status_code == 401
+    assert "key mismatch" in caplog.text
+    assert admin_sessions() == 0
+
+
+def test_only_ascii_digits_count() -> None:
+    assert admin_auth._ascii_code("012345")
+    assert not admin_auth._ascii_code("١٢٣٤٥٦")  # Arabic-Indic digits pass str.isdigit
+    assert not admin_auth._ascii_code("12345")
+    tag = admin_auth.challenge_tag(5)
+    assert admin_auth.read_challenge(f"٥.{tag}") is None
+    assert admin_auth.read_challenge(f"5.{tag}") == 5
+
+
+def test_unicode_digits_of_the_right_code_are_refused(client: TestClient, tg: FakeTelegram) -> None:
+    make_admin()
+    start(client)
+    run_worker()
+    code = tg.last_code()
+    arabic = "".join(chr(0x0660 + int(d)) for d in code)
+    assert send_code(client, arabic).status_code == 401
+    assert send_code(client, code).status_code == 303
+
+
+# --- concurrency (two real sessions) ----------------------------------------------------------
+
+
+def _in_thread(fn):  # type: ignore[no-untyped-def]
+    import threading
+
+    box: dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            box["value"] = fn()
+        except Exception as exc:  # surfaced by the test
+            box["error"] = exc
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    return thread, box
+
+
+def test_parallel_code_tries_wait_on_the_lock_and_see_the_count(tg: FakeTelegram) -> None:
+    make_admin()
+    with get_sessionmaker()() as db:
+        challenge = admin_auth.start(db, ip="1.1.1.1", email=ADMIN_EMAIL, password=PASSWORD)
+        assert challenge is not None
+        challenge_id = challenge.id
+        db.commit()
+    run_worker()
+    code = tg.last_code()
+    first = get_sessionmaker()()
+    try:
+        refused = admin_auth.verify(
+            first, ip="1.1.1.2", challenge_id=challenge_id, code=wrong(code)
+        )
+        assert refused is None
+        seen: list[int] = []
+
+        def second() -> str | None:
+            with get_sessionmaker()() as db:
+                raw = admin_auth.verify(db, ip="1.1.1.3", challenge_id=challenge_id, code=code)
+                row = db.get(AdminLoginChallenge, challenge_id)
+                assert row is not None
+                seen.append(row.attempts)
+                db.commit()
+                return raw
+
+        thread, box = _in_thread(second)
+        thread.join(0.5)
+        assert thread.is_alive(), "the second try must wait for the first one's lock"
+        first.commit()
+    finally:
+        first.close()
+    thread.join(10)
+    assert "error" not in box, box.get("error")
+    assert seen == [2]  # it saw the first try's count
+    assert box["value"] is not None
+    assert admin_sessions() == 1
+
+
+def test_parallel_sign_ins_leave_one_live_challenge(tg: FakeTelegram) -> None:
+    make_admin()
+    first = get_sessionmaker()()
+    try:
+        assert admin_auth.start(first, ip="1.1.1.1", email=ADMIN_EMAIL, password=PASSWORD)
+
+        def second() -> int:
+            with get_sessionmaker()() as db:
+                challenge = admin_auth.start(db, ip="1.1.1.2", email=ADMIN_EMAIL, password=PASSWORD)
+                assert challenge is not None
+                db.commit()
+                return challenge.id
+
+        thread, box = _in_thread(second)
+        thread.join(0.5)
+        assert thread.is_alive(), "the second sign-in must wait for the first one's user lock"
+        first.commit()
+    finally:
+        first.close()
+    thread.join(10)
+    assert "error" not in box, box.get("error")
+    with get_sessionmaker()() as db:
+        live = db.scalars(
+            select(AdminLoginChallenge.id).where(AdminLoginChallenge.used_at.is_(None))
+        ).all()
+    assert live == [box["value"]]
+
+
+# --- routes: methods, order, admin check before CSRF ------------------------------------------
+
+METHOD_PATHS = (
+    "/admin",
+    "/admin/",
+    "/admin/signin/",
+    "/admin/code/",
+    "/admin/signout/",
+    "/admin/anything",
+)
+
+
+@pytest.mark.parametrize("method", ["HEAD", "OPTIONS", "PUT", "PATCH", "DELETE", "TRACE"])
+@pytest.mark.parametrize("path", METHOD_PATHS)
+def test_every_method_is_404_never_405(client: TestClient, method: str, path: str) -> None:
+    assert client.request(method, path).status_code == 404
+
+
+@pytest.mark.parametrize("method", ["HEAD", "OPTIONS", "PUT", "DELETE", "TRACE", "CONNECT"])
+@pytest.mark.parametrize("path", ["/admin/signin", "/admin/code", "/admin/signout"])
+def test_methods_the_sign_in_screens_do_not_take_are_404(
+    client: TestClient, method: str, path: str
+) -> None:
+    assert client.request(method, path).status_code == 404
+
+
+def test_connect_on_admin_is_404(client: TestClient) -> None:
+    assert client.request("CONNECT", "/admin").status_code == 404
+    assert client.request("CONNECT", "/admin/anything").status_code == 404
+
+
+def _flat_routes(routes) -> list[Any]:  # type: ignore[no-untyped-def]
+    """Every route in matching order, included routers expanded in place."""
+    found: list[Any] = []
+    for route in routes:
+        if hasattr(route, "original_router"):
+            found.extend(_flat_routes(route.original_router.routes))
+        else:
+            found.append(route)
+    return found
+
+
+def _admin_routes(client: TestClient) -> list[Any]:
+    return [
+        r
+        for r in _flat_routes(client.app.routes)  # type: ignore[attr-defined]
+        if getattr(r, "path", "") == "/admin" or getattr(r, "path", "").startswith("/admin/")
+    ]
+
+
+def test_every_named_admin_route_comes_before_the_catch_alls(client: TestClient) -> None:
+    from app.web.admin import CATCH_ALLS
+
+    routes = _admin_routes(client)
+    names = [r.name for r in routes]
+    first_catch_all = min(names.index(n) for n in CATCH_ALLS)
+    assert set(names[first_catch_all:]) == set(CATCH_ALLS), names
+    assert {"admin_dashboard", "admin_signin_page", "admin_code_submit"} <= set(names)
+
+
+def test_every_non_public_admin_route_checks_the_admin_first(client: TestClient) -> None:
+    from fastapi.routing import APIRoute
+
+    from app.web.admin import CATCH_ALLS, PUBLIC_ROUTES
+    from app.web.admin.deps import require_admin
+    from app.web.csrf import verify_csrf
+
+    checked = 0
+    for route in _admin_routes(client):
+        if route.name in PUBLIC_ROUTES | CATCH_ALLS:
+            continue
+        assert isinstance(route, APIRoute)
+        calls = [d.call for d in route.dependant.dependencies]
+        assert calls and calls[0] is require_admin, f"{route.name}: require_admin must run first"
+        if verify_csrf in calls:
+            assert calls.index(require_admin) < calls.index(verify_csrf)
+        checked += 1
+    assert checked >= 1
+
+
+def test_guest_post_to_an_admin_route_is_404_not_a_csrf_403(client: TestClient) -> None:
+    from fastapi import FastAPI
+
+    from app.web.admin.deps import panel_router
+    from app.web.csrf import CSRFError, CSRFProtected
+
+    router = panel_router()
+
+    @router.post("/probe", dependencies=[CSRFProtected])
+    def probe() -> dict[str, str]:
+        return {"ok": "yes"}
+
+    app = FastAPI()
+    app.include_router(router)
+    app.add_exception_handler(CSRFError, lambda request, exc: None)  # type: ignore[arg-type,return-value]
+    guest = TestClient(app)
+    assert guest.post("/admin/probe").status_code == 404
+    assert guest.post("/admin/probe", data={"csrf_token": "x"}).status_code == 404

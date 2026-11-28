@@ -45,11 +45,17 @@ class AdminLoginChallenge(IdPk, CreatedAt, Base):
     attempts: Mapped[int] = mapped_column(SmallInteger, server_default="0")
     # Null until the worker has sent the code.
     code_hmac: Mapped[str | None] = mapped_column(String(64))
+    # Not secret: the first 8 hex of HMAC(key, "fp") of the key that made `code_hmac`, so a site
+    # whose ADMIN_CODE_SECRET differs from the worker's logs "key mismatch" instead of "wrong".
+    code_key_fp: Mapped[str | None] = mapped_column(String(8))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         CheckConstraint(f"attempts BETWEEN 0 AND {MAX_CODE_ATTEMPTS}", name="attempts_range"),
         CheckConstraint("code_hmac IS NULL OR code_hmac ~ '^[0-9a-f]{64}$'", name="code_hmac_hex"),
+        CheckConstraint(
+            "code_key_fp IS NULL OR code_key_fp ~ '^[0-9a-f]{8}$'", name="code_key_fp_hex"
+        ),
         Index("ix_admin_login_challenges_admin_id_created_at", "admin_id", "created_at"),
     )
 

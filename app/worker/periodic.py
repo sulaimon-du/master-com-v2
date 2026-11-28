@@ -18,6 +18,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.core.time import utcnow
+from app.models.admin import AdminLoginChallenge
 from app.models.auth import AuthSession, AuthToken, OAuthFlow, TelegramSignin
 from app.models.jobs import PERIODIC_KINDS, PURGE_AUTH, REQUEST_EXPIRY, REQUEST_STALE, Job
 from app.models.request import JobRequest
@@ -132,8 +133,8 @@ def stale_requests(db: Session, now: datetime) -> tuple[list[int], list[int]]:
 
 def purge_auth(db: Session, now: datetime) -> int:
     """Delete expired sign-in rows: sessions past their absolute or idle limit (admin sessions
-    idle for 30 minutes), one-time links, Google sign-in flows and Telegram sign-ins past
-    `expires_at`. Returns the number deleted.
+    idle for 30 minutes), one-time links, Google sign-in flows, Telegram sign-ins and admin sign-in
+    challenges past `expires_at`. Returns the number deleted.
     """
     statements = (
         delete(AuthSession).where(
@@ -147,6 +148,7 @@ def purge_auth(db: Session, now: datetime) -> int:
         delete(AuthToken).where(AuthToken.expires_at <= now),
         delete(OAuthFlow).where(OAuthFlow.expires_at <= now),
         delete(TelegramSignin).where(TelegramSignin.expires_at <= now),
+        delete(AdminLoginChallenge).where(AdminLoginChallenge.expires_at <= now),
     )
     return sum(db.execute(s).rowcount for s in statements)  # type: ignore[attr-defined]
 

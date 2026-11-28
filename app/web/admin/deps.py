@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.core.config import get_settings
 from app.core.db import DbSession
@@ -34,3 +34,13 @@ def require_admin(request: Request, db: DbSession) -> User:
 
 
 Admin = Annotated[User, Depends(require_admin)]
+
+
+def panel_router() -> APIRouter:
+    """A router for admin pages under /admin (route paths are relative to it).
+
+    `require_admin` runs first on every route: router-level dependencies come before the
+    route's own, CSRF included, so a guest's POST is 404. Routes still take `Admin` to get the
+    user; FastAPI caches the dependency, so it runs once per request.
+    """
+    return APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])

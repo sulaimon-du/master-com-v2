@@ -674,6 +674,9 @@ def test_admin_code_is_kept_only_as_a_hex_hmac(db: Session, client_user: User) -
     reject(
         db, "ck_admin_login_challenges_code_hmac_hex", _challenge(client_user, code_hmac="123456")
     )
+    accept(db, _challenge(client_user, code_key_fp="0a1b2c3d"))
+    bad_fp = _challenge(client_user, code_key_fp="x" * 8)
+    reject(db, "ck_admin_login_challenges_code_key_fp_hex", bad_fp)
 
 
 def _action(admin: User, **kw) -> AdminAction:
