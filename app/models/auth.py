@@ -18,6 +18,8 @@ from app.models.common import CreatedAt, IdPk, one_of
 
 TOKEN_PURPOSES = ("confirm_email", "reset_password", "tg_link")
 GOOGLE_CLAIM_STATUSES = ("pending", "approved", "rejected")
+# A site session, or the separate admin-panel session (own cookie and lifetimes, week 10).
+SESSION_KINDS = ("site", "admin")
 
 
 class AuthSession(IdPk, Base):
@@ -34,6 +36,9 @@ class AuthSession(IdPk, Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # Absolute lifetime (90 days from sign-in).
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    kind: Mapped[str] = mapped_column(String(5), server_default="site")
+
+    __table_args__ = (CheckConstraint(one_of("kind", SESSION_KINDS), name="kind"),)
 
 
 class AuthToken(IdPk, Base):

@@ -31,7 +31,7 @@ from app.core.config import get_settings
 from app.core.i18n import normalize_lang, translate
 from app.core.time import LOCAL_TZ, utcnow
 from app.models import JobRequest, JobResponse, MasterProfile, User
-from app.models.jobs import CHANNELS, EVENTS, NOTIFY, Job, NotificationPref
+from app.models.jobs import CHANNELS, EVENTS, NOTIFY, PREF_EVENTS, Job, NotificationPref
 from app.services import feed, jobs, telegram_send
 from app.services import requests as request_svc
 from app.services.auth import is_active
@@ -70,10 +70,13 @@ def prefs(db: Session, user_id: int) -> dict[tuple[str, str], bool]:
 
 
 def save_prefs(db: Session, user_id: int, enabled: set[tuple[str, str]]) -> None:
-    """Store every switch of the user: on for the pairs in `enabled`, off for all others."""
+    """Store every prefs-page switch of the user: on for the pairs in `enabled`, off for the rest.
+
+    Admin alerts are not on the page, so saving it never turns them off.
+    """
     rows = [
         {"user_id": user_id, "event": e, "channel": c, "enabled": (e, c) in enabled}
-        for e in EVENTS
+        for e in PREF_EVENTS
         for c in CHANNELS
     ]
     stmt = insert(NotificationPref).values(rows)

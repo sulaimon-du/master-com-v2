@@ -19,7 +19,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.db import Base
 from app.models.common import IdPk, Timestamps, not_blank, one_of
 
-# What a user can switch off, per channel (spec D10.3). All default to on.
+# Every notification event. All default to on.
 EVENTS = (
     "new_request",
     "new_response",
@@ -28,7 +28,11 @@ EVENTS = (
     "review_prompt",
     "expiry_reminder",
     "done_check",
+    # Admins only (new complaint, removal request, import batch); not on the prefs page.
+    "admin_alert",
 )
+# What a user can switch off on the prefs page, per channel (spec D10.3).
+PREF_EVENTS = tuple(e for e in EVENTS if e != "admin_alert")
 CHANNELS = ("telegram", "email")
 # The worker's own timers (spec D6), enqueued every 10 minutes with a dedupe key per window.
 REQUEST_EXPIRY = "periodic:request_expiry"
@@ -37,9 +41,11 @@ PURGE_AUTH = "periodic:purge_auth"
 PERIODIC_KINDS = (REQUEST_EXPIRY, REQUEST_STALE, PURGE_AUTH)
 # One message to one user on one channel; the event jobs above decide who gets one (Task 8).
 NOTIFY = "notify"
+# The worker makes and sends an admin's sign-in code (week 10); the payload is the challenge id.
+ADMIN_CODE = "admin_code"
 # Every kind the queue accepts. A notification event is also the kind of the job that decides
 # its recipients; each recipient and channel then gets its own `notify` job.
-JOB_KINDS = (*EVENTS, NOTIFY, *PERIODIC_KINDS)
+JOB_KINDS = (*EVENTS, NOTIFY, ADMIN_CODE, *PERIODIC_KINDS)
 
 
 class Job(IdPk, Timestamps, Base):
