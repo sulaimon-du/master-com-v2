@@ -456,6 +456,8 @@ def test_admin_texts_exist_in_both_languages() -> None:
                 "unhide_request",
                 "hide_review",
                 "unhide_review",
+                "hide_message",
+                "unhide_message",
                 "resolve_complaint",
                 "dismiss_complaint",
                 "grant",

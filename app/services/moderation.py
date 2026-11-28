@@ -22,6 +22,7 @@ from app.core.time import utcnow
 from app.models import (
     AdminAction,
     Category,
+    ChatMessage,
     City,
     Complaint,
     DataRemovalRequest,
@@ -79,9 +80,12 @@ def log(
     target_type: str,
     target_id: int,
     note: str | None = None,
+    *,
+    public: bool = True,
 ) -> AdminAction:
     """One audit row; `admin=None` is a system action (an automatic hide). Every moderation
-    write logs, so this is also where the public caches are told to drop at commit."""
+    write logs, so this is also where the public caches are told to drop at commit — unless
+    `public=False`: the change shows on no public page (a chat message)."""
     row = AdminAction(
         admin_id=admin.id if admin is not None else None,
         action=action,
@@ -91,7 +95,8 @@ def log(
     )
     db.add(row)
     db.flush()
-    cache.clear_after_commit(db)
+    if public:
+        cache.clear_after_commit(db)
     return row
 
 
@@ -231,6 +236,31 @@ def unhide_review(db: Session, admin: User, review_id: int, note: str | None = N
     return review
 
 
+def hide_message(db: Session, admin: User, message_id: int, note: str | None = None) -> ChatMessage:
+    """Both sides then see "Сообщение скрыто модератором"; the content and files are kept."""
+    note = clean_note(note)
+    message = _locked(db, ChatMessage, message_id)
+    if message.hidden_at is not None:
+        raise ModerationError("stale")
+    message.hidden_at = utcnow()
+    db.flush()
+    log(db, admin, "hide_message", "chat_message", message.id, note, public=False)
+    return message
+
+
+def unhide_message(
+    db: Session, admin: User, message_id: int, note: str | None = None
+) -> ChatMessage:
+    note = clean_note(note)
+    message = _locked(db, ChatMessage, message_id)
+    if message.hidden_at is None:
+        raise ModerationError("stale")
+    message.hidden_at = None
+    db.flush()
+    log(db, admin, "unhide_message", "chat_message", message.id, note, public=False)
+    return message
+
+
 # --- complaints -------------------------------------------------------------------------------
 
 
@@ -239,8 +269,10 @@ def _target(complaint: Complaint) -> tuple[str, int]:
         return "master_profile", complaint.master_profile_id
     if complaint.request_id is not None:
         return "request", complaint.request_id
-    assert complaint.review_id is not None  # noqa: S101  (CHECK one_target)
-    return "review", complaint.review_id
+    if complaint.review_id is not None:
+        return "review", complaint.review_id
+    assert complaint.chat_message_id is not None  # noqa: S101  (CHECK one_target)
+    return "chat_message", complaint.chat_message_id
 
 
 def _target_owner_id(db: Session, target_type: str, target_id: int) -> int | None:
@@ -248,10 +280,17 @@ def _target_owner_id(db: Session, target_type: str, target_id: int) -> int | Non
         return db.scalar(select(MasterProfile.user_id).where(MasterProfile.id == target_id))
     if target_type == "request":
         return db.scalar(select(JobRequest.client_id).where(JobRequest.id == target_id))
+    if target_type == "chat_message":
+        return db.scalar(select(ChatMessage.sender_id).where(ChatMessage.id == target_id))
     return db.scalar(select(Review.author_id).where(Review.id == target_id))
 
 
-_HIDE = {"master_profile": hide_profile, "request": hide_request, "review": hide_review}
+_HIDE = {
+    "master_profile": hide_profile,
+    "request": hide_request,
+    "review": hide_review,
+    "chat_message": hide_message,
+}
 
 
 def resolve_complaint(
@@ -418,13 +457,18 @@ def _complaint_row(db: Session, complaint: Complaint, reporter: User | None) -> 
         assert request is not None  # noqa: S101  (FK)
         label = _clip(request.description)
         hidden = request.hidden_at is not None
-    else:
+    elif target_type == "review":
         review = db.get(Review, target_id)
         assert review is not None  # noqa: S101  (FK)
         label = f"{review.rating}★ {_clip(review.text)}"
         hidden = review.hidden_at is not None
-    url = target_url(target_type, target_id)
-    assert url is not None  # noqa: S101
+    else:
+        message = db.get(ChatMessage, target_id)
+        assert message is not None  # noqa: S101  (FK, cascade)
+        # The reported words, so the admin can judge them; never an address or a photo key.
+        label = _clip(message.text) if message.kind == "text" and message.text else f"#{message.id}"
+        hidden = message.hidden_at is not None
+    url = target_url(target_type, target_id)  # chat messages have no admin page (yet)
     return ComplaintRow(
         id=complaint.id,
         created_at=complaint.created_at,

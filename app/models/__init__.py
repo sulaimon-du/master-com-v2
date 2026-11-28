@@ -10,6 +10,7 @@ from app.models.auth import (
     TelegramSignin,
 )
 from app.models.catalog import Category, Specialty, SpecialtySynonym
+from app.models.chat import ChatMessage, ChatThread
 from app.models.complaint import Complaint
 from app.models.imports import DataRemovalRequest, ImportBlocklist, ProfileClaim
 from app.models.jobs import Job, NotificationPref
@@ -28,6 +29,8 @@ __all__ = [
     "AuthSession",
     "AuthToken",
     "Category",
+    "ChatMessage",
+    "ChatThread",
     "City",
     "Complaint",
     "DataRemovalRequest",

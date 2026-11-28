@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**739 texts, 643 drafts to check.**
+**743 texts, 647 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -57,12 +57,14 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.action.dismiss_complaint` | Жалоба отклонена | Шикоят рад шуд | draft |
 | `admin.action.emergency_code` | Аварийный код входа | Рамзи фавқулоддаи воридшавӣ | draft |
 | `admin.action.grant` | Выданы права админа | Ҳуқуқи идоракунӣ дода шуд | draft |
+| `admin.action.hide_message` | Сообщение скрыто | Паём пинҳон шуд | draft |
 | `admin.action.hide_profile` | Профиль скрыт | Профил пинҳон шуд | draft |
 | `admin.action.hide_request` | Заявка скрыта | Дархост пинҳон шуд | draft |
 | `admin.action.hide_review` | Отзыв скрыт | Шарҳ пинҳон шуд | draft |
 | `admin.action.resolve_complaint` | Жалоба решена | Шикоят ҳал шуд | draft |
 | `admin.action.revoke` | Сняты права админа | Ҳуқуқи идоракунӣ гирифта шуд | draft |
 | `admin.action.unblock_user` | Разблокировка | Аз манъ баровардан | draft |
+| `admin.action.unhide_message` | Сообщение показано | Паём нишон дода шуд | draft |
 | `admin.action.unhide_profile` | Профиль показан | Профил нишон дода шуд | draft |
 | `admin.action.unhide_request` | Заявка показана | Дархост нишон дода шуд | draft |
 | `admin.action.unhide_review` | Отзыв показан | Шарҳ нишон дода шуд | draft |
@@ -382,6 +384,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `notifications.channel.telegram` | Telegram | Telegram | draft |
 | `notifications.email_not_ready` | Почта не подтверждена: письма придут после подтверждения. | Почта тасдиқ нашудааст: мактубҳо пас аз тасдиқ меоянд. | draft |
 | `notifications.event` | Событие | Ҳодиса | draft |
+| `notifications.event.chat_message` | Новые сообщения в чате | Паёмҳои нав дар чат | draft |
 | `notifications.event.chosen` | Меня выбрали исполнителем | Маро иҷрокунанда интихоб карданд | draft |
 | `notifications.event.done_check` | Вопрос «Работа выполнена?» | Савол «Кор иҷро шуд?» | draft |
 | `notifications.event.expiry_reminder` | Заявка скоро закроется | Дархост ба зудӣ баста мешавад | draft |
@@ -504,6 +507,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `report.text` | Пояснение | Шарҳ | draft |
 | `report.text_hint` | Необязательно, кроме пункта «Другое». До {max} символов. | Ихтиёрӣ, ба ҷуз банди «Дигар». То {max} аломат. | draft |
 | `report.title` | Жалоба | Шикоят | draft |
+| `report.title.chat_message` | Жалоба на сообщение | Шикоят аз паём | draft |
 | `report.title.master_profile` | Жалоба на профиль мастера | Шикоят аз профили усто | draft |
 | `report.title.request` | Жалоба на заявку | Шикоят аз дархост | draft |
 | `report.title.review` | Жалоба на отзыв | Шикоят аз шарҳ | draft |

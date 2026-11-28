@@ -9,9 +9,8 @@ from app.models.common import CreatedAt, IdPk, not_blank, one_of
 # PRODUCT_RULES C7, plus wrong_number for imported profiles (R-016).
 COMPLAINT_REASONS = ("spam", "fraud", "insult", "fake_photos", "wrong_number", "other")
 COMPLAINT_STATUSES = ("open", "resolved", "dismissed")
-# One nullable foreign key per kind of target, exactly one set. Chat messages get a column
-# when chat ships (week 10).
-TARGET_COLUMNS = ("master_profile_id", "request_id", "review_id")
+# One nullable foreign key per kind of target, exactly one set.
+TARGET_COLUMNS = ("master_profile_id", "request_id", "review_id", "chat_message_id")
 
 
 class Complaint(IdPk, CreatedAt, Base):
@@ -26,6 +25,10 @@ class Complaint(IdPk, CreatedAt, Base):
     )
     request_id: Mapped[int | None] = mapped_column(ForeignKey("requests.id"), index=True)
     review_id: Mapped[int | None] = mapped_column(ForeignKey("reviews.id"), index=True)
+    # A message goes only with its thread (demo data removal): its complaints go with it.
+    chat_message_id: Mapped[int | None] = mapped_column(
+        ForeignKey("chat_messages.id", ondelete="CASCADE"), index=True
+    )
     reason: Mapped[str] = mapped_column(String(15))
     text: Mapped[str | None] = mapped_column(Text)
 

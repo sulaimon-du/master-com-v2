@@ -29,7 +29,7 @@ class ComplaintRow(BaseModel):
     reporter_name: str
     target_type: str
     target_label: str
-    target_url: str
+    target_url: str | None  # None: no admin page for this kind of target (a chat message)
     target_hidden: bool
     # The target's owner may be blocked from here (an unclaimed profile has none).
     can_block: bool

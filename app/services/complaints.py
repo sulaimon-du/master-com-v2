@@ -16,14 +16,13 @@ from typing import Literal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Complaint, JobRequest, MasterProfile, Review, User
+from app.models import ChatMessage, Complaint, JobRequest, MasterProfile, Review, User
 from app.models.complaint import COMPLAINT_REASONS
-from app.services import jobs, masters, moderation, rate_limit, responses
+from app.services import chat, jobs, masters, moderation, rate_limit, responses
 from app.services.auth import is_active
 
 TargetType = Literal["master_profile", "request", "review", "chat_message"]
-# Chat messages join when chat ships (Task 7 adds the column).
-TARGET_TYPES = ("master_profile", "request", "review")
+TARGET_TYPES = ("master_profile", "request", "review", "chat_message")
 ALL_REASONS = COMPLAINT_REASONS
 # The reasons anyone may pick on any target; `wrong_number` only on unclaimed profiles.
 COMMON_REASONS = tuple(r for r in COMPLAINT_REASONS if r != "wrong_number")
@@ -73,6 +72,7 @@ def _target_column(target_type: str) -> str:
         "master_profile": "master_profile_id",
         "request": "request_id",
         "review": "review_id",
+        "chat_message": "chat_message_id",
     }[target_type]
 
 
@@ -98,6 +98,18 @@ def resolve(db: Session, user: User, target_type: str, target_id: int) -> Target
         if view is None or view.status == "unavailable":
             raise ComplaintError("not_found")
         return Target(target_type, request.id, f"/requests/{request.id}")
+    if target_type == "chat_message":
+        # Only the thread's two sides see a message; one's own message is not reportable.
+        thread = chat.reportable_message(db, user, target_id)
+        if thread is None:
+            raise ComplaintError("not_found")
+        message = db.get(ChatMessage, target_id)
+        assert message is not None  # noqa: S101  (found just above)
+        if message.sender_id == user.id:
+            raise ComplaintError("own")
+        return Target(
+            target_type, message.id, f"/requests/{thread.request_id}/chat/{thread.master_id}"
+        )
     review = db.get(Review, target_id)
     if review is None or review.hidden_at is not None:
         raise ComplaintError("not_found")
