@@ -202,6 +202,44 @@ def test_review_of_a_blocked_master_is_still_allowed(db: Session) -> None:
     assert reviews.create_review(db, client, request.id, 2, TEXT).rating == 2
 
 
+def test_crlf_counts_as_one_character_and_is_stored_as_lf(db: Session) -> None:
+    client, request, _, _ = _completed(db)
+    # 2003 characters as sent; 2000 once line ends are LF and the trailing one is stripped.
+    body = "x" * 999 + "\r\n" + "x" * 1000 + "\r\n"
+    review = reviews.create_review(db, client, request.id, 5, body)
+    assert review.text == "x" * 999 + "\n" + "x" * 1000
+    assert len(review.text) == 2000
+
+
+@pytest.mark.parametrize("bad", ["\x01", "\x07", "\x08", "\x0b", "\x0c", "\x0e", "\x1b", "\x1f"])
+def test_control_characters_are_refused(db: Session, bad: str) -> None:
+    client, request, _, _ = _completed(db)
+    assert _code(reviews.create_review, db, client, request.id, 5, f"{TEXT}{bad}") == "text"
+    review = reviews.create_review(db, client, request.id, 5, TEXT)
+    assert _code(reviews.edit_review, db, client, review.id, 5, f"Ещё {bad} текст отзыва") == "text"
+
+
+def test_tab_and_newline_are_kept(db: Session) -> None:
+    client, request, _, _ = _completed(db)
+    body = "Первая строка\n\tвторая строка"
+    assert reviews.create_review(db, client, request.id, 5, body).text == body
+
+
+@pytest.mark.parametrize("body", ["\u200b" * 12, "\ufeff \u2060" * 5, "\u200c\u200d" * 6])
+def test_zero_width_only_text_is_refused(db: Session, body: str) -> None:
+    client, request, _, _ = _completed(db)
+    assert _code(reviews.create_review, db, client, request.id, 5, body) == "text"
+
+
+def test_reply_text_is_normalised_too(db: Session) -> None:
+    _, review, owner, _ = _reviewed(db)
+    assert _code(reviews.reply, db, owner, review.id, "\u200b\ufeff") == "text"
+    assert _code(reviews.reply, db, owner, review.id, "Спасибо\x07") == "text"
+    assert reviews.reply(db, owner, review.id, "Спасибо!\r\nЖдём снова").master_reply == (
+        "Спасибо!\nЖдём снова"
+    )
+
+
 # --- editing ----------------------------------------------------------------------------------
 
 
@@ -313,6 +351,29 @@ def test_edit_reply_needs_a_reply_and_the_right_master(db: Session) -> None:
     assert _code(reviews.edit_reply, db, owner, review.id, "") == "text"
     owner.blocked_at = utcnow()
     assert _code(reviews.edit_reply, db, owner, review.id, "Ок") == "inactive"
+
+
+@pytest.mark.parametrize("why", ["blocked", "deleted"])
+def test_inactive_master_cannot_edit_the_reply(db: Session, why: str) -> None:
+    _, review, owner, _ = _reviewed(db)
+    reviews.reply(db, owner, review.id, REPLY)
+    setattr(owner, f"{why}_at", utcnow())
+    assert _code(reviews.edit_reply, db, owner, review.id, "Исправил") == "inactive"
+    assert review.master_reply == REPLY
+
+
+def test_reply_to_a_hidden_review_is_state(db: Session) -> None:
+    _, review, owner, _ = _reviewed(db)
+    moderation.hide_review(db, _admin(db), review.id)
+    assert _code(reviews.reply, db, owner, review.id, REPLY) == "state"
+    assert review.master_reply is None
+
+
+def test_user_without_a_master_profile_cannot_reply(db: Session) -> None:
+    _, review, _, _ = _reviewed(db)
+    nobody = fs.user(db)
+    assert _code(reviews.reply, db, nobody, review.id, REPLY) == "not_found"
+    assert _code(reviews.edit_reply, db, nobody, review.id, REPLY) == "not_found"
 
 
 # --- the rating -------------------------------------------------------------------------------

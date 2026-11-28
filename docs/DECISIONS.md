@@ -325,6 +325,9 @@ Design: `docs/superpowers/specs/2026-11-28-week-10-admin-reviews-chat-import-des
 20. **Each new complaint queues `admin_alert {complaint_id}`;** the job does nothing if the complaint is no longer open or the recipient is no longer an active admin when it runs.
 21. After sending, the person sees a short "complaint sent" page (`/report/sent`), not the target, because a `wrong_number` complaint has just hidden it.
 
+**Reviews (Task 5)**
+22. `completed_requests_count` counts completed requests (backfilled in 0009); hiding a request later does not decrement it.
+
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); final name and domain still open.
 - Visual direction: tentative pick in R-014; final confirmation pending.

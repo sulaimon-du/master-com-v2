@@ -12,6 +12,7 @@ then recompute locks the profile: the same order).
 """
 
 import math
+import re
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
@@ -34,6 +35,7 @@ MAX_REPLY = 1000
 EDIT_WINDOW = timedelta(days=14)
 REPLY_EDIT_WINDOW = timedelta(hours=24)
 PAGE_SIZE = 10
+UNIQUE_REQUEST = "uq_reviews_request_id"  # one review per request
 # R-018: every master starts as if they had PRIOR_WEIGHT reviews of PRIOR_MEAN stars, so one
 # lucky 5 does not outrank forty 4.8s.
 PRIOR_WEIGHT = 5
@@ -62,9 +64,21 @@ def _rating(value: int) -> int:
     return value
 
 
+# NUL (Postgres text cannot hold it) and the other C0 controls except tab and newline.
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+_ZERO_WIDTH = re.compile("[\u200b-\u200d\u2060\ufeff]")
+
+
 def _text(value: str, low: int, high: int) -> str:
-    text = (value or "").strip()
-    if not low <= len(text) <= high or "\x00" in text:  # Postgres text cannot hold NUL
+    """Line ends become LF before stripping and counting, so a browser's CRLF does not eat the
+    limit; control characters and text that is only zero-width characters are refused."""
+    text = (value or "").replace("\r\n", "\n").replace("\r", "\n")
+    if _CONTROL.search(text):  # before strip(): it would quietly drop \x0b, \x0c, \x1c-\x1f
+        raise ReviewError("text")
+    text = text.strip()
+    if not low <= len(text) <= high:
+        raise ReviewError("text")
+    if not _ZERO_WIDTH.sub("", text).strip():
         raise ReviewError("text")
     return text
 
@@ -138,8 +152,11 @@ def create_review(db: Session, user: User, request_id: int, rating: int, text: s
         with db.begin_nested():  # the unique key is the last word if the lock was skipped
             db.add(review)
             db.flush()
-    except IntegrityError:
-        raise ReviewError("exists") from None
+    except IntegrityError as exc:
+        diag = getattr(exc.orig, "diag", None)
+        if diag is not None and diag.constraint_name == UNIQUE_REQUEST:
+            raise ReviewError("exists") from None
+        raise  # any other broken constraint is a bug, not a second review
     recompute(db, review.master_id)
     return review
 
