@@ -225,7 +225,7 @@ def chat_send(
     request_id: RequestId,
     master_id: MasterId,
     text: Annotated[str, Form()] = "",
-    after: Annotated[int, Form(ge=0, le=2_147_483_647)] = 0,
+    after: Annotated[int | None, Form(ge=0, le=2_147_483_647)] = None,
 ) -> Response:
     if user is None:
         return signin_redirect(chat_url(request_id, master_id))
@@ -234,11 +234,14 @@ def chat_send(
         return not_found_page(request, user)
     typed = _text(text)
     try:
-        chat.send_text(db, user, view.id, typed)
+        message = chat.send_text(db, user, view.id, typed)
     except ChatError as exc:
         return _refused(request, db, user, view, exc, typed=typed)
     if _is_htmx(request):
-        return _fragment(request, db, user, view, after)
+        # Without `after` (no polling script), only what is new from this send: never the
+        # first page, which would append the whole history again.
+        since = after if after is not None else message.id - 1
+        return _fragment(request, db, user, view, since)
     return _sent(view)
 
 

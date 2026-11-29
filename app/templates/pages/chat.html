@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ t('chat.title') }} · {{ app_name }}{% endblock %}
-{% block head %}<script src="{{ url_for('static', path='js/chat-poll.js').path }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='js/chat-poll.js').path }}" defer></script>{% endblock %}
 {% block content %}
 {# One thread between a request's client and a master (spec Part 3). Works without JavaScript:
    every form is a plain POST and the page reloads; chat-poll.js adds polling and HTMX sending. #}

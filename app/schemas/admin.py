@@ -29,7 +29,7 @@ class ComplaintRow(BaseModel):
     reporter_name: str
     target_type: str
     target_label: str
-    target_url: str | None  # None: no admin page for this kind of target (a chat message)
+    target_url: str | None  # the target's admin page (every kind of target has one)
     target_hidden: bool
     # The target's owner may be blocked from here (an unclaimed profile has none).
     can_block: bool
@@ -107,8 +107,8 @@ class ReviewDetail(BaseModel):
 
 
 class MessageDetail(BaseModel):
-    """A chat message for the moderator: its words for a text, only a count for photos, and
-    never the address itself; the two sides by first name."""
+    """A chat message for the moderator: its words for a text, the number of photos (shown
+    through the admin photo route), never the address itself; the two sides by first name."""
 
     id: int
     kind: str

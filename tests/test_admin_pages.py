@@ -17,6 +17,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
+from app.core.time import utcnow
 from app.models import (
     AdminAction,
     AuthSession,
@@ -28,6 +29,7 @@ from app.models import (
     User,
 )
 from app.services import auth, chat
+from app.services.storage import get_storage
 from tests import feed_support as fs
 from tests.test_chat_service import Scene as ChatScene
 
@@ -424,6 +426,44 @@ def test_message_detail_hide_and_unhide(web: TestClient, db: Session, admin: Use
     # The address message: the moderator sees what it is, never the address.
     page = web.get(f"/admin/messages/{address.id}").text
     assert s.request.address not in page and "Адрес из заявки" in page
+
+
+def test_admin_sees_a_reported_photo_through_its_own_route(
+    web: TestClient, db: Session, admin: User
+) -> None:
+    from tests.test_chat_service import _png
+
+    s = ChatScene(db)
+    thread = s.thread(db, s.client, s.a_profile)
+    photo = chat.send_photos(db, get_storage(), s.a, thread.id, [_png(), _png()])
+    photo.hidden_at = utcnow()  # hidden by a moderator: the admin still sees it
+    db.commit()
+    page = web.get(f"/admin/messages/{photo.id}")
+    assert page.status_code == 200
+    assert f'src="/admin/messages/{photo.id}/photo/1?thumb=1"' in page.text
+    assert photo.photo_keys[0] not in page.text and "/media/" not in page.text
+    assert_clean(page.text)
+    r = web.get(f"/admin/messages/{photo.id}/photo/1")
+    assert r.status_code == 302 and r.headers["location"].endswith(photo.photo_keys[1])
+    assert "no-store" in r.headers["cache-control"] and "private" in r.headers["cache-control"]
+    assert r.headers["referrer-policy"] == "no-referrer"
+    thumb = web.get(f"/admin/messages/{photo.id}/photo/0", params={"thumb": "1"})
+    assert thumb.headers["location"].endswith(photo.photo_keys[0].replace(".webp", "-t.webp"))
+    assert web.get(f"/admin/messages/{photo.id}/photo/2").status_code == 404
+    assert web.get(f"/admin/messages/{photo.id}/photo/9").status_code in (404, 422)
+    words = chat.send_text(db, s.client, thread.id, "Текст")
+    db.commit()
+    assert web.get(f"/admin/messages/{words.id}/photo/0").status_code == 404
+    assert web.get(f"/admin/messages/{2**62}/photo/0").status_code == 404
+    assert logged(db) == []  # looking is not an action
+    # Not an admin: 404 (guest, a site user, an admin's site session).
+    web.cookies.delete(ADMIN_COOKIE)
+    for cookie in (None, auth.open_session(db, fs.user(db)), auth.open_session(db, admin)):
+        web.cookies.delete(SITE_COOKIE)
+        if cookie:
+            web.cookies.set(SITE_COOKIE, cookie)
+        r = web.get(f"/admin/messages/{photo.id}/photo/0")
+        assert r.status_code == 404 and "location" not in r.headers
 
 
 def test_the_complaint_queue_links_a_reported_message(

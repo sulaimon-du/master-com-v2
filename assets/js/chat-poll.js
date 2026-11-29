@@ -2,7 +2,8 @@
 // Without this file the chat still works: every form is a plain POST and the page reloads.
 //
 // - Asks `data-poll-url?after=<last id>` every 5 s; after 2 minutes without a new message every
-//   30 s; never while the tab is hidden (and once at once when it shows again).
+//   30 s; never while the tab is hidden (and once at once when it shows again); never again
+//   after a 401, 403 or 404 (signed out, or no longer a side of the thread).
 // - The text form posts through HTMX with the last id shown, so the answer is only what is new;
 //   a refusal (409/422) is swapped into #chat-error instead of the list.
 // - A message that arrives twice (a poll and a send crossing) is shown once.
@@ -20,6 +21,7 @@
     var lastNew = Date.now();
     var timer = null;
     var busy = false;
+    var stopped = false; // signed out, or no longer a side of the thread: stop asking
 
     function lastId() {
       var items = list.querySelectorAll("[data-message-id]");
@@ -40,11 +42,12 @@
     function schedule() {
       clearTimeout(timer);
       timer = null;
-      if (document.hidden) return;
+      if (document.hidden || stopped) return;
       timer = setTimeout(poll, Date.now() - lastNew > IDLE ? SLOW : FAST);
     }
 
     function poll() {
+      if (stopped) return;
       if (document.hidden || busy) return schedule();
       busy = true;
       var before = lastId();
@@ -65,6 +68,15 @@
           }
         );
     }
+
+    document.body.addEventListener("htmx:responseError", function (evt) {
+      var status = evt.detail.xhr && evt.detail.xhr.status;
+      if (evt.detail.target === list && (status === 401 || status === 403 || status === 404)) {
+        stopped = true;
+        clearTimeout(timer);
+        timer = null;
+      }
+    });
 
     list.addEventListener("htmx:afterSwap", function () {
       dedupe();
@@ -109,9 +121,7 @@
     schedule();
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", start);
-  } else {
-    start();
-  }
+  // Loaded after htmx (base.html `scripts` block, all `defer`); DOMContentLoaded fires after
+  // every deferred script has run, so window.htmx is there by then.
+  document.addEventListener("DOMContentLoaded", start);
 })();

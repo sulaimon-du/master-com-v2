@@ -53,6 +53,7 @@ from app.schemas.admin import (
 )
 from app.services import auth, cache, masters, reviews
 from app.services.search_index import refresh_search, refresh_search_for_user
+from app.services.storage import new_key
 
 PAGE_SIZE = 20
 RECENT_ACTIONS = 20
@@ -668,6 +669,19 @@ def message_detail(db: Session, message_id: int) -> MessageDetail | None:
         created_at=message.created_at,
         hidden=message.hidden_at is not None,
     )
+
+
+def message_photo_key(
+    db: Session, message_id: int, index: int, *, thumb: bool = False
+) -> str | None:
+    """The storage key of photo `index` (0-based) of a chat message, for the admin only; hidden
+    messages included, so the moderator can judge what was reported. Read-only: not logged."""
+    message = db.get(ChatMessage, message_id)
+    keys = message.photo_keys if message is not None and message.kind == "photo" else None
+    if not keys or not 0 <= index < len(keys):
+        return None
+    key = str(keys[index])
+    return new_key("c", thumb_of=key) if thumb else key
 
 
 # --- read side: reference data ----------------------------------------------------------------

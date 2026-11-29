@@ -474,3 +474,30 @@ def test_request_pages_link_to_the_chats(web: TestClient, db: Session, scene: Sc
     as_user(web, db, scene.a)
     page = web.get(f"/requests/{scene.request.id}").text
     assert curl(scene, scene.a_profile) in page and curl(scene, scene.b_profile) not in page
+
+
+# --- fix wave: script order, a send without `after` ---------------------------------------------
+
+
+def test_the_polling_script_loads_after_htmx(web: TestClient, db: Session, scene: Scene) -> None:
+    """Both are `defer`, so document order is run order: chat-poll.js needs window.htmx."""
+    thread_id(db, scene, scene.a_profile)
+    as_user(web, db, scene.client)
+    page = web.get(curl(scene, scene.a_profile)).text
+    htmx_at = page.index("/static/js/htmx.min.js")
+    poll_at = page.index("/static/js/chat-poll.js")
+    assert htmx_at < poll_at
+    assert page.index("</head>") < poll_at  # in the end-of-body scripts block
+
+
+def test_an_htmx_send_without_after_returns_only_the_new_message(
+    web: TestClient, db: Session, scene: Scene
+) -> None:
+    tid = thread_id(db, scene, scene.a_profile)
+    for n in range(3):
+        chat.send_text(db, scene.a, tid, f"История {n}")
+    as_user(web, db, scene.client)
+    r = web.post(curl(scene, scene.a_profile, "/send"), data={"text": "Новое"}, headers=HTMX)
+    assert r.status_code == 200
+    assert "Новое" in r.text and "История" not in r.text
+    assert len(re.findall(r"data-message-id=", r.text)) == 1
