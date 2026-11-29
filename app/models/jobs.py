@@ -28,6 +28,8 @@ EVENTS = (
     "review_prompt",
     "expiry_reminder",
     "done_check",
+    # A new chat message; the handler throttles per thread and recipient (spec Part 3).
+    "chat_message",
     # Admins only (new complaint, removal request, import batch); not on the prefs page.
     "admin_alert",
 )

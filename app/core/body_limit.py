@@ -22,7 +22,7 @@ UPLOAD_REQUEST_CAP = MAX_UPLOAD_BYTES + 64 * 1024
 # the body cap is that many full-size files plus framing.
 MAX_FILES_PER_UPLOAD = 10
 MULTI_UPLOAD_REQUEST_CAP = MAX_FILES_PER_UPLOAD * MAX_UPLOAD_BYTES + 64 * 1024
-# A request takes up to MAX_REQUEST_PHOTOS (4) photos: that many full-size files plus framing.
+# A request (and a chat message) takes up to 4 photos: that many full-size files plus framing.
 REQUEST_UPLOAD_REQUEST_CAP = MAX_REQUEST_PHOTOS * MAX_UPLOAD_BYTES + 64 * 1024
 # Single-image routes (prefixes) and multi-image routes (patterns); extend when routes are added.
 UPLOAD_PATH_PREFIXES = ("/master/avatar",)
@@ -30,7 +30,11 @@ MULTI_UPLOAD_PATHS = (
     re.compile(r"/master/portfolio/collections/[0-9]+/photos"),
     re.compile(r"/master/onboarding/collection"),
 )
-REQUEST_UPLOAD_PATHS = (re.compile(r"/requests/[0-9]+/photos"),)
+# A request's photos and a chat message's photos: both up to four.
+REQUEST_UPLOAD_PATHS = (
+    re.compile(r"/requests/[0-9]+/photos"),
+    re.compile(r"/requests/[0-9]+/chat/[0-9]+/photos"),
+)
 
 
 def is_upload_path(path: str) -> bool:

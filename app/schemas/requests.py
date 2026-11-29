@@ -163,6 +163,7 @@ class ClientResponseCard(BaseModel):
     """
 
     response_id: int
+    master_id: int  # the chat with this master: /requests/{id}/chat/{master_id}
     slug: str
     display_name: str
     avatar_url: str | None
@@ -214,5 +215,6 @@ class MasterRequestView(BaseModel):
     price_unit: str | None = None
     responded_at: datetime | None = None
     contact: ClientContactView | None = None
+    master_id: int | None = None  # the master's own profile, for the chat link (responded only)
     can_respond: bool = False
     can_withdraw: bool = False

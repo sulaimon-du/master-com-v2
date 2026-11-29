@@ -19,6 +19,8 @@ from app.models import (
     AuthSession,
     AuthToken,
     Category,
+    ChatMessage,
+    ChatThread,
     City,
     Complaint,
     DataRemovalRequest,
@@ -559,6 +561,83 @@ def test_resolved_complaint_has_a_time(
         "ck_complaints_resolved_at",
         Complaint(
             reporter_id=client_user.id, request_id=a_request.id, reason="spam", status="resolved"
+        ),
+    )
+
+
+# ---- chat (week 10) ----
+
+
+@pytest.fixture
+def a_thread(db: Session, a_request: JobRequest, a_master: MasterProfile) -> ChatThread:
+    thread = ChatThread(request_id=a_request.id, master_id=a_master.id)
+    accept(db, thread)
+    return thread
+
+
+def _message(thread: ChatThread, sender: User, **kw) -> ChatMessage:
+    return ChatMessage(**{"thread_id": thread.id, "sender_id": sender.id, "kind": "text"} | kw)
+
+
+def test_one_thread_per_request_and_master(
+    db: Session, a_thread: ChatThread, a_request: JobRequest, a_master: MasterProfile
+) -> None:
+    reject(
+        db,
+        "uq_chat_threads_request_id_master_id",
+        ChatThread(request_id=a_request.id, master_id=a_master.id),
+    )
+
+
+def test_chat_message_kinds_and_content(
+    db: Session, a_thread: ChatThread, client_user: User
+) -> None:
+    def bad(constraint: str, **kw) -> None:
+        reject(db, constraint, _message(a_thread, client_user, **kw))
+
+    bad("ck_chat_messages_kind", kind="voice", text="hi")
+    bad("ck_chat_messages_text_length", text="я" * 2001)
+    bad("ck_chat_messages_content", text=None)
+    bad("ck_chat_messages_content", text="   ")
+    bad("ck_chat_messages_content", text="hi", photo_keys=["c/2026/11/x.webp"])
+    bad("ck_chat_messages_content", kind="address", text=None)
+    bad("ck_chat_messages_content", kind="photo", photo_keys=None)
+    bad("ck_chat_messages_content", kind="photo", photo_keys=[])
+    bad("ck_chat_messages_content", kind="photo", photo_keys=["k"] * 5)
+    bad("ck_chat_messages_content", kind="photo", photo_keys={"k": 1})
+    bad("ck_chat_messages_content", kind="photo", photo_keys="k")
+    bad("ck_chat_messages_content", kind="photo", photo_keys=["k"], text="caption")
+    accept(
+        db,
+        _message(a_thread, client_user, text="я" * 2000),
+        _message(a_thread, client_user, kind="address", text="ул. Рудаки 1"),
+        _message(a_thread, client_user, kind="photo", text=None, photo_keys=["k"] * 4),
+    )
+
+
+def test_complaint_about_a_chat_message(
+    db: Session, a_thread: ChatThread, client_user: User, a_request: JobRequest
+) -> None:
+    message = _message(a_thread, client_user, text="hi")
+    accept(db, message)
+    accept(db, Complaint(reporter_id=client_user.id, reason="spam", chat_message_id=message.id))
+    reject(
+        db,
+        "ck_complaints_one_target",
+        Complaint(
+            reporter_id=client_user.id,
+            reason="spam",
+            chat_message_id=message.id,
+            request_id=a_request.id,
+        ),
+    )
+
+
+def test_chat_message_is_a_known_event(db: Session, client_user: User) -> None:
+    accept(
+        db,
+        NotificationPref(
+            user_id=client_user.id, event="chat_message", channel="telegram", enabled=False
         ),
     )
 

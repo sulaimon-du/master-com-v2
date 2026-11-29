@@ -61,5 +61,7 @@
       <a href="{{ lang_href.tg }}" hreflang="tg" {% if lang == 'tg' %}aria-current="true" class="font-semibold text-ink"{% endif %} lang="tg">{{ t('lang.tg') }}</a>
     </nav>
   </footer>
+  {#- Page scripts that need htmx or Alpine: after them in document order (all `defer`). #}
+  {% block scripts %}{% endblock %}
 </body>
 </html>

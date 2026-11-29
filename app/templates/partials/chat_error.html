@@ -1,0 +1,11 @@
+{# One refused chat action in words: on the page above the forms, and alone for an HTMX send
+   (swapped into #chat-error). #}
+{% if error %}
+<p role="alert" class="notice notice-error">
+  {%- if error == 'chat.err.image' and image_code -%}
+  {{ t('portfolio.file') }} {{ file_number }}: {% set key = 'portfolio.file_err.' ~ image_code %}{{ t(key) }}
+  {%- else -%}
+  {{ t(error) }}
+  {%- endif -%}
+</p>
+{% endif %}

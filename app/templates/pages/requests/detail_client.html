@@ -106,6 +106,7 @@
           {% if c.instagram %}<li><a href="https://instagram.com/{{ c.instagram }}" rel="noopener nofollow">Instagram: @{{ c.instagram }}</a></li>{% endif %}
         </ul>
         {% endif %}
+        <p><a class="btn btn-secondary no-underline" href="/requests/{{ view.id }}/chat/{{ r.master_id }}">{{ t('chat.open') }}{% if r.master_id in unread_masters %} · {{ t('chat.unread') }}{% endif %}</a></p>
         {% if r.choosable %}
         <form method="post" action="/requests/{{ view.id }}/choose" class="grid gap-2">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -124,6 +125,22 @@
     <p class="text-muted">{{ t('requests.responses_empty') }}</p>
     {% endif %}
   </section>
+
+  {% if threads %}
+  <section class="grid gap-3" aria-labelledby="chats-title">
+    <h2 id="chats-title" class="text-2xl">{{ t('chat.threads_title') }}</h2>
+    <ul class="grid gap-2">
+      {% for th in threads %}
+      <li class="card flex flex-wrap items-center gap-2">
+        <a class="link font-semibold" href="/requests/{{ view.id }}/chat/{{ th.master_id }}">{% if th.master_deleted %}{{ t('chat.deleted_user') }}{% else %}{{ th.master_name }}{% endif %}</a>
+        {% if th.unread %}<span class="pill pill-current">{{ t('chat.unread') }}</span>{% endif %}
+        {% if not th.writable %}<span class="text-sm text-muted">{{ t('chat.thread_read_only') }}</span>{% endif %}
+        {% if th.last_message_at %}<span class="text-sm text-muted ms-auto">{{ th.last_message_at|local_date }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
 
   <section class="grid gap-3" aria-labelledby="photos-title">
     <h2 id="photos-title" class="text-2xl">{{ t('requests.photos_title') }}</h2>

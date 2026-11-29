@@ -39,6 +39,10 @@
   <p class="notice">{{ t('feed.contact_later') }}</p>
   {% endif %}
 
+  {% if view.responded and view.master_id %}
+  <p><a class="btn btn-primary no-underline" href="/requests/{{ view.id }}/chat/{{ view.master_id }}">{{ t('chat.open_with_client') }}</a></p>
+  {% endif %}
+
   {% if view.responded %}
   <section class="card grid gap-2" aria-labelledby="mine-title">
     <h2 id="mine-title" class="text-2xl">{{ t('feed.your_response') }}</h2>

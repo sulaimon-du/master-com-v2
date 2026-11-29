@@ -60,6 +60,7 @@ TITLE_KEYS = {
     "master_profile": "report.title.master_profile",
     "request": "report.title.request",
     "review": "report.title.review",
+    "chat_message": "report.title.chat_message",
 }
 
 

@@ -5,7 +5,7 @@
     <span class="text-sm text-muted">#{{ c.id }} · {{ c.created_at.strftime('%Y-%m-%d %H:%M') }} · {{ t('admin.reporter') }}: {{ c.reporter_name or t('admin.deleted_user') }}</span>
     <span class="font-semibold">{% set key = 'admin.reason.' ~ c.reason %}{{ t(key) }}</span>
     {% if c.text %}<p class="break-words">{{ c.text }}</p>{% endif %}
-    <p class="break-words">{% set key = 'admin.target.' ~ c.target_type %}{{ t(key) }}: <a class="link" href="{{ c.target_url }}">{{ c.target_label }}</a>
+    <p class="break-words">{% set key = 'admin.target.' ~ c.target_type %}{{ t(key) }}: {% if c.target_url %}<a class="link" href="{{ c.target_url }}">{{ c.target_label }}</a>{% else %}{{ c.target_label }}{% endif %}
       {% if c.target_hidden %}<span class="pill">{{ t('admin.state_hidden') }}</span>{% endif %}</p>
   </div>
   {% set action = url_for('admin_complaint_resolve', complaint_id=c.id).path %}

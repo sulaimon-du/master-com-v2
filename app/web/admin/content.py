@@ -1,6 +1,7 @@
-"""Content moderation: detail pages of master profiles, requests and reviews with hide / unhide.
+"""Content moderation: detail pages of master profiles, requests, reviews and chat messages with
+hide / unhide.
 
-The three kinds share one shape, so their routes are made from the table below: GET
+The four kinds share one shape, so their routes are made from the table below: GET
 `/admin/<kind>/<id>`, POST `.../hide` and `.../unhide`, named `admin_<one>`, `admin_<one>_hide`,
 `admin_<one>_unhide`.
 """
@@ -9,14 +10,15 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Any
 
-from fastapi import Form, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi import Form, Path, Query, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app.core.db import DbSession
 from app.models.user import User
 from app.services import moderation
 from app.services.moderation import ModerationError
+from app.services.storage import get_storage
 from app.web.admin.common import (
     RowId,
     done_code,
@@ -64,6 +66,13 @@ KINDS = (
         moderation.review_detail,
         moderation.hide_review,
         moderation.unhide_review,
+    ),
+    Kind(
+        "messages",
+        "message",
+        moderation.message_detail,
+        moderation.hide_message,
+        moderation.unhide_message,
     ),
 )
 
@@ -175,3 +184,20 @@ def _register(kind: Kind) -> None:
 
 for _kind in KINDS:
     _register(_kind)
+
+
+PHOTO_HEADERS = {"Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"}
+
+
+@router.get("/messages/{target_id}/photo/{index}", name="admin_message_photo")
+def message_photo(
+    db: DbSession,
+    target_id: RowId,
+    index: Annotated[int, Path(ge=0, le=3)],
+    thumb: Annotated[bool, Query()] = False,
+) -> Response:
+    """A reported chat photo for the moderator (hidden ones too): a redirect never cached."""
+    key = moderation.message_photo_key(db, target_id, index, thumb=thumb)
+    if key is None:
+        raise not_found()
+    return RedirectResponse(get_storage().url(key), status_code=302, headers=PHOTO_HEADERS)

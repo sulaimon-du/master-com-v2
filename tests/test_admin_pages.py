@@ -17,9 +17,21 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
-from app.models import AdminAction, AuthSession, Complaint, JobRequest, MasterProfile, Review, User
-from app.services import auth
+from app.core.time import utcnow
+from app.models import (
+    AdminAction,
+    AuthSession,
+    ChatMessage,
+    Complaint,
+    JobRequest,
+    MasterProfile,
+    Review,
+    User,
+)
+from app.services import auth, chat
+from app.services.storage import get_storage
 from tests import feed_support as fs
+from tests.test_chat_service import Scene as ChatScene
 
 ADMIN_COOKIE = "admin"
 SITE_COOKIE = "mc_session"
@@ -86,6 +98,12 @@ def a_review(db: Session) -> Review:
     return review
 
 
+def a_message(db: Session, words: str = "Грубое <b>слово</b>") -> ChatMessage:
+    s = ChatScene(db)
+    thread = s.thread(db, s.client, s.a_profile)
+    return chat.send_text(db, s.a, thread.id, words)
+
+
 def complaint(db: Session, **target: int) -> Complaint:
     reporter = fs.user(db, name="Жалобщик")
     row = Complaint(
@@ -117,6 +135,7 @@ GETS = (
     "/admin/profiles/{profile}",
     "/admin/requests/{request}",
     "/admin/reviews/{review}",
+    "/admin/messages/{message}",
     "/admin/reference",
 )
 POSTS = (
@@ -129,6 +148,8 @@ POSTS = (
     "/admin/requests/{request}/unhide",
     "/admin/reviews/{review}/hide",
     "/admin/reviews/{review}/unhide",
+    "/admin/messages/{message}/hide",
+    "/admin/messages/{message}/unhide",
 )
 
 
@@ -136,8 +157,10 @@ def targets(db: Session) -> dict[str, int]:
     owner, profile = published(db)
     review = a_review(db)
     row = complaint(db, master_profile_id=profile.id)
+    message = a_message(db)
     db.commit()  # a savepoint, see `admin`
     return {
+        "message": message.id,
         "user": owner.id,
         "profile": profile.id,
         "request": review.request_id,
@@ -376,6 +399,83 @@ def test_hide_request_and_review_over_htmx(
     assert r.status_code == 409
 
 
+def test_message_detail_hide_and_unhide(web: TestClient, db: Session, admin: User) -> None:
+    s = ChatScene(db)
+    s.client.name = "Фарида Каримова"
+    s.a.name = "Али Рахимов"
+    thread = s.thread(db, s.client, s.a_profile)
+    words = chat.send_text(db, s.a, thread.id, "Грубое <b>слово</b>")
+    s.choose(db, s.a_profile)
+    address = chat.send_address(db, s.client, thread.id)
+    db.commit()
+    page = web.get(f"/admin/messages/{words.id}")
+    assert page.status_code == 200
+    assert "Грубое &lt;b&gt;слово&lt;/b&gt;" in page.text
+    assert "Фарида" in page.text and "Каримова" not in page.text
+    assert "Али" in page.text and "Рахимов" not in page.text
+    assert f'href="/admin/requests/{s.request.id}"' in page.text
+    assert_clean(page.text)
+    r = web.post(f"/admin/messages/{words.id}/hide", data={"note": "грубость"}, headers=HTMX)
+    assert r.status_code == 200 and "Скрыто." in r.text
+    assert db.get(ChatMessage, words.id).hidden_at is not None  # type: ignore[union-attr]
+    assert web.post(f"/admin/messages/{words.id}/hide", data={}, headers=HTMX).status_code == 409
+    r = web.post(f"/admin/messages/{words.id}/unhide", data=form())
+    assert r.status_code == 303
+    assert db.get(ChatMessage, words.id).hidden_at is None  # type: ignore[union-attr]
+    assert logged(db)[-2:] == ["hide_message", "unhide_message"]
+    # The address message: the moderator sees what it is, never the address.
+    page = web.get(f"/admin/messages/{address.id}").text
+    assert s.request.address not in page and "Адрес из заявки" in page
+
+
+def test_admin_sees_a_reported_photo_through_its_own_route(
+    web: TestClient, db: Session, admin: User
+) -> None:
+    from tests.test_chat_service import _png
+
+    s = ChatScene(db)
+    thread = s.thread(db, s.client, s.a_profile)
+    photo = chat.send_photos(db, get_storage(), s.a, thread.id, [_png(), _png()])
+    photo.hidden_at = utcnow()  # hidden by a moderator: the admin still sees it
+    db.commit()
+    page = web.get(f"/admin/messages/{photo.id}")
+    assert page.status_code == 200
+    assert f'src="/admin/messages/{photo.id}/photo/1?thumb=1"' in page.text
+    assert photo.photo_keys[0] not in page.text and "/media/" not in page.text
+    assert_clean(page.text)
+    r = web.get(f"/admin/messages/{photo.id}/photo/1")
+    assert r.status_code == 302 and r.headers["location"].endswith(photo.photo_keys[1])
+    assert "no-store" in r.headers["cache-control"] and "private" in r.headers["cache-control"]
+    assert r.headers["referrer-policy"] == "no-referrer"
+    thumb = web.get(f"/admin/messages/{photo.id}/photo/0", params={"thumb": "1"})
+    assert thumb.headers["location"].endswith(photo.photo_keys[0].replace(".webp", "-t.webp"))
+    assert web.get(f"/admin/messages/{photo.id}/photo/2").status_code == 404
+    assert web.get(f"/admin/messages/{photo.id}/photo/9").status_code in (404, 422)
+    words = chat.send_text(db, s.client, thread.id, "Текст")
+    db.commit()
+    assert web.get(f"/admin/messages/{words.id}/photo/0").status_code == 404
+    assert web.get(f"/admin/messages/{2**62}/photo/0").status_code == 404
+    assert logged(db) == []  # looking is not an action
+    # Not an admin: 404 (guest, a site user, an admin's site session).
+    web.cookies.delete(ADMIN_COOKIE)
+    for cookie in (None, auth.open_session(db, fs.user(db)), auth.open_session(db, admin)):
+        web.cookies.delete(SITE_COOKIE)
+        if cookie:
+            web.cookies.set(SITE_COOKIE, cookie)
+        r = web.get(f"/admin/messages/{photo.id}/photo/0")
+        assert r.status_code == 404 and "location" not in r.headers
+
+
+def test_the_complaint_queue_links_a_reported_message(
+    web: TestClient, db: Session, admin: User
+) -> None:
+    message = a_message(db)
+    complaint(db, chat_message_id=message.id)
+    db.commit()
+    page = web.get("/admin/complaints").text
+    assert f'href="/admin/messages/{message.id}"' in page
+
+
 def test_request_detail_never_shows_the_address(web: TestClient, db: Session, admin: User) -> None:
     request = a_request(db)
     request.address = "ул. Секретная, 1"
@@ -456,6 +556,8 @@ def test_admin_texts_exist_in_both_languages() -> None:
                 "unhide_request",
                 "hide_review",
                 "unhide_review",
+                "hide_message",
+                "unhide_message",
                 "resolve_complaint",
                 "dismiss_complaint",
                 "grant",

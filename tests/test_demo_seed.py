@@ -17,6 +17,8 @@ from app.core.security import verify_password
 from app.core.time import utcnow
 from app.models import (
     Category,
+    ChatMessage,
+    ChatThread,
     City,
     Job,
     JobRequest,
@@ -31,7 +33,7 @@ from app.models import (
     User,
 )
 from app.seed import demo, demo_photos
-from app.services import masters
+from app.services import chat, masters
 from app.services import requests as requests_svc
 from app.services.storage import LocalDiskStorage, get_storage
 
@@ -762,3 +764,48 @@ def test_remove_deletes_every_job_about_demo_rows_and_keeps_real_ones(
 
     left = db.scalars(select(Job.dedupe_key).where(Job.dedupe_key.like("t:%"))).all()
     assert left == ["t:keep"]
+
+
+def test_remove_deletes_chat_photo_files_and_jobs_of_demo_threads(
+    db: Session, storage, accounts
+) -> None:
+    _seed(db, storage, accounts, count=1)
+    demo_master = db.scalar(
+        select(MasterProfile)
+        .join(User, User.id == MasterProfile.user_id)
+        .where(User.email == demo.master_email(1))
+    )
+    assert demo_master is not None
+    client = User(email="real-client-chat@example.com", name="Клиент")
+    db.add(client)
+    db.flush()
+    dushanbe = db.scalar(select(City.id).where(City.slug == "dushanbe"))
+    request = JobRequest(
+        client_id=client.id,
+        city_id=dushanbe,
+        description="Реальная заявка клиента на укладку плитки",
+        timing="flexible",
+        responses_count=1,
+    )
+    db.add(request)
+    db.flush()
+    db.add(JobResponse(request_id=request.id, master_id=demo_master.id))
+    db.flush()
+    thread = chat.thread_for(db, client, request.id, demo_master.id)
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 30), (200, 10, 10)).save(buf, "PNG")
+    message = chat.send_photos(db, storage, client, thread.id, [buf.getvalue()])
+    files = chat.photo_files(message)
+    assert all(storage.path(k).is_file() for k in files)
+    thread_id, message_id, request_id = thread.id, message.id, request.id
+
+    stats = demo.remove(db)
+    db.flush()
+    assert set(files) <= set(stats.keys)
+    assert demo.delete_files(storage, stats.keys) == 0
+    assert not any(storage.path(k).exists() for k in files)
+    assert db.get(ChatThread, thread_id) is None and db.get(ChatMessage, message_id) is None
+    assert not db.scalars(
+        select(Job).where(Job.payload["message_id"].as_integer() == message_id)
+    ).all()
+    assert db.get(JobRequest, request_id) is not None  # the real request stays

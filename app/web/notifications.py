@@ -28,6 +28,7 @@ EVENT_LABELS = {
     "review_prompt": "notifications.event.review_prompt",
     "expiry_reminder": "notifications.event.expiry_reminder",
     "done_check": "notifications.event.done_check",
+    "chat_message": "notifications.event.chat_message",
 }
 CHANNEL_LABELS = {
     "telegram": "notifications.channel.telegram",

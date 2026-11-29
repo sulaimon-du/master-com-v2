@@ -216,7 +216,7 @@ def test_invisible_targets_are_404(web: TestClient, db: Session) -> None:
         report_url("request", 2**62),
         report_url("review", hidden_review.id),
         report_url("review", 2**62),
-        report_url("chat_message", 1),  # not before week 10's chat tasks
+        report_url("chat_message", 2**62),
         report_url("user", reporter.id),
         report_url("nonsense", 1),
     ]
@@ -443,7 +443,7 @@ def test_service_file_and_errors(db: Session) -> None:
         complaints.file(db, reporter, "master_profile", profile.id, "spam", None)
     assert exc.value.code == "duplicate"
     with pytest.raises(ComplaintError) as exc:
-        complaints.file(db, reporter, "chat_message", 1, "spam", None)  # type: ignore[arg-type]
+        complaints.file(db, reporter, "chat_message", 2**62, "spam", None)
     assert exc.value.code == "not_found"
     with pytest.raises(ComplaintError) as exc:
         complaints.file(db, reporter, "master_profile", profile.id, "other", "")

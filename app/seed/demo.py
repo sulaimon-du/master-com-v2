@@ -20,6 +20,8 @@ from sqlalchemy.orm import Session
 from app.core.security import hash_password, verify_password
 from app.core.time import utcnow
 from app.models import (
+    ChatMessage,
+    ChatThread,
     City,
     Complaint,
     District,
@@ -41,7 +43,7 @@ from app.models import (
 from app.models.jobs import CHANNELS, EVENTS
 from app.schemas.requests import RequestInput
 from app.seed import demo_photos
-from app.services import masters, portfolio, requests
+from app.services import chat, masters, portfolio, requests
 from app.services.images import ImageError, process_avatar
 from app.services.storage import Storage, new_key
 from app.services.translit import translit
@@ -679,14 +681,32 @@ def remove(db: Session) -> RemoveStats:
             .values(responses_count=func.greatest(JobRequest.responses_count - n, 0))
         )
 
-    # Event jobs carry request_id or response_id; notify jobs also carry the recipient's
-    # user_id (a demo master told about a real request). None may outlive the rows.
+    # Chat threads of demo requests or demo masters go with them (cascade); their photo files
+    # are collected here, like every other demo file.
+    thread_ids = list(
+        db.scalars(
+            select(ChatThread.id).where(
+                or_(ChatThread.request_id.in_(request_ids), ChatThread.master_id.in_(master_ids))
+            )
+        )
+    )
+    message_ids: list[int] = []
+    for message in db.scalars(select(ChatMessage).where(ChatMessage.thread_id.in_(thread_ids))):
+        message_ids.append(message.id)
+        stats.keys += chat.photo_files(message)
+
+    # Event jobs carry request_id, response_id or message_id; notify jobs also carry the
+    # recipient's user_id (a demo master told about a real request) and a chat's thread_id.
+    # None may outlive the rows.
     job_filters = [
         Job.payload["request_id"].as_integer().in_(request_ids),
         Job.payload["user_id"].as_integer().in_(user_ids),
     ]
     if response_ids:
         job_filters.append(Job.payload["response_id"].as_integer().in_(response_ids))
+    if message_ids:
+        job_filters.append(Job.payload["message_id"].as_integer().in_(message_ids))
+        job_filters.append(Job.payload["thread_id"].as_integer().in_(thread_ids))
     db.execute(delete(Job).where(or_(*job_filters)))
 
     review_ids = list(

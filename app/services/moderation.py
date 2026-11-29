@@ -22,6 +22,8 @@ from app.core.time import utcnow
 from app.models import (
     AdminAction,
     Category,
+    ChatMessage,
+    ChatThread,
     City,
     Complaint,
     DataRemovalRequest,
@@ -40,6 +42,7 @@ from app.schemas.admin import (
     ComplaintPage,
     ComplaintRow,
     Dashboard,
+    MessageDetail,
     ProfileDetail,
     ReferenceCounts,
     RequestDetail,
@@ -50,6 +53,7 @@ from app.schemas.admin import (
 )
 from app.services import auth, cache, masters, reviews
 from app.services.search_index import refresh_search, refresh_search_for_user
+from app.services.storage import new_key
 
 PAGE_SIZE = 20
 RECENT_ACTIONS = 20
@@ -79,9 +83,12 @@ def log(
     target_type: str,
     target_id: int,
     note: str | None = None,
+    *,
+    public: bool = True,
 ) -> AdminAction:
     """One audit row; `admin=None` is a system action (an automatic hide). Every moderation
-    write logs, so this is also where the public caches are told to drop at commit."""
+    write logs, so this is also where the public caches are told to drop at commit — unless
+    `public=False`: the change shows on no public page (a chat message)."""
     row = AdminAction(
         admin_id=admin.id if admin is not None else None,
         action=action,
@@ -91,7 +98,8 @@ def log(
     )
     db.add(row)
     db.flush()
-    cache.clear_after_commit(db)
+    if public:
+        cache.clear_after_commit(db)
     return row
 
 
@@ -231,6 +239,31 @@ def unhide_review(db: Session, admin: User, review_id: int, note: str | None = N
     return review
 
 
+def hide_message(db: Session, admin: User, message_id: int, note: str | None = None) -> ChatMessage:
+    """Both sides then see "Сообщение скрыто модератором"; the content and files are kept."""
+    note = clean_note(note)
+    message = _locked(db, ChatMessage, message_id)
+    if message.hidden_at is not None:
+        raise ModerationError("stale")
+    message.hidden_at = utcnow()
+    db.flush()
+    log(db, admin, "hide_message", "chat_message", message.id, note, public=False)
+    return message
+
+
+def unhide_message(
+    db: Session, admin: User, message_id: int, note: str | None = None
+) -> ChatMessage:
+    note = clean_note(note)
+    message = _locked(db, ChatMessage, message_id)
+    if message.hidden_at is None:
+        raise ModerationError("stale")
+    message.hidden_at = None
+    db.flush()
+    log(db, admin, "unhide_message", "chat_message", message.id, note, public=False)
+    return message
+
+
 # --- complaints -------------------------------------------------------------------------------
 
 
@@ -239,8 +272,10 @@ def _target(complaint: Complaint) -> tuple[str, int]:
         return "master_profile", complaint.master_profile_id
     if complaint.request_id is not None:
         return "request", complaint.request_id
-    assert complaint.review_id is not None  # noqa: S101  (CHECK one_target)
-    return "review", complaint.review_id
+    if complaint.review_id is not None:
+        return "review", complaint.review_id
+    assert complaint.chat_message_id is not None  # noqa: S101  (CHECK one_target)
+    return "chat_message", complaint.chat_message_id
 
 
 def _target_owner_id(db: Session, target_type: str, target_id: int) -> int | None:
@@ -248,10 +283,17 @@ def _target_owner_id(db: Session, target_type: str, target_id: int) -> int | Non
         return db.scalar(select(MasterProfile.user_id).where(MasterProfile.id == target_id))
     if target_type == "request":
         return db.scalar(select(JobRequest.client_id).where(JobRequest.id == target_id))
+    if target_type == "chat_message":
+        return db.scalar(select(ChatMessage.sender_id).where(ChatMessage.id == target_id))
     return db.scalar(select(Review.author_id).where(Review.id == target_id))
 
 
-_HIDE = {"master_profile": hide_profile, "request": hide_request, "review": hide_review}
+_HIDE = {
+    "master_profile": hide_profile,
+    "request": hide_request,
+    "review": hide_review,
+    "chat_message": hide_message,
+}
 
 
 def resolve_complaint(
@@ -349,6 +391,7 @@ def target_url(target_type: str, target_id: int) -> str | None:
         "master_profile": f"/admin/profiles/{target_id}",
         "request": f"/admin/requests/{target_id}",
         "review": f"/admin/reviews/{target_id}",
+        "chat_message": f"/admin/messages/{target_id}",
     }.get(target_type)
 
 
@@ -418,13 +461,18 @@ def _complaint_row(db: Session, complaint: Complaint, reporter: User | None) -> 
         assert request is not None  # noqa: S101  (FK)
         label = _clip(request.description)
         hidden = request.hidden_at is not None
-    else:
+    elif target_type == "review":
         review = db.get(Review, target_id)
         assert review is not None  # noqa: S101  (FK)
         label = f"{review.rating}★ {_clip(review.text)}"
         hidden = review.hidden_at is not None
+    else:
+        message = db.get(ChatMessage, target_id)
+        assert message is not None  # noqa: S101  (FK, cascade)
+        # The reported words, so the admin can judge them; never an address or a photo key.
+        label = _clip(message.text) if message.kind == "text" and message.text else f"#{message.id}"
+        hidden = message.hidden_at is not None
     url = target_url(target_type, target_id)
-    assert url is not None  # noqa: S101
     return ComplaintRow(
         id=complaint.id,
         created_at=complaint.created_at,
@@ -588,6 +636,52 @@ def review_detail(db: Session, review_id: int) -> ReviewDetail | None:
         created_at=review.created_at,
         hidden=review.hidden_at is not None,
     )
+
+
+def _first_name(user: User | None) -> str | None:
+    if user is None or user.deleted_at is not None or not user.name:
+        return None
+    return user.name.split()[0]
+
+
+def message_detail(db: Session, message_id: int) -> MessageDetail | None:
+    message = db.get(ChatMessage, message_id)
+    if message is None:
+        return None
+    thread = db.get(ChatThread, message.thread_id)
+    assert thread is not None  # noqa: S101  (FK, cascade)
+    request = db.get(JobRequest, thread.request_id)
+    master = db.get(MasterProfile, thread.master_id)
+    assert request is not None and master is not None  # noqa: S101  (FK, cascade)
+    owner = db.get(User, master.user_id) if master.user_id is not None else None
+    return MessageDetail(
+        id=message.id,
+        kind=message.kind,
+        text=message.text if message.kind == "text" else None,
+        photo_count=len(message.photo_keys or []),
+        request_id=request.id,
+        master_id=master.id,
+        client_id=request.client_id,
+        client_first_name=_first_name(db.get(User, request.client_id)),
+        master_user_id=master.user_id,
+        master_first_name=_first_name(owner),
+        from_client=message.sender_id == request.client_id,
+        created_at=message.created_at,
+        hidden=message.hidden_at is not None,
+    )
+
+
+def message_photo_key(
+    db: Session, message_id: int, index: int, *, thumb: bool = False
+) -> str | None:
+    """The storage key of photo `index` (0-based) of a chat message, for the admin only; hidden
+    messages included, so the moderator can judge what was reported. Read-only: not logged."""
+    message = db.get(ChatMessage, message_id)
+    keys = message.photo_keys if message is not None and message.kind == "photo" else None
+    if not keys or not 0 <= index < len(keys):
+        return None
+    key = str(keys[index])
+    return new_key("c", thumb_of=key) if thumb else key
 
 
 # --- read side: reference data ----------------------------------------------------------------

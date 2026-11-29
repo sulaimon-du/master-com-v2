@@ -13,6 +13,11 @@ is hidden or gone, the recipient or the other side is blocked or deleted, or the
 fits (a withdrawn response, a request closed meanwhile, ...). Handlers never commit: the job
 runner commits under the job's row lock.
 
+`chat_message` (a new chat message) tells the other side of the thread, at most once per thread
+per recipient in 10 minutes (both channels count as one), and not at all while the recipient has
+had the thread open in the last 2 minutes (their read marker) or has already seen the message.
+The text names the request and links to the thread; never the sender or the message.
+
 `admin_alert` (a new complaint) goes to every active admin on every channel they can be
 reached on; it is not on the prefs page and its message names no one and quotes nothing.
 
@@ -33,7 +38,15 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.i18n import normalize_lang, translate
 from app.core.time import LOCAL_TZ, utcnow
-from app.models import Complaint, JobRequest, JobResponse, MasterProfile, User
+from app.models import (
+    ChatMessage,
+    ChatThread,
+    Complaint,
+    JobRequest,
+    JobResponse,
+    MasterProfile,
+    User,
+)
 from app.models.jobs import CHANNELS, EVENTS, NOTIFY, PREF_EVENTS, Job, NotificationPref
 from app.services import admin_auth, feed, jobs, telegram_send
 from app.services import requests as request_svc
@@ -47,6 +60,11 @@ DAILY_NEW_REQUEST_CAP = 20
 # The object an event is about: the key part of the payload.
 _OBJECT = {event: "request_id" for event in EVENTS} | {"new_response": "response_id"}
 _DAILY_LOCK = text("SELECT pg_advisory_xact_lock(hashtext('notify_daily'), CAST(:k AS integer))")
+_CHAT_LOCK = text("SELECT pg_advisory_xact_lock(hashtext('notify_chat'), CAST(:k AS integer))")
+# Chat: at most one notification per thread and recipient in this window ...
+CHAT_THROTTLE = timedelta(minutes=10)
+# ... and none while the recipient had the thread open this recently (their read marker).
+CHAT_RECENTLY_READ = timedelta(minutes=2)
 # Closed by the client after choosing; an auto-close (C5) tells nobody.
 _CLIENT_CLOSED = ("client_closed", "client_cancelled")
 # Tests replace this; the worker uses the configured sender (log-only until A4).
@@ -352,11 +370,106 @@ def _admin_alert_message(db: Session, payload: dict[str, Any]) -> tuple[User, st
     return user, translate(lang, "notify.admin_alert.subject"), body
 
 
+# --- chat messages ----------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ChatTarget:
+    user: User  # the recipient: the other side of the thread
+    request: JobRequest
+    thread: ChatThread
+    message: ChatMessage
+
+    @property
+    def read_at(self) -> datetime | None:
+        """When the recipient last had the thread open."""
+        if self.user.id == self.request.client_id:
+            return self.thread.client_read_at
+        return self.thread.master_read_at
+
+
+def _chat_target(db: Session, message_id: Any) -> ChatTarget | None:
+    """The one person to tell about a message, while it still fits; else None.
+
+    It fits while the message is visible, the request is not hidden, the master's profile is not
+    hidden, both accounts are active and the recipient has not seen the message yet.
+    """
+    if not isinstance(message_id, int):
+        return None
+    message = db.get(ChatMessage, message_id)
+    if message is None or message.hidden_at is not None:
+        return None
+    thread = db.get(ChatThread, message.thread_id)
+    request = _live_request(db, thread.request_id) if thread is not None else None
+    profile = db.get(MasterProfile, thread.master_id) if thread is not None else None
+    if thread is None or request is None or profile is None or profile.hidden_at is not None:
+        return None
+    master = _owner(db, profile.id)
+    if master is None:
+        return None
+    if message.sender_id == request.client_id:
+        recipient = master
+    elif message.sender_id == master.id:
+        recipient = db.get(User, request.client_id)
+    else:
+        return None
+    assert recipient is not None  # noqa: S101  (checked by _live_request)
+    target = ChatTarget(recipient, request, thread, message)
+    if target.read_at is not None and target.read_at >= message.created_at:
+        return None  # already seen
+    return target
+
+
+def fan_out_chat_message(
+    db: Session, payload: dict[str, Any], *, now: datetime | None = None
+) -> None:
+    """Queue the recipient's notify jobs for a chat message, unless the throttle says no."""
+    target = _chat_target(db, payload.get("message_id"))
+    if target is None:
+        return
+    now = now or utcnow()
+    read_at = target.read_at
+    if read_at is not None and read_at >= now - CHAT_RECENTLY_READ:
+        return  # they are looking at the thread
+    # Two messages handled at once must not both see "nothing sent yet"; released at commit.
+    db.execute(_CHAT_LOCK, {"k": target.thread.id % 2**31})
+    told = db.scalar(
+        select(Job.id)
+        .where(
+            Job.kind == NOTIFY,
+            Job.payload["event"].as_string() == "chat_message",
+            Job.payload["thread_id"].as_integer() == target.thread.id,
+            Job.payload["user_id"].as_integer() == target.user.id,
+            Job.created_at >= now - CHAT_THROTTLE,
+        )
+        .limit(1)
+    )
+    if told is not None:
+        return
+    message_id, user_id = target.message.id, target.user.id
+    for channel in _wants(db, target.user, "chat_message"):
+        jobs.enqueue(
+            db,
+            NOTIFY,
+            {
+                "event": "chat_message",
+                "message_id": message_id,
+                "thread_id": target.thread.id,
+                "user_id": user_id,
+                "channel": channel,
+            },
+            dedupe_key=f"notify:chat_message:{message_id}:{user_id}:{channel}",
+        )
+
+
 # --- send one message -------------------------------------------------------------------------
 
 
-def render(event: str, lang: str, request: JobRequest, db: Session) -> tuple[str, str]:
-    """(subject, text) of the message: what happened, which request, and its link."""
+def render(
+    event: str, lang: str, request: JobRequest, db: Session, *, path: str | None = None
+) -> tuple[str, str]:
+    """(subject, text) of the message: what happened, which request, and its link (the request
+    page unless `path` names another page of it)."""
     specialties = request_svc._specialties(db, [request.id])[request.id]
     summary = ", ".join(request_svc._pick(lang, s) for s in specialties)
     summary = f"{summary} · {request_svc._place(db, request, lang)}"
@@ -364,7 +477,7 @@ def render(event: str, lang: str, request: JobRequest, db: Session) -> tuple[str
     body = "\n\n".join(
         (
             translate(lang, f"notify.{event}", summary=summary),
-            f"{site}/requests/{request.id}",
+            f"{site}{path or f'/requests/{request.id}'}",
             translate(lang, "notify.footer", link=f"{site}/account/notifications"),
         )
     )
@@ -384,6 +497,16 @@ def handle_notify(db: Session, payload: dict[str, Any]) -> None:
         user, subject, body = alert
         if not channel_ready(user, channel) or not prefs(db, user.id)[(event, channel)]:
             return
+    elif event == "chat_message":
+        chat_target = _chat_target(db, payload.get("message_id"))
+        if chat_target is None or chat_target.user.id != user_id:
+            return
+        user = chat_target.user
+        if not channel_ready(user, channel) or not prefs(db, user.id)[(event, channel)]:
+            return
+        request = chat_target.request
+        path = f"/requests/{request.id}/chat/{chat_target.thread.master_id}"
+        subject, body = render(event, normalize_lang(user.locale), request, db, path=path)
     else:
         target = _resolve(db, event, payload)
         if target is None or target.user.id != user_id:
@@ -411,8 +534,9 @@ def install() -> None:
     """Register the notification handlers (and the admin sign-in code) with the job runner."""
     jobs.register("new_request", fan_out_new_request)
     jobs.register("admin_alert", fan_out_admin_alert)
+    jobs.register("chat_message", fan_out_chat_message)
     for event in EVENTS:
-        if event not in ("new_request", "admin_alert"):
+        if event not in ("new_request", "admin_alert", "chat_message"):
             jobs.register(event, handle_event(event))
     jobs.register(NOTIFY, handle_notify)
     # The admin sign-in code is made and sent only here, in the worker (R-021, spec Part 1).

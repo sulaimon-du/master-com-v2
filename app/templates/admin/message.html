@@ -1,0 +1,36 @@
+{% extends "admin/panel.html" %}
+{% block title %}{{ t('admin.message_title', id=view.id|string) }} · {{ app_name }}{% endblock %}
+{% block panel %}
+{# A reported chat message: its words for a text, thumbnails (admin photo route) for photos,
+   never the address. #}
+<section class="grid gap-4">
+  <h1 class="text-4xl">{{ t('admin.message_title', id=view.id|string) }}</h1>
+  <dl class="card grid gap-2 sm:grid-cols-2">
+    <div><dt class="text-sm text-muted">{{ t('admin.client') }}</dt><dd>
+      <a class="link" href="{{ url_for('admin_user', user_id=view.client_id).path }}">{{ view.client_first_name or t('admin.deleted_user') }}</a></dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.master') }}</dt><dd>
+      {% if view.master_user_id %}<a class="link" href="{{ url_for('admin_user', user_id=view.master_user_id).path }}">{{ view.master_first_name or t('admin.deleted_user') }}</a>{% else %}{{ t('admin.deleted_user') }}{% endif %}
+      · <a class="link" href="{{ url_for('admin_profile', target_id=view.master_id).path }}">#{{ view.master_id }}</a></dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.request') }}</dt><dd>
+      <a class="link" href="{{ url_for('admin_request', target_id=view.request_id).path }}">#{{ view.request_id }}</a></dd></div>
+    <div><dt class="text-sm text-muted">{{ t('admin.sender') }}</dt><dd>{{ t('admin.client') if view.from_client else t('admin.master') }} · {{ view.created_at|local_date }}</dd></div>
+  </dl>
+  {% if view.kind == 'text' %}
+  <p class="card whitespace-pre-line break-words">{{ view.text }}</p>
+  {% elif view.kind == 'photo' %}
+  <div class="card grid gap-2">
+    <p>{{ t('admin.message_photos', n=view.photo_count|string) }}</p>
+    <ul class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {% for i in range(view.photo_count) %}
+      {% set photo = url_for('admin_message_photo', target_id=view.id, index=i).path %}
+      <li><a href="{{ photo }}" rel="noreferrer" target="_blank">
+        <img src="{{ photo }}?thumb=1" alt="{{ t('chat.photo_alt', n=(i + 1)|string) }}" width="160" height="160" loading="lazy" class="aspect-square w-full rounded-lg object-cover"></a></li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% else %}
+  <p class="card">{{ t('admin.message_address') }}</p>
+  {% endif %}
+  {% include "admin/_box.html" %}
+</section>
+{% endblock %}
