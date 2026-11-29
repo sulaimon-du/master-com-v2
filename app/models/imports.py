@@ -31,8 +31,8 @@ IMPORT_ROW_STATUSES = ("ok", "error", "blocked", "duplicate")
 class ProfileClaim(IdPk, CreatedAt, Base):
     """A "This is me" claim on an imported profile.
 
-    A verified phone that matches `source_phone` is approved at once; a mismatch stays
-    pending for manual review in the admin panel.
+    A Telegram-verified phone that matches `source_phone` is approved at once; anything else
+    stays pending for manual review in the admin panel (`app.services.claims`).
     """
 
     __tablename__ = "profile_claims"
@@ -43,8 +43,11 @@ class ProfileClaim(IdPk, CreatedAt, Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     phone: Mapped[str] = mapped_column(String(16))
     status: Mapped[str] = mapped_column(String(10), server_default="pending")
+    # NULL on a decided claim: the system approved it (the phones matched) or rejected it
+    # (another claim on the same profile was approved).
     resolved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolution_note: Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (
         CheckConstraint(one_of("status", CLAIM_STATUSES), name="status"),

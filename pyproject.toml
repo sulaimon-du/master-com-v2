@@ -58,3 +58,4 @@ ignore = []
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = ["terms_unaccepted: accounts are not pre-accepted (tests of the terms gate)"]

@@ -344,6 +344,10 @@ Design: `docs/superpowers/specs/2026-11-28-week-10-admin-reviews-chat-import-des
 31. **"Удалить мои данные"** (`/m/<slug>/remove-my-data`, `noindex` in the header and the page): open to guests (the person may have no account); contact (one line, up to 254 characters) and message (up to 1000, cleaned like review text: CRLF to LF, NUL dropped, other control characters refused, zero-width and bidi control characters removed) are optional; 5 valid requests a day per IP address. The profile is hidden at once (`auto_hide_removal_request`, a system action) and stays reachable for further requests while hidden (the form then shows no name); a second pending request merges into the first (contact kept or filled, messages joined up to 4000 characters, one alert).
 32. **Approve** adds the HMACs of the profile's `source_phone` and `source_url` to the blocklist, deletes the profile with its complaints, claims and work data (R-018), clears the request's contact and message, and logs `approve_removal` (the request) plus `delete_profile` (the profile id); a profile claimed meanwhile is refused (`claimed`, 409). **Reject** (with an optional note) logs `reject_removal`. Filing, approving and rejecting all take the import lock (#27) first, so a guest's request racing an admin's decision waits for it instead of deadlocking.
 33. **Lifting an automatic hide:** after a rejected removal or a dismissed `wrong_number` complaint the profile is shown again when its latest hide was any automatic one (a second automatic reason finds the profile hidden already and logs nothing), no `wrong_number` complaint about it is open and no removal request is pending. A hide by an admin always wins.
+## R-030 (draft, week 11 — owner to confirm)
+- approve as duplicate blocklists the import's source URL and phone
+- claim notes blanked on deletion
+
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); final name and domain still open.
 - Visual direction: tentative pick in R-014; final confirmation pending.

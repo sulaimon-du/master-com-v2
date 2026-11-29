@@ -1,0 +1,15 @@
+{# The required "I accept the terms" box (sign-up and /terms/accept). `error` is a translation key or none. #}
+{% macro agree(name, error=None) -%}
+<div class="grid gap-1.5">
+  <label class="flex items-start gap-2">
+    <input type="checkbox" name="{{ name }}" value="1" required
+      {% if error %}aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}>
+    <span>{{ t('terms.agree') }}</span>
+  </label>
+  <p class="text-sm text-muted">
+    <a class="link" href="{{ url_for('terms_page').path }}">{{ t('legal.terms.title') }}</a>
+    · <a class="link" href="{{ url_for('privacy_page').path }}">{{ t('legal.privacy.title') }}</a>
+  </p>
+  {% if error %}<p id="{{ name }}-error" class="field-error text-sm">{{ t(error) }}</p>{% endif %}
+</div>
+{%- endmacro %}

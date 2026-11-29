@@ -6,7 +6,7 @@ Functions take the raw secret (cookie value or link token) and compare only its 
 
 import logging
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
 from enum import Enum
 
 from sqlalchemy import delete, select, update
@@ -18,7 +18,7 @@ from app.core.security import hash_password, hash_token, new_token, verify_passw
 from app.core.time import utcnow
 from app.models.auth import AuthSession, AuthToken, GoogleClaim
 from app.models.user import User
-from app.services import rate_limit
+from app.services import consent, rate_limit
 from app.services.email import EmailSender, OutgoingEmail
 from app.services.google_oidc import GoogleIdentity
 from app.services.search_index import refresh_search_for_user
@@ -38,6 +38,8 @@ RESET_TTL = timedelta(hours=1)
 GOOGLE_CLAIM_TTL = timedelta(days=30)
 HOUR = timedelta(hours=1)
 LOGIN_WINDOW = timedelta(minutes=15)
+# How recent a sign-in must be for account deletion (builder answer 7).
+REAUTH_WINDOW = timedelta(minutes=15)
 
 # Builds an absolute URL from a route name and query parameters.
 UrlFor = Callable[[str, dict[str, str]], str]
@@ -157,8 +159,12 @@ def register(
     password: str,
     lang: str,
     url_for: UrlFor,
+    terms_accepted: bool,
 ) -> Outcome:
     """Create an unconfirmed account and send the confirmation link.
+
+    `terms_accepted`: the sign-up form's terms box was ticked; a new account records the current
+    terms as accepted. An existing address is left as it is (it accepts on its next request).
 
     An existing address gets a reminder instead, and the answer is the same: the caller cannot
     tell the two cases apart (BRIEF §4.1, no account enumeration).
@@ -186,6 +192,8 @@ def register(
     try:
         with db.begin_nested():
             user = User(email=email, name=name, password_hash=password_hash, locale=lang)
+            if terms_accepted:
+                consent.mark_accepted(user)
             db.add(user)
             db.flush()
     except IntegrityError:
@@ -314,14 +322,36 @@ def _lifetimes(kind: str) -> tuple[timedelta, timedelta, timedelta]:
     raise ValueError(f"unknown session kind {kind!r}")
 
 
-def open_session(db: Session, user: User, *, replace: str | None = None, kind: str = "site") -> str:
+def open_session(
+    db: Session,
+    user: User,
+    *,
+    replace: str | None = None,
+    kind: str = "site",
+    signed_in: bool = True,
+) -> str:
     """Start a session and return its cookie value. `replace` is the old cookie, deleted here.
 
     Called at every sign-in and privilege change, so a session ID fixed before sign-in is useless
     afterwards (R-011). `kind` is "site" or "admin" (the admin panel's own session, week 10).
+
+    `created_at` is when the user last proved who they are (`session_opened_recently`). A real
+    sign-in sets it to now; a rotation that is not a sign-in (`signed_in=False`: a new master
+    profile, linking Google while signed in) carries over the replaced session's sign-in time
+    and absolute expiry, so rotating can never make a stale session fresh. Without the user's
+    own replaced session there is no sign-in time to carry: the new one counts as stale.
     """
     _, absolute, _ = _lifetimes(kind)
+    carried: tuple[datetime, datetime] | None = None  # (sign-in time, absolute expiry)
     if replace is not None:
+        old = db.execute(
+            select(AuthSession.created_at, AuthSession.expires_at).where(
+                AuthSession.token_hash == hash_token(replace),
+                AuthSession.kind == kind,
+                AuthSession.user_id == user.id,
+            )
+        ).first()
+        carried = (old.created_at, old.expires_at) if old is not None else None
         db.execute(
             delete(AuthSession).where(
                 AuthSession.token_hash == hash_token(replace), AuthSession.kind == kind
@@ -329,15 +359,16 @@ def open_session(db: Session, user: User, *, replace: str | None = None, kind: s
         )
     raw = new_token()
     now = utcnow()
-    db.add(
-        AuthSession(
-            user_id=user.id,
-            token_hash=hash_token(raw),
-            last_seen_at=now,
-            expires_at=now + absolute,
-            kind=kind,
-        )
+    row = AuthSession(
+        user_id=user.id,
+        token_hash=hash_token(raw),
+        last_seen_at=now,
+        expires_at=now + absolute,
+        kind=kind,
     )
+    if not signed_in:
+        row.created_at, row.expires_at = carried or (now - absolute, now + absolute)
+    db.add(row)
     db.flush()
     return raw
 
@@ -376,6 +407,24 @@ def end_session(db: Session, raw: str | None, *, kind: str = "site") -> None:
                 AuthSession.token_hash == hash_token(raw), AuthSession.kind == kind
             )
         )
+
+
+def session_opened_recently(
+    db: Session, raw: str | None, *, within: timedelta = REAUTH_WINDOW, kind: str = "site"
+) -> bool:
+    """The live session behind this cookie was opened (signed in) less than `within` ago.
+
+    Sensitive actions (account deletion, builder answer 7) ask for a fresh sign-in otherwise;
+    `created_at` is the last sign-in time: rotations that are not sign-ins keep it
+    (`open_session(signed_in=False)`)."""
+    if not raw:
+        return False
+    opened = db.scalar(
+        select(AuthSession.created_at).where(
+            AuthSession.token_hash == hash_token(raw), AuthSession.kind == kind
+        )
+    )
+    return opened is not None and utcnow() - opened < within
 
 
 def revoke_all_sessions(db: Session, user_id: int) -> None:
@@ -425,6 +474,8 @@ def reset_password(db: Session, *, ip: str, raw: str, password: str) -> Outcome:
     # Following the link proves the inbox, so the address counts as confirmed.
     if user.email_verified_at is None:
         user.email_verified_at = utcnow()
+        # Until now the account was unproven: its terms box may have been ticked by someone else.
+        consent.forget_acceptance(user)
     # Older links in the inbox stop working too: a confirmation link plus the new password
     # would otherwise be a second way in.
     _burn_tokens(db, user.id, "reset_password")
@@ -535,6 +586,8 @@ def _hand_over_to_google(
             user.email_verified_at = utcnow()
             user.name = (identity.name or "")[:80] or None
             user.locale = lang
+            # The squatter's acceptance is not the owner's: the gate asks the owner.
+            consent.forget_acceptance(user)
             db.flush()
     except IntegrityError:
         return Outcome.EMAIL_TAKEN, None

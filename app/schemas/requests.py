@@ -166,6 +166,9 @@ class ClientResponseCard(BaseModel):
     master_id: int  # the chat with this master: /requests/{id}/chat/{master_id}
     slug: str
     display_name: str
+    # The owner deleted their account: the page says «Удалённый пользователь» in the viewer's
+    # language instead of `display_name` (empty on an anonymised profile).
+    master_deleted: bool = False
     avatar_url: str | None
     headline: str | None
     published: bool

@@ -8,7 +8,7 @@
 {% endblock %}
 {% block content %}
 <nav aria-label="{{ t('admin.nav_label') }}" class="mb-6 flex flex-wrap gap-2">
-  {% for name, key in [('admin_dashboard', 'admin.dashboard_title'), ('admin_complaints', 'admin.complaints_title'), ('admin_users', 'admin.users_title'), ('admin_removals', 'admin.removals_title'), ('admin_imports', 'admin.imports_title'), ('admin_reference', 'admin.reference_title')] %}
+  {% for name, key in [('admin_dashboard', 'admin.dashboard_title'), ('admin_complaints', 'admin.complaints_title'), ('admin_users', 'admin.users_title'), ('admin_removals', 'admin.removals_title'), ('admin_claims', 'admin.claims_title'), ('admin_imports', 'admin.imports_title'), ('admin_reference', 'admin.reference_title')] %}
   <a class="pill{% if section == name %} pill-current{% endif %}" href="{{ url_for(name).path }}"{% if section == name %} aria-current="page"{% endif %}>{{ t(key) }}</a>
   {% endfor %}
 </nav>

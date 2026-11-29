@@ -201,7 +201,7 @@ def master_basics_submit(
         masters.update_basics(db, master, form.to_input(), bio=form.bio)
     except MasterError as exc:
         field = "slug" if exc.code in ("slug_taken", "slug_invalid") else "form"
-        status = 409 if exc.code == "slug_taken" else 422
+        status = {"slug_taken": 409, "inactive": 403}.get(exc.code, 422)
         return again(status, {field: _error_key(exc.code)})
     return _after(next, "specialties")
 
@@ -215,7 +215,9 @@ def _create(request: Request, db: Session, user: User, form: BasicsForm) -> Resp
         raise
     # Creating the profile is a privilege change: new session ID and CSRF token, once (R-011).
     settings = get_settings()
-    raw = auth.open_session(db, user, replace=request.cookies.get(cookie_name(SESSION, settings)))
+    raw = auth.open_session(
+        db, user, replace=request.cookies.get(cookie_name(SESSION, settings)), signed_in=False
+    )
     response = _after("", "specialties")
     _attach_session(response, raw, settings)
     return response

@@ -15,6 +15,7 @@ Page = Annotated[int, Query(ge=1, le=10_000)]
 DONE_CODES = frozenset(
     {"blocked", "unblocked", "hidden", "unhidden", "resolved", "dismissed"}
     | {"imported", "discarded", "removal_approved", "removal_rejected"}
+    | {"claim_approved", "claim_merged", "claim_rejected"}
 )
 
 STATUS = {

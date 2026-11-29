@@ -189,3 +189,32 @@ class RemovalPage(BaseModel):
     page: int
     has_next: bool
     total: int
+
+
+class ClaimRow(BaseModel):
+    """A pending "Это я" claim: both phones side by side, the source and the account's age
+    (builder answer 8), and the claimant's own profile if they already have one."""
+
+    id: int
+    created_at: datetime
+    master_id: int
+    master_name: str
+    master_slug: str
+    source_url: str | None
+    source_phone: str | None
+    call_count: int
+    user_id: int
+    user_name: str
+    user_phone: str | None  # the Telegram-verified phone, None if not verified any more
+    phones_match: bool
+    account_created_at: datetime
+    account_age_days: int
+    own_profile_id: int | None
+    own_profile_slug: str | None
+
+
+class ClaimPage(BaseModel):
+    items: list[ClaimRow]
+    page: int
+    has_next: bool
+    total: int

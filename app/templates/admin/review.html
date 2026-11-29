@@ -5,7 +5,7 @@
   <h1 class="text-4xl">{{ t('admin.review_title', id=view.id|string) }}</h1>
   <dl class="card grid gap-2 sm:grid-cols-2">
     <div><dt class="text-sm text-muted">{{ t('admin.master') }}</dt><dd>
-      <a class="link" href="{{ url_for('admin_profile', target_id=view.master_id).path }}">{{ view.master_name }}</a></dd></div>
+      <a class="link" href="{{ url_for('admin_profile', target_id=view.master_id).path }}">{{ view.master_name or t('admin.deleted_user') }}</a></dd></div>
     <div><dt class="text-sm text-muted">{{ t('admin.author') }}</dt><dd>
       <a class="link" href="{{ url_for('admin_user', user_id=view.author_id).path }}">{{ view.author_name or t('admin.deleted_user') }}</a></dd></div>
     <div><dt class="text-sm text-muted">{{ t('admin.request') }}</dt><dd>

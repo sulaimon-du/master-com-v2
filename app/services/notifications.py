@@ -18,9 +18,14 @@ per recipient in 10 minutes (both channels count as one), and not at all while t
 had the thread open in the last 2 minutes (their read marker) or has already seen the message.
 The text names the request and links to the thread; never the sender or the message.
 
-`admin_alert` (a new complaint or "Remove my data" request) goes to every active admin on
-every channel they can be reached on; it is not on the prefs page and its message names no one
-and quotes nothing.
+`admin_alert` (a new complaint, "Remove my data" request or pending profile claim) goes to
+every active admin on every channel they can be reached on; it is not on the prefs page and its
+message names no one and quotes nothing.
+
+`claim_result` tells a user how their claim of an imported profile ended (approved, rejected,
+or merged into their own profile); it is on the prefs page. The job is queued by the decision
+itself, so it carries the result: the claim row may be gone when it runs (a deleted profile
+takes its claims with it). The message names no profile, phone or note.
 
 Messages carry the event, the specialties and place of the request and a link to its page;
 never an address, a phone or an email of the other side.
@@ -47,6 +52,7 @@ from app.models import (
     JobRequest,
     JobResponse,
     MasterProfile,
+    ProfileClaim,
     User,
 )
 from app.models.jobs import CHANNELS, EVENTS, NOTIFY, PREF_EVENTS, Job, NotificationPref
@@ -143,15 +149,23 @@ class Target:
     object_key: str
 
 
-def _live_request(db: Session, request_id: Any) -> JobRequest | None:
-    """The request if it is not hidden and its client is active, else None."""
+def _live_request(
+    db: Session, request_id: Any, *, deleted_client_ok: bool = False
+) -> JobRequest | None:
+    """The request if it is not hidden and its client is active, else None.
+
+    `deleted_client_ok`: a client who deleted their account still counts (their requests were
+    cancelled by the deletion and the chosen master is told, builder answer 3)."""
     if not isinstance(request_id, int):
         return None
     request = db.get(JobRequest, request_id)
     if request is None or request.hidden_at is not None:
         return None
     client = db.get(User, request.client_id)
-    if client is None or not is_active(client):
+    if client is None:
+        return None
+    gone = deleted_client_ok and client.deleted_at is not None and client.blocked_at is None
+    if not is_active(client) and not gone:
         return None
     return request
 
@@ -201,7 +215,9 @@ def _target(db: Session, event: str, payload: dict[str, Any]) -> Target | None:
         client = db.get(User, request.client_id)
         assert client is not None  # noqa: S101  (checked by _live_request)
         return Target(client, request, str(response.id))
-    request = _live_request(db, payload.get("request_id"))
+    request = _live_request(
+        db, payload.get("request_id"), deleted_client_ok=event == "request_cancelled"
+    )
     if request is None:
         return None
     chosen = _owner(db, request.chosen_master_id)
@@ -321,14 +337,25 @@ def fan_out_new_request(
 
 
 def _alert_subject(db: Session, payload: dict[str, Any]) -> tuple[str, int] | None:
-    """("complaint" | "removal", id) while what the alert is about still waits for an admin:
-    an open complaint or a pending "Remove my data" request."""
+    """("complaint" | "removal" | "claim" | "deletion", id) while what the alert is about still
+    waits for an admin: an open complaint, a pending "Remove my data" request, a pending claim,
+    or an account deletion refused because BLOCKLIST_SECRET is not set."""
     complaint_id, removal_id = payload.get("complaint_id"), payload.get("removal_id")
+    claim_id, deletion_user_id = payload.get("claim_id"), payload.get("deletion_user_id")
     if complaint_id is not None:
         return ("complaint", complaint_id) if _open_complaint(db, complaint_id) else None
     if isinstance(removal_id, int):
         row = db.get(DataRemovalRequest, removal_id)
         return ("removal", removal_id) if row is not None and row.status == "pending" else None
+    if isinstance(claim_id, int):
+        claim = db.get(ProfileClaim, claim_id)
+        return ("claim", claim_id) if claim is not None and claim.status == "pending" else None
+    if isinstance(deletion_user_id, int):
+        # An account deletion refused for want of BLOCKLIST_SECRET; told while it still is.
+        user = db.get(User, deletion_user_id)
+        waiting = user is not None and user.deleted_at is None
+        missing = get_settings().blocklist_secret is None
+        return ("deletion", deletion_user_id) if waiting and missing else None
     return None
 
 
@@ -336,6 +363,8 @@ def _alert_subject(db: Session, payload: dict[str, Any]) -> tuple[str, int] | No
 ALERT_KINDS = {
     "complaint": ("complaint_id", "/admin/complaints", "notify.admin_alert"),
     "removal": ("removal_id", "/admin/removals", "notify.admin_alert.removal"),
+    "claim": ("claim_id", "/admin/claims", "notify.admin_alert.claim"),
+    "deletion": ("deletion_user_id", "/admin", "notify.admin_alert.deletion"),
 }
 
 
@@ -358,6 +387,8 @@ def fan_out_admin_alert(db: Session, payload: dict[str, Any]) -> None:
     )
     # Complaint keys keep their old shape, so jobs queued before this change still dedupe.
     tag = str(target_id) if kind == "complaint" else f"{kind}:{target_id}"
+    if kind == "deletion":  # told again every day while the secret is still missing
+        tag = f"{tag}:{utcnow().date().isoformat()}"
     for admin in admins:
         for channel in _wants(db, admin, "admin_alert"):
             jobs.enqueue(
@@ -391,6 +422,59 @@ def _admin_alert_message(db: Session, payload: dict[str, Any]) -> tuple[User, st
     site = get_settings().site_url.rstrip("/")
     body = "\n\n".join((translate(lang, text_key), f"{site}{path}"))
     return user, translate(lang, f"{text_key}.subject"), body
+
+
+# --- claim results ----------------------------------------------------------------------------
+
+CLAIM_RESULTS = {
+    # result: (text key, the page the message links to)
+    "approved": ("notify.claim_result.approved", "/master/edit"),
+    "merged": ("notify.claim_result.merged", "/master/edit"),
+    "rejected": ("notify.claim_result.rejected", "/"),
+}
+
+
+def _claim_user(db: Session, payload: dict[str, Any]) -> User | None:
+    """The claimant while the notice still fits: an active account and a known result."""
+    user_id = payload.get("user_id")
+    if payload.get("result") not in CLAIM_RESULTS or not isinstance(user_id, int):
+        return None
+    user = db.get(User, user_id)
+    return user if user is not None and is_active(user) else None
+
+
+def fan_out_claim_result(db: Session, payload: dict[str, Any]) -> None:
+    user = _claim_user(db, payload)
+    if user is None or not isinstance(payload.get("claim_id"), int):
+        return
+    claim_id, result = payload["claim_id"], payload["result"]
+    for channel in _wants(db, user, "claim_result"):
+        jobs.enqueue(
+            db,
+            NOTIFY,
+            {
+                "event": "claim_result",
+                "claim_id": claim_id,
+                "result": result,
+                "user_id": user.id,
+                "channel": channel,
+            },
+            dedupe_key=f"notify:claim_result:{claim_id}:{user.id}:{channel}",
+        )
+
+
+def _claim_result_message(user: User, result: str) -> tuple[str, str]:
+    key, path = CLAIM_RESULTS[result]
+    lang = normalize_lang(user.locale)
+    site = get_settings().site_url.rstrip("/")
+    body = "\n\n".join(
+        (
+            translate(lang, key),
+            f"{site}{path}",
+            translate(lang, "notify.footer", link=f"{site}/account/notifications"),
+        )
+    )
+    return translate(lang, "notify.claim_result.subject"), body
 
 
 # --- chat messages ----------------------------------------------------------------------------
@@ -520,6 +604,14 @@ def handle_notify(db: Session, payload: dict[str, Any]) -> None:
         user, subject, body = alert
         if not channel_ready(user, channel) or not prefs(db, user.id)[(event, channel)]:
             return
+    elif event == "claim_result":
+        claimant = _claim_user(db, payload)
+        if claimant is None or claimant.id != user_id:
+            return
+        user = claimant
+        if not channel_ready(user, channel) or not prefs(db, user.id)[(event, channel)]:
+            return
+        subject, body = _claim_result_message(user, payload["result"])
     elif event == "chat_message":
         chat_target = _chat_target(db, payload.get("message_id"))
         if chat_target is None or chat_target.user.id != user_id:
@@ -558,8 +650,9 @@ def install() -> None:
     jobs.register("new_request", fan_out_new_request)
     jobs.register("admin_alert", fan_out_admin_alert)
     jobs.register("chat_message", fan_out_chat_message)
+    jobs.register("claim_result", fan_out_claim_result)
     for event in EVENTS:
-        if event not in ("new_request", "admin_alert", "chat_message"):
+        if event not in ("new_request", "admin_alert", "chat_message", "claim_result"):
             jobs.register(event, handle_event(event))
     jobs.register(NOTIFY, handle_notify)
     # The admin sign-in code is made and sent only here, in the worker (R-021, spec Part 1).

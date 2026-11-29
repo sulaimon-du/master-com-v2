@@ -17,7 +17,7 @@ from app.core.i18n import LANGS, normalize_lang
 from app.core.security import new_token, tokens_match
 from app.models.user import User
 from app.schemas.auth import EmailForm, NewPasswordForm, RegisterForm, SignInForm
-from app.services import auth, google_oidc
+from app.services import auth, consent, google_oidc
 from app.services.email import EmailSender, get_email_sender
 from app.web.cookies import (
     CSRF,
@@ -47,6 +47,8 @@ NOTICES = {
     "failed": "account.linked_failed",
     "signed_out": "account.signed_out",
     "confirmed": "confirm.done_title",
+    "reauth": "account.delete.reauth",
+    "account_deleted": "account.delete.done",
 }
 LANG_MAX_AGE = 60 * 60 * 24 * 365
 
@@ -215,15 +217,23 @@ def register_submit(
     name: Annotated[str, Form()] = "",
     email: Annotated[str, Form()] = "",
     password: Annotated[str, Form()] = "",
+    terms: Annotated[str, Form()] = "",
 ) -> HTMLResponse:
+    errors: dict[str, str] = {}
+    form: RegisterForm | None = None
     try:
         form = RegisterForm(name=name, email=email, password=password)
     except ValidationError as exc:
+        errors = form_errors(exc)
+    # The terms box is required (spec builder answer 6); checked here, not only in the browser.
+    if terms != "1":
+        errors["terms"] = "validation.terms"
+    if errors or form is None:
         return render(
             request,
             "pages/auth/register.html",
             status=422,
-            errors=form_errors(exc),
+            errors=errors,
             form={"name": name, "email": email},
         )
     lang = current_lang(request)
@@ -236,6 +246,7 @@ def register_submit(
         password=form.password,
         lang=lang,
         url_for=url_builder(request),
+        terms_accepted=True,
     )
     if outcome is auth.Outcome.RATE_LIMITED:
         return notice_page(
@@ -501,6 +512,12 @@ def google_callback(
         # Linking from settings: the signed-in user must be the one who started the flow.
         if user is None or user.id != flow.user_id:
             return _google_fail(request, user, status=403)
+        # The callback is open to finish sign-ins; linking is a settings change, which needs
+        # the current terms (a flow started before a TERMS_VERSION bump can end after it).
+        if consent.needs_acceptance(user):
+            response = RedirectResponse("/terms/accept?next=%2Faccount", status_code=303)
+            delete_cookie(response, OAUTH, settings)
+            return response
         outcome = auth.link_google(db, user, identity)
         notice = {
             auth.Outcome.OK: "linked",
@@ -511,8 +528,12 @@ def google_callback(
         response = RedirectResponse(f"/account?notice={notice}", status_code=303)
         delete_cookie(response, OAUTH, settings)
         if outcome is auth.Outcome.OK:
+            # A privilege change, not a sign-in: the sign-in time stays (re-auth for deletion).
             raw = auth.open_session(
-                db, user, replace=request.cookies.get(cookie_name(SESSION, settings))
+                db,
+                user,
+                replace=request.cookies.get(cookie_name(SESSION, settings)),
+                signed_in=False,
             )
             _attach_session(response, raw, settings)
         return response

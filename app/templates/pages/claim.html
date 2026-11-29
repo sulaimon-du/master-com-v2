@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% import "partials/portfolio_forms.html" as pf with context %}
+{% block title %}{{ t('claim.title') }} · {{ app_name }}{% endblock %}
+{% block meta %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<section class="mx-auto grid max-w-xl gap-6">
+  <h1 class="text-4xl">{{ t('claim.title') }}</h1>
+  {% if name %}<p class="font-semibold break-words">{{ name }}</p>{% endif %}
+  {{ pf.error_notice(error) }}
+  {% if state == 'refused' %}
+  <p><a class="link" href="/">{{ t('report.to_site') }}</a></p>
+  {% elif state == 'approved' %}
+  <div class="card grid gap-3" id="claim-approved">
+    <p class="notice" role="status">{{ t('claim.approved') }}</p>
+    <p>{{ t('claim.calls', n=call_count|string) }}</p>
+    <p class="text-sm text-muted">{{ t('claim.approved_hint') }}</p>
+    <p><a class="btn btn-primary no-underline" href="/master/edit">{{ t('claim.edit') }}</a></p>
+  </div>
+  {% elif state == 'pending' %}
+  <p class="notice" role="status" id="claim-pending">{{ t('claim.pending') }}</p>
+  {% else %}
+  <p class="text-muted">{{ t('claim.intro') }}</p>
+  {% if state == 'need_phone' %}
+  <div class="card grid gap-3" id="claim-need-phone">
+    <p class="notice">{{ t('claim.need_phone') }}</p>
+    {% if telegram_enabled and not user.telegram_linked %}
+    <form method="post" action="{{ url_for('telegram_link').path }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-secondary" type="submit">{{ t('account.telegram_link') }}</button>
+    </form>
+    {% elif telegram_enabled %}
+    <a class="btn btn-secondary no-underline" href="{{ telegram_phone_url }}">{{ t('account.phone_verify') }}</a>
+    {% else %}
+    <p class="text-sm text-muted">{{ t('account.telegram_unavailable') }}</p>
+    {% endif %}
+    <p><a class="link" href="{{ url_for('claim_page', slug=slug).path }}">{{ t('claim.check_again') }}</a></p>
+  </div>
+  {% else %}
+  <form method="post" action="{{ url_for('claim_submit', slug=slug).path }}" class="card grid gap-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <p>{{ t('claim.your_phone', phone=user.phone) }}</p>
+    <p class="text-sm text-muted">{{ t('claim.mismatch_hint') }}</p>
+    <button class="btn btn-primary w-full sm:w-auto" type="submit">{{ t('claim.submit') }}</button>
+  </form>
+  {% endif %}
+  {% endif %}
+  {% if state != 'refused' %}
+  <p><a class="link" href="{{ url_for('master_profile', slug=slug).path }}">{{ t('claim.back') }}</a></p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -88,7 +88,7 @@
         <div class="flex items-center gap-3">
           {% if r.avatar_url %}<img src="{{ r.avatar_url }}" alt="" width="56" height="56" loading="lazy" class="size-14 shrink-0 rounded-full object-cover">{% endif %}
           <div class="grid gap-0.5">
-            <strong>{% if r.published %}<a href="/m/{{ r.slug }}">{{ r.display_name }}</a>{% else %}{{ r.display_name }}{% endif %}</strong>
+            <strong>{% if r.master_deleted %}{{ t('chat.deleted_user') }}{% elif r.published %}<a href="/m/{{ r.slug }}">{{ r.display_name }}</a>{% else %}{{ r.display_name }}{% endif %}</strong>
             {% if r.headline %}<span class="text-sm text-muted">{{ r.headline }}</span>{% endif %}
             <span class="text-sm text-muted">{{ t('responses.responded_at', date=r.responded_at|local_date) }}</span>
           </div>

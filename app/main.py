@@ -16,9 +16,12 @@ from app.web import (
     admin,
     auth,
     chat,
+    claims,
     complaints,
+    consent,
     feed,
     imported,
+    legal,
     master,
     media,
     notifications,
@@ -34,6 +37,7 @@ from app.web import (
     telegram,
 )
 from app.web.csrf import CSRFError
+from app.web.deps import TermsGate, TermsNotAccepted
 from app.web.render import render
 
 log = logging.getLogger(__name__)
@@ -73,28 +77,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.include_router(health.router)
-    app.include_router(pages.router)
-    app.include_router(auth.router)
-    app.include_router(account.router)
-    app.include_router(notifications.router)
-    app.include_router(telegram.router)
-    app.include_router(master.router)
-    app.include_router(portfolio.router)
-    app.include_router(profile.router)
-    app.include_router(imported.router)
-    app.include_router(search.router)
-    app.include_router(requests.router)
-    app.include_router(reviews.router)
-    app.include_router(chat.router)
-    app.include_router(feed.router)
-    app.include_router(complaints.router)
+    # Every site router goes through the terms gate (spec builder answer 6); the admin panel
+    # (own session), /health and /media do not. tests/test_consent.py walks the route table.
+    gated = [TermsGate]
+    for module in (
+        pages,
+        legal,
+        consent,
+        auth,
+        account,
+        notifications,
+        telegram,
+        master,
+        portfolio,
+        profile,
+        imported,
+        claims,
+        search,
+        requests,
+        reviews,
+        chat,
+        feed,
+        complaints,
+    ):
+        app.include_router(module.router, dependencies=gated)
     app.include_router(media.router)
-    app.include_router(robots.router)
-    app.include_router(sitemap.router)
+    app.include_router(robots.router, dependencies=gated)
+    app.include_router(sitemap.router, dependencies=gated)
     app.include_router(admin.router)
     # Last: `/<city>/<specialty>` would otherwise shadow any two-segment path (spec D4).
-    app.include_router(seo.router)
+    app.include_router(seo.router, dependencies=gated)
     app.add_exception_handler(CSRFError, csrf_failed)
+    app.add_exception_handler(TermsNotAccepted, consent.terms_required)  # type: ignore[arg-type]
     return app
 
 

@@ -207,6 +207,11 @@ def _apply(request: JobRequest, data: RequestInput, description: str, address: s
 
 def create_request(db: Session, user: User, data: RequestInput) -> JobRequest:
     _require_active(user)
+    # FOR SHARE: an account deletion (which locks the user FOR UPDATE) either waits for this
+    # request and then cancels and clears it, or has committed and this one is refused.
+    locked = db.get(User, user.id, with_for_update={"read": True}, populate_existing=True)
+    if locked is None or not is_active(locked):
+        raise RequestError("inactive")
     specialty_ids, description, address = _clean(db, data)
     request = JobRequest(client_id=user.id)
     _apply(request, data, description, address)
@@ -569,7 +574,14 @@ def responses_for_client(db: Session, user: User, request_id: int) -> list[Clien
         else or_(_MASTER_AVAILABLE, JobResponse.master_id == request.chosen_master_id)
     )
     rows = db.execute(
-        _with_master(select(JobResponse, MasterProfile, _MASTER_AVAILABLE.label("available")))
+        _with_master(
+            select(
+                JobResponse,
+                MasterProfile,
+                _MASTER_AVAILABLE.label("available"),
+                User.deleted_at.is_not(None).label("gone"),
+            )
+        )
         .where(JobResponse.request_id == request.id, listed)
         .order_by(JobResponse.updated_at.desc(), JobResponse.id.desc())
     ).all()
@@ -582,6 +594,7 @@ def responses_for_client(db: Session, user: User, request_id: int) -> list[Clien
             master_id=profile.id,
             slug=profile.slug,
             display_name=profile.display_name,
+            master_deleted=gone,
             avatar_url=storage.url(profile.avatar_key) if profile.avatar_key else None,
             headline=profile.headline,
             published=available and profile.published_at is not None,
@@ -601,7 +614,7 @@ def responses_for_client(db: Session, user: User, request_id: int) -> list[Clien
             chosen=request.chosen_master_id == profile.id,
             choosable=can_choose and available,
         )
-        for response, profile, available in rows
+        for response, profile, available, gone in rows
     ]
 
 
@@ -629,6 +642,6 @@ def client_contact_for_master(db: Session, user: User, request_id: int) -> Clien
     if row is None:
         return None
     request, client = row
-    if request.client_phone is None:  # ck_requests_client_phone_when_chosen rules this out
+    if request.client_phone is None:  # only a deleted client's (excluded above); never shown
         return None
     return ClientContactView(name=client.name, phone=request.client_phone)

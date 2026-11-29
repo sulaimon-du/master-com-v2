@@ -28,6 +28,7 @@ ADMIN_TARGET_TYPES = (
     "complaint",
     "removal_request",
     "import_batch",
+    "profile_claim",
 )
 
 
