@@ -855,9 +855,13 @@
   "admin.import.err.size": "Файл аз 2 МБ калонтар аст. Онро ба қисмҳо тақсим кунед.",
   "admin.import.err.encoding": "Файл дар рамзгузории UTF-8 нест. Онро ҳамчун «CSV UTF-8» нигоҳ доред.",
   "admin.import.err.header": "Сатри аввал бояд сутунҳои name, specialty, city, district, phone, source_url дошта бошад.",
-  "admin.import.err.rows": "Дар файл бояд аз 1 то 500 сатри маълумот бошад.",
+  "admin.import.err.rows": "Дар файл бояд аз 1 то {rows} сатри маълумот бошад.",
   "admin.import.err.format": "Файл ҳамчун CSV хонда намешавад: нохунакҳоро санҷед.",
   "admin.import.err.missing": "Файли CSV-ро интихоб кунед.",
   "admin.import.err.secret": "Воридот ва нест кардан хомӯш аст: дар сервер BLOCKLIST_SECRET муқаррар нашудааст.",
-  "admin.import.err.stale": "Ин файл аллакай ворид ё бекор шудааст. Саҳифаро нав кунед."
+  "admin.import.err.stale": "Ин файл аллакай ворид ё бекор шудааст. Саҳифаро нав кунед.",
+  "admin.import.dup.phone": "рақам аллакай дар сайт ҳаст",
+  "admin.import.dup.source_url": "истинод аллакай ворид шудааст",
+  "admin.import.dup.in_file": "такрор дар ҳамин файл",
+  "admin.action.delete_profile": "Профил нест карда шуд"
 }

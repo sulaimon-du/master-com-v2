@@ -65,8 +65,12 @@ def _rating(value: int) -> int:
 
 
 # NUL (Postgres text cannot hold it) and the other C0 controls except tab and newline.
-_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
-_ZERO_WIDTH = re.compile("[\u200b-\u200d\u2060\ufeff]")
+# Shared with other free-text fields (the "Remove my data" message): one rule for user text.
+CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+ZERO_WIDTH_RE = re.compile("[\u200b-\u200d\u2060\ufeff]")
+# Bidi embeddings, overrides and isolates: they can flip how the text reads around them.
+BIDI_RE = re.compile("[\u202a-\u202e\u2066-\u2069]")
+_CONTROL, _ZERO_WIDTH = CONTROL_RE, ZERO_WIDTH_RE
 
 
 def _text(value: str, low: int, high: int) -> str:

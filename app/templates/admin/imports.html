@@ -4,7 +4,7 @@
 <section class="grid gap-6">
   <h1 class="text-4xl">{{ t('admin.imports_title') }}</h1>
   <p class="text-muted">{{ t('admin.import.intro', rows=max_rows) }}</p>
-  {% if error %}<p role="alert" class="notice notice-error">{{ t(error) }}</p>{% endif %}
+  {% if error %}<p role="alert" class="notice notice-error">{{ t(error, rows=max_rows|string) }}</p>{% endif %}
   <form method="post" action="{{ url_for('admin_import_upload').path }}" enctype="multipart/form-data" class="card grid gap-3">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label for="import-file" class="text-sm font-semibold">{{ t('admin.import.file') }}</label>

@@ -355,29 +355,24 @@ def _undo_wrong_number_hide(
     does not hide an imported profile for good (see `undo_auto_hide`)."""
     if complaint.reason != "wrong_number" or complaint.master_profile_id is None:
         return
-    undo_auto_hide(
-        db,
-        admin,
-        complaint.master_profile_id,
-        "auto_hide_wrong_number",
-        note,
-        except_complaint=complaint.id,
-    )
+    undo_auto_hide(db, admin, complaint.master_profile_id, note, except_complaint=complaint.id)
 
 
 def undo_auto_hide(
     db: Session,
     admin: User,
     profile_id: int,
-    action: str,
     note: str | None,
     *,
     except_complaint: int | None = None,
 ) -> None:
-    """Unhide a profile the system hid on its own (`action`) once the reason is gone. Only when
-    the profile is still hidden, the latest hide of it was that automatic one (never an
-    admin's), and nothing else still asks for the hide: no other open `wrong_number`
-    complaint about it and no pending removal request."""
+    """Unhide a profile the system hid on its own once no reason for the hide is left. Only
+    when the profile is still hidden, the latest hide of it was automatic (any of
+    `SYSTEM_ACTIONS`; an admin's hide always wins), and nothing still asks for the hide: no
+    other open `wrong_number` complaint about it and no pending removal request.
+
+    Any automatic hide counts, not only the caller's own: the second of two automatic reasons
+    finds the profile already hidden and logs nothing, so its own hide never shows up last."""
     profile = db.get(MasterProfile, profile_id)
     if profile is None or profile.hidden_at is None:
         return
@@ -391,7 +386,7 @@ def undo_auto_hide(
         .order_by(AdminAction.id.desc())
         .limit(1)
     )
-    if last_hide != action:
+    if last_hide not in SYSTEM_ACTIONS:
         return
     still_open = db.scalar(
         select(Complaint.id).where(

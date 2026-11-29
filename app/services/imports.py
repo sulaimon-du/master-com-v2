@@ -41,7 +41,7 @@ from app.models import (
 )
 from app.models.master import SLUG_RE
 from app.schemas.admin import BatchRow, BatchView, ImportRowView, RemovalPage, RemovalRow
-from app.services import jobs, masters, moderation, rate_limit, search
+from app.services import jobs, masters, moderation, rate_limit, reviews, search
 from app.services.telegram import normalize_phone
 from app.services.translit import translit
 
@@ -720,7 +720,12 @@ def _clean_contact(raw: str | None) -> str | None:
 
 
 def _clean_message(raw: str | None) -> str | None:
-    value = (raw or "").replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    """The review-text rule (`reviews.CONTROL_RE` and friends): CRLF becomes LF, NUL is dropped,
+    other control characters are refused; zero-width and bidi control characters are removed."""
+    value = (raw or "").replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n")
+    if reviews.CONTROL_RE.search(value):
+        raise RemovalError("message")
+    value = reviews.BIDI_RE.sub("", reviews.ZERO_WIDTH_RE.sub("", value)).strip()
     if len(value) > REMOVAL_MESSAGE_MAX:
         raise RemovalError("message")
     return value or None
@@ -732,13 +737,15 @@ def request_removal(
     """File a "Remove my data" request (guests too: the person may have no account).
 
     The profile is hidden at once as the system action `auto_hide_removal_request`; a second
-    pending request for the same profile merges into the first (one alert). The profile row
-    is locked, so two clicks never make two pending requests. Limited per IP address; only
-    valid requests count. Callers commit."""
+    pending request for the same profile merges into the first (one alert). Takes the import
+    lock first, like approve and reject, so a request racing an admin's decision waits for it
+    instead of deadlocking (then profile, then request row, always in that order). Limited per
+    IP address; only valid requests count. Callers commit."""
+    contact, message = _clean_contact(contact), _clean_message(message)
     found = removable_profile(db, slug)
     if found is None:
         raise RemovalError("not_found")
-    contact, message = _clean_contact(contact), _clean_message(message)
+    lock(db)
     master = db.get(MasterProfile, found.id, with_for_update=True, populate_existing=True)
     if master is None or not masters.is_unclaimed_import(master):
         raise RemovalError("not_found")
@@ -804,8 +811,10 @@ def approve_removal(
 ) -> DataRemovalRequest:
     """Delete the profile (with its complaints, claims and work data, R-018), add the HMACs of
     its source phone and source URL to the blocklist so it is never imported again, and log
-    `approve_removal`. Takes the import lock, so a confirm running now cannot pass the
-    blocklist check for this person. Fails closed without BLOCKLIST_SECRET."""
+    `approve_removal` plus `delete_profile` (with the profile id). The request keeps no contact
+    or message once decided. Takes the import lock first (shared with confirm and the other
+    removal writes), so a confirm cannot pass the blocklist check for this person meanwhile and
+    a guest's request waits instead of deadlocking. Fails closed without BLOCKLIST_SECRET."""
     require_secret()
     note = moderation.clean_note(note)
     lock(db)
@@ -827,27 +836,32 @@ def approve_removal(
     for other in list(db.scalars(others)) if row.master_id is not None else [row]:
         other.status, other.resolved_at = "done", now
         other.resolved_by_id, other.resolution_note = admin.id, note
+        other.contact = other.message = None  # the person's data goes with the profile
     db.flush()
-    if master is not None:
-        db.execute(delete(MasterProfile).where(MasterProfile.id == master.id))
-        db.expire(row)
     moderation.log(db, admin, "approve_removal", "removal_request", row.id, note)
+    if master is not None:
+        master_id = master.id
+        db.execute(delete(MasterProfile).where(MasterProfile.id == master_id))
+        db.expire(row)
+        note_id = f"removal #{row.id}"
+        moderation.log(db, admin, "delete_profile", "master_profile", master_id, note_id)
     return row
 
 
 def reject_removal(
     db: Session, admin: User, removal_id: int, note: str | None = None
 ) -> DataRemovalRequest:
-    """Keep the profile; lift the automatic hide when it was this request's own (never an
-    admin's hide, and not while a `wrong_number` complaint about it is still open)."""
+    """Keep the profile; lift an automatic hide (never an admin's) unless a `wrong_number`
+    complaint about it is still open (`moderation.undo_auto_hide`)."""
     note = moderation.clean_note(note)
+    lock(db)  # the same order as request_removal and approve_removal
     row = _pending_removal(db, removal_id)
     row.status, row.resolved_at = "rejected", utcnow()
     row.resolved_by_id, row.resolution_note = admin.id, note
     db.flush()
     moderation.log(db, admin, "reject_removal", "removal_request", row.id, note)
     if row.master_id is not None:
-        moderation.undo_auto_hide(db, admin, row.master_id, "auto_hide_removal_request", note)
+        moderation.undo_auto_hide(db, admin, row.master_id, note)
     return row
 
 

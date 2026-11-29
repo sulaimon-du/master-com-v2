@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "partials/portfolio_forms.html" as pf with context %}
 {% block title %}{{ t('removal.title') }} · {{ app_name }}{% endblock %}
+{% block meta %}<meta name="robots" content="noindex, nofollow">{% endblock %}
 {% block content %}
 <section class="mx-auto grid max-w-xl gap-6">
   <h1 class="text-4xl">{{ t('removal.title') }}</h1>

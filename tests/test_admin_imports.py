@@ -6,10 +6,12 @@ flow is covered by tests/test_admin_auth.py).
 """
 
 import re
+import threading
+import uuid
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -20,12 +22,17 @@ from app.models import (
     DataRemovalRequest,
     ImportBatch,
     ImportBlocklist,
+    ImportRow,
     Job,
+    MasterArea,
     MasterProfile,
+    MasterSearch,
+    MasterSpecialty,
+    ProfileClaim,
     User,
 )
 from app.models.jobs import NOTIFY
-from app.services import auth, imports, moderation, notifications
+from app.services import auth, complaints, imports, moderation, notifications, rate_limit
 from app.services.imports import RemovalError
 from app.services.moderation import ModerationError
 from tests import feed_support as fs
@@ -179,11 +186,24 @@ def test_approve_deletes_the_profile_and_blocks_a_reimport(db: Session) -> None:
     db.add(complaint)
     db.flush()
     complaint_id = complaint.id
-    row = ask(db, profile)
+    claimer = fs.user(db)
+    db.add(ProfileClaim(master_id=profile_id, user_id=claimer.id, phone=phone))
+    db.flush()
+    [import_row] = db.scalars(select(ImportRow).where(ImportRow.master_id == profile_id)).all()
+    import_row_id = import_row.id
+    for model in (MasterSearch, MasterSpecialty, MasterArea):
+        assert db.scalar(
+            select(func.count()).select_from(model).where(model.master_id == profile_id)
+        )
+    row = ask(db, profile, contact="+992 90 000 00 00", message="Удалите меня")
     admin = admin_user(db)
     imports.approve_removal(db, admin, row.id, "просьба человека")
     db.expire_all()
     assert db.get(MasterProfile, profile_id) is None
+    for model in (MasterSearch, MasterSpecialty, MasterArea, ProfileClaim):
+        left = select(func.count()).select_from(model).where(model.master_id == profile_id)
+        assert db.scalar(left) == 0, model
+    assert db.get(ImportRow, import_row_id).master_id is None  # type: ignore[union-attr]
     assert db.get(Complaint, complaint_id) is None  # R-018: deleted with the profile
     done = db.get(DataRemovalRequest, row.id)
     assert done is not None
@@ -193,6 +213,16 @@ def test_approve_deletes_the_profile_and_blocks_a_reimport(db: Session) -> None:
         "просьба человека",
     )
     assert done.resolved_at is not None and done.master_id is None
+    assert (done.contact, done.message) == (None, None)  # the person's data goes too
+    logged = db.execute(
+        select(AdminAction.action, AdminAction.target_type, AdminAction.target_id)
+        .where(AdminAction.action.in_(("approve_removal", "delete_profile")))
+        .order_by(AdminAction.id)
+    ).all()
+    assert [tuple(r) for r in logged] == [
+        ("approve_removal", "removal_request", row.id),
+        ("delete_profile", "master_profile", profile_id),
+    ]
     stored = set(db.scalars(select(ImportBlocklist.value_sha256)))
     assert imports.blocklist_hmac("phone", phone) in stored
     assert imports.blocklist_hmac("source_url", url) in stored
@@ -282,6 +312,72 @@ def test_reject_keeps_a_hide_made_by_an_admin_or_a_wrong_number(db: Session) -> 
     imports.reject_removal(db, admin, row.id, None)
     db.refresh(reported)
     assert reported.hidden_at is not None
+
+
+# Both automatic reasons on one profile: the second finds it hidden already and logs nothing,
+# yet deciding both, in either order, must show the profile again (an admin's hide still wins).
+
+
+def _wrong_number(db: Session, profile: MasterProfile) -> Complaint:
+    return complaints.file(db, fs.user(db), "master_profile", profile.id, "wrong_number", None)
+
+
+def _dismiss(db: Session, admin: User, complaint: Complaint) -> None:
+    moderation.resolve_complaint(db, admin, complaint.id, "dismissed", None, None)
+
+
+@pytest.mark.parametrize("first", ["removal", "wrong_number"])
+@pytest.mark.parametrize("decide_first", ["removal", "wrong_number"])
+def test_two_automatic_hides_are_lifted_once_both_are_decided(
+    db: Session, first: str, decide_first: str
+) -> None:
+    admin = admin_user(db)
+    profile = imported(db)
+    if first == "removal":
+        removal = ask(db, profile)
+        # The profile is hidden now, so the form would refuse; a complaint filed from a page
+        # opened just before lands like this (its hide is stale and logs nothing).
+        complaint = Complaint(
+            reporter_id=fs.user(db).id, master_profile_id=profile.id, reason="wrong_number"
+        )
+        db.add(complaint)
+        db.flush()
+    else:
+        complaint = _wrong_number(db, profile)
+        removal = ask(db, profile)
+    deciders = {
+        "removal": lambda: imports.reject_removal(db, admin, removal.id, None),
+        "wrong_number": lambda: _dismiss(db, admin, complaint),
+    }
+    deciders[decide_first]()
+    db.refresh(profile)
+    assert profile.hidden_at is not None  # the other reason still waits
+    deciders["wrong_number" if decide_first == "removal" else "removal"]()
+    db.refresh(profile)
+    assert profile.hidden_at is None
+
+
+def test_an_admin_hide_after_an_automatic_one_still_wins(db: Session) -> None:
+    admin = admin_user(db)
+    profile = imported(db)
+    removal = ask(db, profile)
+    moderation.unhide_profile(db, admin, profile.id, None)
+    moderation.hide_profile(db, admin, profile.id, "фейк")
+    removal_two = ask(db, profile)  # merges into the pending one
+    assert removal_two.id == removal.id
+    imports.reject_removal(db, admin, removal.id, None)
+    db.refresh(profile)
+    assert profile.hidden_at is not None
+
+
+def test_the_message_is_cleaned_like_review_text(db: Session) -> None:
+    profile = imported(db)
+    row = ask(db, profile, message="Уберите\r\nменя\u200b \u202eпожалуйста\u202c\x00")
+    assert row.message == "Уберите\nменя пожалуйста"
+    with pytest.raises(RemovalError) as exc:
+        ask(db, profile, message="звонок\x07")
+    assert exc.value.code == "message"
+    assert ask(db, profile, message="\u200b\u2066").message == "Уберите\nменя пожалуйста"
 
 
 def test_notes_are_checked(db: Session) -> None:
@@ -586,3 +682,150 @@ def test_admin_import_texts_exist_in_both_languages() -> None:
         "notify.admin_alert.removal.subject",
     ]:
         assert key in ru and key in tg, key
+
+
+# --- races: an admin's decision and a guest's request, two real sessions ----------------------
+
+
+@pytest.fixture
+def committed():  # type: ignore[no-untyped-def]
+    """An imported profile with a pending removal, committed for real; removed afterwards."""
+    from app.core.db import get_sessionmaker
+
+    factory = get_sessionmaker()
+    ip = f"192.0.2.{uuid.uuid4().int % 250 + 1}"
+    with factory() as s:
+        phone, url = a_phone(), a_url()
+        profile = imported(s, phone=phone, url=url)
+        removal = imports.request_removal(s, profile.slug, ip=ip, contact=None, message=None)
+        admin = admin_user(s)
+        s.commit()
+        ids = {"profile": profile.id, "slug": profile.slug, "removal": removal.id}
+        ids |= {"admin": admin.id, "ip": ip, "phone": phone, "url": url}
+        batch_admin = s.scalar(
+            select(ImportBatch.admin_id)
+            .join(ImportRow, ImportRow.batch_id == ImportBatch.id)
+            .where(ImportRow.master_id == profile.id)
+        )
+        ids["batch_admin"] = batch_admin
+    yield factory, ids
+    with factory() as s:
+        removal_ids = list(
+            s.scalars(
+                select(DataRemovalRequest.id).where(
+                    (DataRemovalRequest.master_id == ids["profile"])
+                    | (DataRemovalRequest.id == ids["removal"])
+                    | (DataRemovalRequest.resolved_by_id == ids["admin"])
+                )
+            )
+        )
+        s.execute(delete(Job).where(Job.payload["removal_id"].as_integer().in_(removal_ids)))
+        s.execute(delete(DataRemovalRequest).where(DataRemovalRequest.id.in_(removal_ids)))
+        s.execute(delete(MasterProfile).where(MasterProfile.id == ids["profile"]))
+        s.execute(
+            delete(ImportBlocklist).where(
+                ImportBlocklist.value_sha256.in_(
+                    [
+                        imports.blocklist_hmac("phone", ids["phone"]),
+                        imports.blocklist_hmac("source_url", ids["url"]),
+                    ]
+                )
+            )
+        )
+        s.execute(
+            delete(AdminAction).where(
+                (AdminAction.admin_id.in_([ids["admin"], ids["batch_admin"]]))
+                | (
+                    (AdminAction.target_type == "master_profile")
+                    & (AdminAction.target_id == ids["profile"])
+                )
+            )
+        )
+        s.execute(delete(ImportBatch).where(ImportBatch.admin_id == ids["batch_admin"]))
+        rate_limit.forget(s, "removal_request", ids["ip"])
+        s.execute(delete(User).where(User.id.in_([ids["admin"], ids["batch_admin"]])))
+        s.commit()
+
+
+def _guest_files(factory, ids) -> tuple[threading.Thread, list[str]]:  # type: ignore[no-untyped-def]
+    out: list[str] = []
+
+    def run() -> None:
+        try:
+            with factory() as s:
+                imports.request_removal(
+                    s, ids["slug"], ip=ids["ip"], contact="guest@example.com", message="Ещё"
+                )
+                s.commit()
+            out.append("ok")
+        except RemovalError as exc:
+            out.append(exc.code)
+        except Exception as exc:
+            out.append(type(exc).__name__)
+
+    t = threading.Thread(target=run)
+    t.start()
+    return t, out
+
+
+def test_a_guest_request_waits_for_an_approve_in_flight(committed) -> None:  # type: ignore[no-untyped-def]
+    factory, ids = committed
+    deciding = factory()
+    try:
+        imports.approve_removal(deciding, deciding.get(User, ids["admin"]), ids["removal"], None)
+        t, out = _guest_files(factory, ids)
+        t.join(timeout=1)
+        assert t.is_alive()  # waits on the import lock the approve holds
+        deciding.commit()
+        t.join(timeout=30)
+        assert out == ["not_found"]  # the profile is gone; no deadlock, no 500
+    finally:
+        deciding.close()
+    with factory() as s:
+        assert s.get(MasterProfile, ids["profile"]) is None
+
+
+def test_a_guest_request_waits_for_a_reject_in_flight(committed) -> None:  # type: ignore[no-untyped-def]
+    factory, ids = committed
+    deciding = factory()
+    try:
+        imports.reject_removal(deciding, deciding.get(User, ids["admin"]), ids["removal"], None)
+        t, out = _guest_files(factory, ids)
+        t.join(timeout=1)
+        assert t.is_alive()
+        deciding.commit()
+        t.join(timeout=30)
+        assert out == ["ok"]  # a fresh request after the reject: hidden again, one pending
+    finally:
+        deciding.close()
+    with factory() as s:
+        profile = s.get(MasterProfile, ids["profile"])
+        assert profile is not None and profile.hidden_at is not None
+        pending_ids = s.scalars(
+            select(DataRemovalRequest.id).where(
+                DataRemovalRequest.master_id == ids["profile"],
+                DataRemovalRequest.status == "pending",
+            )
+        ).all()
+        assert len(pending_ids) == 1 and pending_ids[0] != ids["removal"]
+
+
+def test_duplicates_say_what_is_already_there(web: TestClient, db: Session, admin: User) -> None:
+    phone = a_phone()
+    imported(db, phone=phone)
+    url = a_url()
+    body = csv_bytes(line(phone=phone), line(url=url), line(url=url))
+    batch = imports.preview(db, admin_user(db), "m.csv", body)
+    db.commit()
+    page = web.get(f"/admin/imports/{batch.id}").text
+    assert "номер уже есть на сайте" in page
+    assert "повтор в этом же файле" in page
+
+
+def test_the_row_limit_message_follows_the_cap(
+    web: TestClient, admin: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(imports, "MAX_ROWS", 3)
+    r = upload(web, csv_bytes(*[line() for _ in range(4)]))
+    alert = re.search(r'<p role="alert"[^>]*>(.*?)</p>', r.text, re.S)
+    assert alert is not None and "до 3 строк" in alert.group(1)

@@ -28,6 +28,8 @@ router = APIRouter(include_in_schema=False)
 
 CurrentUser = Annotated[User | None, Depends(current_user)]
 
+# Neither the form nor its "sent" page belongs in search (the slug names a person).
+NOINDEX = "noindex, nofollow"
 STATUS: dict[RemovalCode, int] = {
     "not_found": 404,
     "contact": 422,
@@ -77,7 +79,7 @@ def _form(
         return not_found_page(request, user)
     # The name only while the profile is public: a hidden one is not shown by its name here.
     public = masters.public_master(db, slug, user) is not None
-    return render(
+    response = render(
         request,
         "pages/remove_my_data.html",
         user=user,
@@ -90,6 +92,8 @@ def _form(
         contact_max=imports.REMOVAL_CONTACT_MAX,
         message_max=imports.REMOVAL_MESSAGE_MAX,
     )
+    response.headers["X-Robots-Tag"] = NOINDEX
+    return response
 
 
 @router.get("/m/{slug}/remove-my-data", name="remove_my_data")
@@ -128,7 +132,7 @@ def remove_submit(
 
 @router.get("/m/{slug}/remove-my-data/sent", name="remove_my_data_sent")
 def remove_sent(slug: str, request: Request, user: CurrentUser) -> HTMLResponse:
-    return notice_page(
+    response = notice_page(
         request,
         user,
         title="removal.sent_title",
@@ -136,3 +140,5 @@ def remove_sent(slug: str, request: Request, user: CurrentUser) -> HTMLResponse:
         link="/",
         link_text="report.to_site",
     )
+    response.headers["X-Robots-Tag"] = NOINDEX
+    return response

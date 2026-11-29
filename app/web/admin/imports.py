@@ -48,6 +48,10 @@ ROW_CODES = frozenset(
 )
 
 
+# Duplicate rows say what is already on the site (their codes overlap the error codes).
+DUP_CODES = frozenset({"phone", "source_url", "in_file"})
+
+
 def _list(request: Request, db: DbSession, *, error: str | None = None) -> HTMLResponse:
     code = error or ""
     return render(
@@ -79,6 +83,7 @@ def _batch(
         section="admin_imports",
         view=view,
         row_codes=ROW_CODES,
+        dup_codes=DUP_CODES,
         done=done,
         error=FILE_ERRORS[error] if error else None,
     )

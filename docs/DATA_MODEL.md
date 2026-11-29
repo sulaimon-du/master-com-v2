@@ -25,7 +25,7 @@ Conventions: `bigint` identity keys (small `int` for reference tables); timestam
 | `support_threads`, `support_messages` | "Ask a question" (BRIEF §4.12a) | thread belongs to a user **or** a guest email; closed ⇔ `closed_at` |
 | `profile_claims` | "This is me" on imported profiles | one pending claim per user and profile |
 | `data_removal_requests` | "Remove my data" | resolved ⇔ `resolved_at`; `resolved_by_id` (the admin) and `resolution_note` record the decision (week 10) |
-| `import_blocklist` | Never re-import removed people | only HMAC-SHA256 hex values (keyed with `SECRET_KEY`, message `blocklist:<kind>:<canonical value>`), unique per kind |
+| `import_blocklist` | Never re-import removed people | only HMAC-SHA256 hex values (keyed with `BLOCKLIST_SECRET`, never rotated, message `blocklist:<kind>:<canonical value>`), unique per kind |
 | `import_batches` | One uploaded CSV of masters (week 10) | status `preview` / `confirmed` / `discarded`; decided ⇔ `resolved_at`; the admin who uploaded it |
 | `import_rows` | One CSV line of a batch | status `ok` / `error` / `blocked` / `duplicate`; `ok` ⇔ no `error_code`; a `blocked` row never holds `data`; `master_id` (the created profile, SET NULL when it is removed) only on `ok`; unique (batch, line); `data` (cleaned row) is cleared when the batch is confirmed or discarded |
 | `auth_sessions` | Signed-in browsers (week 3, R-019) | only the SHA-256 of the session ID is stored; cascades with the user; `kind` `site` (default) or `admin` (the separate admin-panel session, week 10) |

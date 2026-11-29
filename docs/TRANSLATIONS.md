@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**861 texts, 765 drafts to check.**
+**865 texts, 769 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -56,6 +56,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.action.auto_hide_wrong_number` | Профиль скрыт автоматически: жалоба «чужой номер» | Профил худкор пинҳон шуд: шикояти «рақами бегона» | draft |
 | `admin.action.block_user` | Блокировка | Манъ кардан | draft |
 | `admin.action.confirm_import` | Импорт подтверждён | Воридот тасдиқ шуд | draft |
+| `admin.action.delete_profile` | Профиль удалён | Профил нест карда шуд | draft |
 | `admin.action.discard_import` | Импорт отменён | Воридот бекор карда шуд | draft |
 | `admin.action.dismiss_complaint` | Жалоба отклонена | Шикоят рад шуд | draft |
 | `admin.action.emergency_code` | Аварийный код входа | Рамзи фавқулоддаи воридшавӣ | draft |
@@ -135,11 +136,14 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.import.created` | Создано профилей: {n} | Профилҳо сохта шуданд: {n} | draft |
 | `admin.import.decided` | Решение принято: данные строк уже стёрты. | Қарор қабул шуд: маълумоти сатрҳо аллакай пок карда шуд. | draft |
 | `admin.import.discard` | Отменить | Бекор кардан | draft |
+| `admin.import.dup.in_file` | повтор в этом же файле | такрор дар ҳамин файл | draft |
+| `admin.import.dup.phone` | номер уже есть на сайте | рақам аллакай дар сайт ҳаст | draft |
+| `admin.import.dup.source_url` | ссылка уже импортирована | истинод аллакай ворид шудааст | draft |
 | `admin.import.err.encoding` | Файл не в кодировке UTF-8. Сохраните его как «CSV UTF-8». | Файл дар рамзгузории UTF-8 нест. Онро ҳамчун «CSV UTF-8» нигоҳ доред. | draft |
 | `admin.import.err.format` | Файл не читается как CSV: проверьте кавычки. | Файл ҳамчун CSV хонда намешавад: нохунакҳоро санҷед. | draft |
 | `admin.import.err.header` | Первая строка должна содержать столбцы name, specialty, city, district, phone, source_url. | Сатри аввал бояд сутунҳои name, specialty, city, district, phone, source_url дошта бошад. | draft |
 | `admin.import.err.missing` | Выберите файл CSV. | Файли CSV-ро интихоб кунед. | draft |
-| `admin.import.err.rows` | В файле должно быть от 1 до 500 строк с данными. | Дар файл бояд аз 1 то 500 сатри маълумот бошад. | draft |
+| `admin.import.err.rows` | В файле должно быть от 1 до {rows} строк с данными. | Дар файл бояд аз 1 то {rows} сатри маълумот бошад. | draft |
 | `admin.import.err.secret` | Импорт и удаление выключены: на сервере не задан BLOCKLIST_SECRET. | Воридот ва нест кардан хомӯш аст: дар сервер BLOCKLIST_SECRET муқаррар нашудааст. | draft |
 | `admin.import.err.size` | Файл больше 2 МБ. Разделите его на части. | Файл аз 2 МБ калонтар аст. Онро ба қисмҳо тақсим кунед. | draft |
 | `admin.import.err.stale` | Этот файл уже импортирован или отменён. Обновите страницу. | Ин файл аллакай ворид ё бекор шудааст. Саҳифаро нав кунед. | draft |

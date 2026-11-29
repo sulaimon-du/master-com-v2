@@ -39,7 +39,7 @@
         {% for r in view.rows %}
         <tr class="border-t align-top">
           <td class="p-2">{{ r.line_no }}</td>
-          <td class="p-2">{% set key = 'admin.import.row.' ~ r.status %}{{ t(key) }}{% if r.error_code %}<br><span class="text-muted">{% if r.error_code in row_codes %}{% set key = 'admin.import.code.' ~ r.error_code %}{{ t(key) }}{% else %}{{ r.error_code }}{% endif %}</span>{% endif %}
+          <td class="p-2">{% set key = 'admin.import.row.' ~ r.status %}{{ t(key) }}{% if r.error_code %}<br><span class="text-muted">{% if r.status == 'duplicate' and r.error_code in dup_codes %}{% set key = 'admin.import.dup.' ~ r.error_code %}{{ t(key) }}{% elif r.error_code in row_codes %}{% set key = 'admin.import.code.' ~ r.error_code %}{{ t(key) }}{% else %}{{ r.error_code }}{% endif %}</span>{% endif %}
             {% if r.master_id %}<br><a class="link" href="{{ url_for('admin_profile', target_id=r.master_id).path }}">{{ t('admin.target.master_profile') }} #{{ r.master_id }}</a>{% endif %}</td>
           {% for c in ['name', 'specialty', 'city', 'district', 'phone', 'source_url'] %}
           <td class="p-2 break-all">{{ r.data[c] if r.data and r.data[c] is not none else '' }}</td>

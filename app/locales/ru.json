@@ -855,9 +855,13 @@
   "admin.import.err.size": "Файл больше 2 МБ. Разделите его на части.",
   "admin.import.err.encoding": "Файл не в кодировке UTF-8. Сохраните его как «CSV UTF-8».",
   "admin.import.err.header": "Первая строка должна содержать столбцы name, specialty, city, district, phone, source_url.",
-  "admin.import.err.rows": "В файле должно быть от 1 до 500 строк с данными.",
+  "admin.import.err.rows": "В файле должно быть от 1 до {rows} строк с данными.",
   "admin.import.err.format": "Файл не читается как CSV: проверьте кавычки.",
   "admin.import.err.missing": "Выберите файл CSV.",
   "admin.import.err.secret": "Импорт и удаление выключены: на сервере не задан BLOCKLIST_SECRET.",
-  "admin.import.err.stale": "Этот файл уже импортирован или отменён. Обновите страницу."
+  "admin.import.err.stale": "Этот файл уже импортирован или отменён. Обновите страницу.",
+  "admin.import.dup.phone": "номер уже есть на сайте",
+  "admin.import.dup.source_url": "ссылка уже импортирована",
+  "admin.import.dup.in_file": "повтор в этом же файле",
+  "admin.action.delete_profile": "Профиль удалён"
 }

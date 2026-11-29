@@ -231,3 +231,12 @@ def test_removals_are_limited_per_address(
 def test_unknown_slug_is_404(web: TestClient) -> None:
     assert web.get("/m/no-such-master/remove-my-data").status_code == 404
     assert web.post("/m/no-such-master/remove-my-data", data=form()).status_code == 404
+
+
+def test_the_removal_pages_stay_out_of_search(web: TestClient, db: Session) -> None:
+    profile = imported(db)
+    r = web.get(f"/m/{profile.slug}/remove-my-data")
+    assert '<meta name="robots" content="noindex, nofollow">' in r.text
+    assert r.headers["X-Robots-Tag"] == "noindex, nofollow"
+    sent = web.get(f"/m/{profile.slug}/remove-my-data/sent")
+    assert sent.headers["X-Robots-Tag"] == "noindex, nofollow"
