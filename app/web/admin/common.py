@@ -12,9 +12,19 @@ RowId = Annotated[int, Path(ge=1, le=2**63 - 1)]
 Page = Annotated[int, Query(ge=1, le=10_000)]
 
 # Banners after a full-page action (anything else in `?done=` is ignored).
-DONE_CODES = frozenset({"blocked", "unblocked", "hidden", "unhidden", "resolved", "dismissed"})
+DONE_CODES = frozenset(
+    {"blocked", "unblocked", "hidden", "unhidden", "resolved", "dismissed"}
+    | {"imported", "discarded", "removal_approved", "removal_rejected"}
+)
 
-STATUS = {"not_found": 404, "stale": 409, "protected": 409, "no_owner": 409, "bad_input": 422}
+STATUS = {
+    "not_found": 404,
+    "stale": 409,
+    "protected": 409,
+    "no_owner": 409,
+    "claimed": 409,
+    "bad_input": 422,
+}
 
 
 def is_htmx(request: Request) -> bool:

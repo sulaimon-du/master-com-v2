@@ -1,0 +1,54 @@
+{% extends "admin/panel.html" %}
+{% block title %}{{ t('admin.imports_title') }} #{{ view.id }} · {{ app_name }}{% endblock %}
+{% block panel %}
+<section class="grid gap-4">
+  <h1 class="text-4xl break-words">#{{ view.id }} · {{ view.filename }}</h1>
+  <p class="text-muted">{{ view.created_at.strftime('%Y-%m-%d %H:%M') }} · {% set key = 'admin.import.status.' ~ view.status %}{{ t(key) }}</p>
+  {% if error %}<p role="alert" class="notice notice-error">{{ t(error) }}</p>{% endif %}
+  <ul class="flex flex-wrap gap-2" aria-label="{{ t('admin.import.summary') }}">
+    {% for status in ['ok', 'error', 'blocked', 'duplicate'] %}
+    <li class="pill">{% set key = 'admin.import.row.' ~ status %}{{ t(key) }}: {{ view.counts.get(status, 0) }}</li>
+    {% endfor %}
+  </ul>
+  {% if view.status == 'confirmed' %}<p class="notice" role="status">{{ t('admin.import.created', n=view.created|string) }}</p>{% endif %}
+  {% if view.status == 'preview' %}
+  <div class="flex flex-wrap gap-2">
+    <form method="post" action="{{ url_for('admin_import_confirm', batch_id=view.id).path }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-primary" type="submit">{{ t('admin.import.confirm', n=view.counts.get('ok', 0)|string) }}</button>
+    </form>
+    <form method="post" action="{{ url_for('admin_import_discard', batch_id=view.id).path }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-secondary" type="submit">{{ t('admin.import.discard') }}</button>
+    </form>
+  </div>
+  <p class="text-sm text-muted">{{ t('admin.import.recheck') }}</p>
+  {% else %}
+  <p class="text-sm text-muted">{{ t('admin.import.decided') }}</p>
+  {% endif %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="text-left">
+          <th scope="col" class="p-2">{{ t('admin.import.col.line') }}</th>
+          <th scope="col" class="p-2">{{ t('admin.import.col.status') }}</th>
+          {% for c in ['name', 'specialty', 'city', 'district', 'phone', 'source_url'] %}<th scope="col" class="p-2">{{ c }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in view.rows %}
+        <tr class="border-t align-top">
+          <td class="p-2">{{ r.line_no }}</td>
+          <td class="p-2">{% set key = 'admin.import.row.' ~ r.status %}{{ t(key) }}{% if r.error_code %}<br><span class="text-muted">{% if r.error_code in row_codes %}{% set key = 'admin.import.code.' ~ r.error_code %}{{ t(key) }}{% else %}{{ r.error_code }}{% endif %}</span>{% endif %}
+            {% if r.master_id %}<br><a class="link" href="{{ url_for('admin_profile', target_id=r.master_id).path }}">{{ t('admin.target.master_profile') }} #{{ r.master_id }}</a>{% endif %}</td>
+          {% for c in ['name', 'specialty', 'city', 'district', 'phone', 'source_url'] %}
+          <td class="p-2 break-all">{{ r.data[c] if r.data and r.data[c] is not none else '' }}</td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p><a class="link" href="{{ url_for('admin_imports').path }}">{{ t('admin.import.back') }}</a></p>
+</section>
+{% endblock %}

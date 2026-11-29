@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.time import utcnow
 from app.models import (
@@ -190,6 +191,52 @@ def test_a_local_number_and_e164_give_one_hmac() -> None:
         assert imports.blocklist_hmac("phone", raw) == e164, raw
 
 
+def test_blocklist_hmac_uses_its_own_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    before = imports.blocklist_hmac("phone", "+992901234567")
+    monkeypatch.setenv("SECRET_KEY", "a-completely-different-secret-key-0123456789")
+    get_settings.cache_clear()
+    assert imports.blocklist_hmac("phone", "+992901234567") == before
+    monkeypatch.setenv("BLOCKLIST_SECRET", "another-blocklist-secret-long-enough-0000")
+    get_settings.cache_clear()
+    assert imports.blocklist_hmac("phone", "+992901234567") != before
+    get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("value", ["", "   ", "too-short"])
+def test_blocklist_secret_blank_is_unset_and_short_is_refused(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    from pydantic import ValidationError
+
+    monkeypatch.setenv("BLOCKLIST_SECRET", value)
+    get_settings.cache_clear()
+    if value.strip():
+        with pytest.raises(ValidationError):
+            get_settings()
+    else:
+        assert get_settings().blocklist_secret is None
+    get_settings.cache_clear()
+
+
+def test_without_the_secret_preview_and_confirm_refuse(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    admin = admin_user(db)
+    batch = imports.preview(db, admin, "m.csv", csv_bytes(line()))
+    before = batches(db)
+    monkeypatch.setenv("BLOCKLIST_SECRET", "")
+    get_settings.cache_clear()
+    with pytest.raises(imports.BlocklistSecretMissing):
+        imports.preview(db, admin, "m.csv", csv_bytes(line()))
+    with pytest.raises(imports.BlocklistSecretMissing):
+        imports.confirm(db, admin, batch.id)
+    with pytest.raises(imports.BlocklistSecretMissing):
+        imports.blocklist_hmac("phone", "+992901234567")
+    assert batches(db) == before
+    assert db.get(ImportBatch, batch.id).status == "preview"  # type: ignore[union-attr]
+    get_settings.cache_clear()
+
+
 def test_blocklist_hmac_is_keyed_and_canonical() -> None:
     a = imports.blocklist_hmac("phone", "+992 90 123 45 67")
     assert a == imports.blocklist_hmac("phone", "+992901234567")
@@ -233,7 +280,8 @@ def test_a_bad_file_is_refused_and_nothing_is_stored(db: Session, raw: bytes, co
     assert batches(db) == before
 
 
-def test_more_than_2000_rows_is_refused(db: Session) -> None:
+def test_more_than_500_rows_is_refused(db: Session) -> None:
+    assert imports.MAX_ROWS == 500
     admin = admin_user(db)
     body = csv_bytes(*[line() for _ in range(imports.MAX_ROWS + 1)])
     assert len(body) < imports.MAX_BYTES
@@ -242,10 +290,10 @@ def test_more_than_2000_rows_is_refused(db: Session) -> None:
     assert exc.value.code == "rows"
 
 
-def test_exactly_2000_rows_is_taken(db: Session) -> None:
+def test_exactly_500_rows_is_taken(db: Session) -> None:
     admin = admin_user(db)
-    batch = imports.preview(db, admin, "m.csv", csv_bytes(*[line() for _ in range(2000)]))
-    assert len(rows_of(db, batch)) == 2000
+    batch = imports.preview(db, admin, "m.csv", csv_bytes(*[line() for _ in range(500)]))
+    assert len(rows_of(db, batch)) == 500
 
 
 def test_bom_semicolons_any_column_order_and_blank_lines(db: Session) -> None:

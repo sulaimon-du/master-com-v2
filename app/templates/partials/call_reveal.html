@@ -1,0 +1,5 @@
+{# The imported profile's source phone after "Позвонить" (R-016): an HTMX swap of #call-box, or
+   included in the page after the no-JS post. Takes `phone`. #}
+<div id="call-box" class="grid gap-1">
+  <a class="btn btn-primary no-underline w-full sm:w-auto" href="tel:{{ phone }}">{{ t('imported.call_number', phone=phone) }}</a>
+</div>

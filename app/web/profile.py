@@ -62,8 +62,10 @@ def profile_response(
     reply_error: str | None = None,
     reply_for: int | None = None,
     reply_text: str = "",
+    revealed_phone: str | None = None,
 ) -> HTMLResponse:
-    """The profile page; also what a refused reply shows again (`reply_*`: which review, why)."""
+    """The profile page; also what a refused reply shows again (`reply_*`: which review, why)
+    and, after "Позвонить" without JS, the imported profile's number (`revealed_phone`)."""
     master = masters.public_master(db, slug, user)
     if master is None:
         return notice_page(
@@ -92,6 +94,7 @@ def profile_response(
         meta=seo.profile_meta(view, lang=current_lang(request)),
         is_owner=is_owner,
         unclaimed=masters.is_unclaimed_import(master),
+        revealed_phone=revealed_phone,
         profile_id=master.id,
         missing=missing if view.is_draft or notice == "incomplete" else [],
         notice=notice if is_owner and notice in NOTICES else None,

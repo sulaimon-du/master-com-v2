@@ -139,3 +139,53 @@ class ReferenceCounts(BaseModel):
     districts: int
     place_synonyms: int
     by_category: list[CategoryCount]
+
+
+# --- CSV import and "Remove my data" (Task 10) ------------------------------------------------
+
+
+class BatchRow(BaseModel):
+    """One uploaded file in the list on /admin/imports."""
+
+    id: int
+    created_at: datetime
+    filename: str
+    status: str
+    rows: int
+
+
+class ImportRowView(BaseModel):
+    line_no: int
+    status: str
+    error_code: str | None
+    # As previewed (cleaned, or as typed for an error); None once the batch is decided and for
+    # a blocked row, which never stores data.
+    data: dict[str, str | None] | None
+    master_id: int | None
+
+
+class BatchView(BaseModel):
+    id: int
+    created_at: datetime
+    filename: str
+    status: str
+    rows: list[ImportRowView]
+    counts: dict[str, int]  # by status
+    created: int  # profiles made at confirm
+
+
+class RemovalRow(BaseModel):
+    id: int
+    created_at: datetime
+    master_id: int | None
+    master_name: str | None
+    master_slug: str | None
+    contact: str | None
+    message: str | None
+
+
+class RemovalPage(BaseModel):
+    items: list[RemovalRow]
+    page: int
+    has_next: bool
+    total: int

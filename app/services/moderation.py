@@ -61,13 +61,15 @@ RECENT_ACTIONS = 20
 MAX_NOTE = 1000
 LABEL_MAX = 120
 
-ModerationCode = Literal["not_found", "stale", "protected", "no_owner", "bad_input"]
+ModerationCode = Literal["not_found", "stale", "protected", "no_owner", "bad_input", "claimed"]
 ComplaintStatus = Literal["resolved", "dismissed"]
 Also = Literal["hide", "block"]
 
 
 class ModerationError(Exception):
-    """`not_found` → 404; `stale`, `protected`, `no_owner` → 409; `bad_input` → 422."""
+    """`not_found` → 404; `stale`, `protected`, `no_owner`, `claimed` → 409; `bad_input` → 422.
+
+    `claimed`: a removal request whose imported profile was claimed meanwhile (Task 10)."""
 
     def __init__(self, code: ModerationCode) -> None:
         super().__init__(code)
@@ -350,12 +352,32 @@ def _undo_wrong_number_hide(
     db: Session, admin: User, complaint: Complaint, note: str | None
 ) -> None:
     """A dismissed `wrong_number` complaint lifts its own automatic hide, so a false report
-    does not hide an imported profile for good. Only when the profile is still hidden, the
-    latest hide of it was the automatic one (never an admin's), and no other open
-    `wrong_number` complaint about it waits."""
-    profile_id = complaint.master_profile_id
-    if complaint.reason != "wrong_number" or profile_id is None:
+    does not hide an imported profile for good (see `undo_auto_hide`)."""
+    if complaint.reason != "wrong_number" or complaint.master_profile_id is None:
         return
+    undo_auto_hide(
+        db,
+        admin,
+        complaint.master_profile_id,
+        "auto_hide_wrong_number",
+        note,
+        except_complaint=complaint.id,
+    )
+
+
+def undo_auto_hide(
+    db: Session,
+    admin: User,
+    profile_id: int,
+    action: str,
+    note: str | None,
+    *,
+    except_complaint: int | None = None,
+) -> None:
+    """Unhide a profile the system hid on its own (`action`) once the reason is gone. Only when
+    the profile is still hidden, the latest hide of it was that automatic one (never an
+    admin's), and nothing else still asks for the hide: no other open `wrong_number`
+    complaint about it and no pending removal request."""
     profile = db.get(MasterProfile, profile_id)
     if profile is None or profile.hidden_at is None:
         return
@@ -369,17 +391,22 @@ def _undo_wrong_number_hide(
         .order_by(AdminAction.id.desc())
         .limit(1)
     )
-    if last_hide != "auto_hide_wrong_number":
+    if last_hide != action:
         return
     still_open = db.scalar(
         select(Complaint.id).where(
             Complaint.master_profile_id == profile_id,
             Complaint.reason == "wrong_number",
             Complaint.status == "open",
-            Complaint.id != complaint.id,
+            Complaint.id != (except_complaint or 0),
         )
     )
-    if still_open is None:
+    still_pending = db.scalar(
+        select(DataRemovalRequest.id).where(
+            DataRemovalRequest.master_id == profile_id, DataRemovalRequest.status == "pending"
+        )
+    )
+    if still_open is None and still_pending is None:
         unhide_profile(db, admin, profile_id, note)
 
 
@@ -393,6 +420,8 @@ def target_url(target_type: str, target_id: int) -> str | None:
         "request": f"/admin/requests/{target_id}",
         "review": f"/admin/reviews/{target_id}",
         "chat_message": f"/admin/messages/{target_id}",
+        "removal_request": "/admin/removals",
+        "import_batch": f"/admin/imports/{target_id}",
     }.get(target_type)
 
 

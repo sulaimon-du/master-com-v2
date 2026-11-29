@@ -334,3 +334,43 @@ def test_finished_timer_jobs_older_than_a_week_are_purged(db: Session) -> None:
     db.expire_all()
     assert [db.get(Job, i) for i in gone_ids] == [None, None]
     assert all(db.get(Job, i) is not None for i in kept_ids)
+
+
+# --- import previews never decided ----------------------------------------------------------
+
+
+def test_import_previews_older_than_a_week_are_purged(db: Session) -> None:
+    from app.models import ImportBatch, ImportRow
+
+    now = utcnow()
+    admin = fs.user(db)
+
+    def batch(created: datetime, status: str = "preview") -> ImportBatch:
+        row = ImportBatch(admin_id=admin.id, filename="m.csv", status=status, created_at=created)
+        if status != "preview":
+            row.resolved_at = created
+        db.add(row)
+        db.flush()
+        db.add(ImportRow(batch_id=row.id, line_no=2, status="ok", data={"name": "Тайна"}))
+        return row
+
+    old = batch(now - 7 * DAY)
+    kept = [
+        batch(now - 7 * DAY + SECOND),
+        batch(now - 30 * DAY, "confirmed"),  # decided: keeps its statuses (no data left)
+        batch(now - 30 * DAY, "discarded"),
+    ]
+    db.flush()
+    old_id, kept_ids = old.id, [b.id for b in kept]
+    assert periodic.purge_import_previews(db, now) == 1
+    db.expire_all()
+    assert db.get(ImportBatch, old_id) is None
+    assert db.scalars(select(ImportRow).where(ImportRow.batch_id == old_id)).all() == []
+    assert all(db.get(ImportBatch, i) is not None for i in kept_ids)
+
+
+def test_the_purge_job_also_drops_old_previews(db: Session, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    called: list[datetime] = []
+    monkeypatch.setattr(periodic, "purge_import_previews", lambda db, now: called.append(now))
+    periodic._run_purge(db, {})
+    assert len(called) == 1

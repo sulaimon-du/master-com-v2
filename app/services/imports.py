@@ -20,23 +20,33 @@ import re
 import secrets
 import unicodedata
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from typing import Any, Literal
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
-from sqlalchemy import select, text, tuple_
+from sqlalchemy import delete, func, select, text, tuple_, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.time import utcnow
-from app.models import ImportBatch, ImportBlocklist, ImportRow, MasterProfile, User
+from app.models import (
+    DataRemovalRequest,
+    ImportBatch,
+    ImportBlocklist,
+    ImportRow,
+    MasterProfile,
+    User,
+)
 from app.models.master import SLUG_RE
-from app.services import masters, moderation, search
+from app.schemas.admin import BatchRow, BatchView, ImportRowView, RemovalPage, RemovalRow
+from app.services import jobs, masters, moderation, rate_limit, search
 from app.services.telegram import normalize_phone
 from app.services.translit import translit
 
 MAX_BYTES = 2 * 1024 * 1024
-MAX_ROWS = 2000
+MAX_ROWS = 500  # v1 cap (R-029): a file the admin can still read through
 COLUMNS = ("name", "specialty", "city", "district", "phone", "source_url")
 NAME_MIN, NAME_MAX = 2, 80
 URL_MAX = 2048  # master_profiles.source_url
@@ -44,7 +54,19 @@ CELL_MAX = 200  # any other cell; longer is an error, and is cut when kept for t
 FILENAME_MAX = 255
 SLUG_TRIES = 5
 TJ_PHONE = re.compile(r"\+992[0-9]{9}")
-# Confirms (and, in Task 10, approving a removal) take this lock, so two of them never pass the
+# Preview batches nobody decided are deleted after this (with their rows' data).
+PREVIEW_KEPT = timedelta(days=7)
+# "Позвонить" counts one tap per user per profile in this window (R-016).
+CALL_WINDOW = timedelta(days=1)
+# "Удалить мои данные": open to guests, so limited per IP address; only valid requests count.
+REMOVAL_DAILY_LIMIT = 5
+REMOVAL_WINDOW = timedelta(days=1)
+REMOVAL_CONTACT_MAX = 254  # data_removal_requests.contact
+REMOVAL_MESSAGE_MAX = 1000
+REMOVAL_MERGED_MAX = 4000  # a merged request never grows past this
+PAGE_SIZE = 20
+RECENT_BATCHES = 20
+# Confirms and approving a removal take this lock, so two of them never pass the
 # duplicate or blocklist check for the same person at the same time.
 _LOCK = text("SELECT pg_advisory_xact_lock(hashtext('import_masters'))")
 
@@ -59,9 +81,26 @@ class ImportFileError(Exception):
     """The file as a whole is refused (named so to keep the builtin `ImportError` intact).
 
     `size` over 2 MB, `encoding` not UTF-8, `header` not the six columns, `rows` none or over
-    2000, `format` not readable as CSV."""
+    500, `format` not readable as CSV."""
 
     def __init__(self, code: FileCode) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+class BlocklistSecretMissing(Exception):
+    """BLOCKLIST_SECRET is not set: import and approving a removal refuse (fail closed), since
+    the blocklist could neither be checked nor written."""
+
+
+RemovalCode = Literal["not_found", "contact", "message", "rate_limited"]
+
+
+class RemovalError(Exception):
+    """A "Remove my data" request refused: `not_found` → 404; `contact`, `message` → 422;
+    `rate_limited` → 429. Answered in words on the form."""
+
+    def __init__(self, code: RemovalCode) -> None:
         super().__init__(code)
         self.code = code
 
@@ -216,15 +255,23 @@ def _canonical(kind: str, value: str) -> str:
     return found
 
 
+def require_secret() -> bytes:
+    """The blocklist key, or `BlocklistSecretMissing`."""
+    secret = get_settings().blocklist_secret
+    if secret is None:
+        raise BlocklistSecretMissing
+    return secret.get_secret_value().encode()
+
+
 def blocklist_hmac(kind: str, value: str) -> str:
-    """HMAC-SHA256 (SECRET_KEY, `blocklist:<kind>:<canonical value>`) as stored in
+    """HMAC-SHA256 (BLOCKLIST_SECRET, `blocklist:<kind>:<canonical value>`) as stored in
     `import_blocklist.value_sha256`. The value is canonicalised first (E.164 phone, or
     `normalize_source_url`), so the same person always gives the same hash.
 
-    Changing SECRET_KEY makes every stored hash unmatchable: rotate it only with a plan to
-    re-hash (the values themselves are not kept)."""
+    Never rotate BLOCKLIST_SECRET: every stored hash would stop matching (the values themselves
+    are not kept), and removed people could be imported again."""
+    key = require_secret()
     message = f"blocklist:{kind}:{_canonical(kind, value)}".encode()
-    key = get_settings().secret_key.get_secret_value().encode()
     return hmac.new(key, message, hashlib.sha256).hexdigest()
 
 
@@ -460,7 +507,9 @@ def _validate(
 def preview(db: Session, admin: User, filename: str, raw_bytes: bytes) -> ImportBatch:
     """Check the file and store the batch with one row per line; nothing is published yet.
 
-    Raises `ImportFileError` for a file that cannot be taken at all (nothing is stored then)."""
+    Raises `ImportFileError` for a file that cannot be taken at all (nothing is stored then),
+    `BlocklistSecretMissing` without BLOCKLIST_SECRET."""
+    require_secret()
     lines = _read(raw_bytes)
     catalog = _catalog(db)
     parsed = []
@@ -578,6 +627,7 @@ def confirm(db: Session, admin: User, batch_id: int) -> ImportResult:
 
     A row blocked or duplicated since the preview is skipped and marked so; a specialty or
     place made inactive since then makes it an error. Logged once in `admin_actions`."""
+    require_secret()
     lock(db)
     batch = _open_batch(db, batch_id)
     rows = _rows(db, batch)
@@ -634,3 +684,263 @@ def discard(db: Session, admin: User, batch_id: int) -> ImportBatch:
     db.flush()
     moderation.log(db, admin, "discard_import", "import_batch", batch.id, public=False)
     return batch
+
+
+# --- the public side: "Позвонить" and "Удалить мои данные" (Task 10; R-016, R-029 #7) --------
+
+
+def record_call(db: Session, user: User, master: MasterProfile) -> bool:
+    """Count one "Позвонить" tap: at most one per user per profile per day. True if counted."""
+    if not rate_limit.allow(
+        db, "import_call", f"{user.id}:{master.id}", limit=1, window=CALL_WINDOW
+    ):
+        return False
+    db.execute(
+        update(MasterProfile)
+        .where(MasterProfile.id == master.id)
+        .values(call_count=MasterProfile.call_count + 1)
+    )
+    return True
+
+
+def removable_profile(db: Session, slug: str) -> MasterProfile | None:
+    """An unclaimed imported profile, hidden or not: a removal request may follow a hide (a
+    `wrong_number` complaint, an earlier request) and is still the person's right."""
+    master = db.scalar(select(MasterProfile).where(MasterProfile.slug == slug))
+    return master if master is not None and masters.is_unclaimed_import(master) else None
+
+
+def _clean_contact(raw: str | None) -> str | None:
+    value = (raw or "").replace("\x00", "").strip()
+    if len(value) > REMOVAL_CONTACT_MAX or any(
+        unicodedata.category(ch).startswith("C") for ch in value
+    ):
+        raise RemovalError("contact")
+    return value or None
+
+
+def _clean_message(raw: str | None) -> str | None:
+    value = (raw or "").replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if len(value) > REMOVAL_MESSAGE_MAX:
+        raise RemovalError("message")
+    return value or None
+
+
+def request_removal(
+    db: Session, slug: str, *, ip: str, contact: str | None, message: str | None
+) -> DataRemovalRequest:
+    """File a "Remove my data" request (guests too: the person may have no account).
+
+    The profile is hidden at once as the system action `auto_hide_removal_request`; a second
+    pending request for the same profile merges into the first (one alert). The profile row
+    is locked, so two clicks never make two pending requests. Limited per IP address; only
+    valid requests count. Callers commit."""
+    found = removable_profile(db, slug)
+    if found is None:
+        raise RemovalError("not_found")
+    contact, message = _clean_contact(contact), _clean_message(message)
+    master = db.get(MasterProfile, found.id, with_for_update=True, populate_existing=True)
+    if master is None or not masters.is_unclaimed_import(master):
+        raise RemovalError("not_found")
+    if not rate_limit.allow(
+        db, "removal_request", ip, limit=REMOVAL_DAILY_LIMIT, window=REMOVAL_WINDOW
+    ):
+        raise RemovalError("rate_limited")
+    row = db.scalar(
+        select(DataRemovalRequest)
+        .where(DataRemovalRequest.master_id == master.id, DataRemovalRequest.status == "pending")
+        .order_by(DataRemovalRequest.id)
+        .limit(1)
+        .with_for_update()
+    )
+    if row is not None:
+        row.contact = row.contact or contact
+        if message:
+            merged = f"{row.message}\n---\n{message}" if row.message else message
+            row.message = merged[:REMOVAL_MERGED_MAX]
+        db.flush()
+        return row
+    row = DataRemovalRequest(master_id=master.id, contact=contact, message=message)
+    db.add(row)
+    db.flush()
+    try:
+        moderation.hide_profile(
+            db, None, master.id, f"removal request #{row.id}", action="auto_hide_removal_request"
+        )
+    except moderation.ModerationError as exc:
+        if exc.code != "stale":  # already hidden (an admin, a wrong-number complaint)
+            raise
+    jobs.enqueue(
+        db, "admin_alert", {"removal_id": row.id}, dedupe_key=f"admin_alert:removal:{row.id}"
+    )
+    return row
+
+
+# --- the admin side: approve or reject a removal ----------------------------------------------
+
+
+def _pending_removal(db: Session, removal_id: int) -> DataRemovalRequest:
+    row = db.get(DataRemovalRequest, removal_id, with_for_update=True, populate_existing=True)
+    if row is None:
+        raise moderation.ModerationError("not_found")
+    if row.status != "pending":
+        raise moderation.ModerationError("stale")
+    return row
+
+
+def _block(db: Session, kind: str, value: str | None) -> None:
+    if value is None:
+        return
+    stmt = (
+        insert(ImportBlocklist)
+        .values(kind=kind, value_sha256=blocklist_hmac(kind, value))
+        .on_conflict_do_nothing(index_elements=["kind", "value_sha256"])
+    )
+    db.execute(stmt)
+
+
+def approve_removal(
+    db: Session, admin: User, removal_id: int, note: str | None = None
+) -> DataRemovalRequest:
+    """Delete the profile (with its complaints, claims and work data, R-018), add the HMACs of
+    its source phone and source URL to the blocklist so it is never imported again, and log
+    `approve_removal`. Takes the import lock, so a confirm running now cannot pass the
+    blocklist check for this person. Fails closed without BLOCKLIST_SECRET."""
+    require_secret()
+    note = moderation.clean_note(note)
+    lock(db)
+    row = _pending_removal(db, removal_id)
+    master = (
+        db.get(MasterProfile, row.master_id, with_for_update=True, populate_existing=True)
+        if row.master_id is not None
+        else None
+    )
+    if master is not None:
+        if not masters.is_unclaimed_import(master):
+            raise moderation.ModerationError("claimed")  # claimed meanwhile: the owner's now
+        _block(db, "phone", master.source_phone)
+        _block(db, "source_url", master.source_url)
+    now = utcnow()
+    others = select(DataRemovalRequest).where(
+        DataRemovalRequest.master_id == row.master_id, DataRemovalRequest.status == "pending"
+    )
+    for other in list(db.scalars(others)) if row.master_id is not None else [row]:
+        other.status, other.resolved_at = "done", now
+        other.resolved_by_id, other.resolution_note = admin.id, note
+    db.flush()
+    if master is not None:
+        db.execute(delete(MasterProfile).where(MasterProfile.id == master.id))
+        db.expire(row)
+    moderation.log(db, admin, "approve_removal", "removal_request", row.id, note)
+    return row
+
+
+def reject_removal(
+    db: Session, admin: User, removal_id: int, note: str | None = None
+) -> DataRemovalRequest:
+    """Keep the profile; lift the automatic hide when it was this request's own (never an
+    admin's hide, and not while a `wrong_number` complaint about it is still open)."""
+    note = moderation.clean_note(note)
+    row = _pending_removal(db, removal_id)
+    row.status, row.resolved_at = "rejected", utcnow()
+    row.resolved_by_id, row.resolution_note = admin.id, note
+    db.flush()
+    moderation.log(db, admin, "reject_removal", "removal_request", row.id, note)
+    if row.master_id is not None:
+        moderation.undo_auto_hide(db, admin, row.master_id, "auto_hide_removal_request", note)
+    return row
+
+
+# --- read side for the admin screens ----------------------------------------------------------
+
+
+def recent_batches(db: Session) -> list[BatchRow]:
+    counts = (
+        select(ImportRow.batch_id, func.count().label("n")).group_by(ImportRow.batch_id).subquery()
+    )
+    rows = db.execute(
+        select(ImportBatch, counts.c.n)
+        .outerjoin(counts, counts.c.batch_id == ImportBatch.id)
+        .order_by(ImportBatch.created_at.desc(), ImportBatch.id.desc())
+        .limit(RECENT_BATCHES)
+    ).all()
+    return [
+        BatchRow(
+            id=b.id, created_at=b.created_at, filename=b.filename, status=b.status, rows=n or 0
+        )
+        for b, n in rows
+    ]
+
+
+def _cell(value: Any) -> str | None:
+    return None if value is None else str(value)
+
+
+def batch_view(db: Session, batch_id: int) -> BatchView | None:
+    batch = db.get(ImportBatch, batch_id, populate_existing=True)
+    if batch is None:
+        return None
+    rows = _rows(db, batch)
+    counts: dict[str, int] = {}
+    for row in rows:
+        counts[row.status] = counts.get(row.status, 0) + 1
+    return BatchView(
+        id=batch.id,
+        created_at=batch.created_at,
+        filename=batch.filename,
+        status=batch.status,
+        rows=[
+            ImportRowView(
+                line_no=r.line_no,
+                status=r.status,
+                error_code=r.error_code,
+                data={c: _cell(r.data.get(c)) for c in COLUMNS} if r.data else None,
+                master_id=r.master_id,
+            )
+            for r in rows
+        ],
+        counts=counts,
+        created=sum(1 for r in rows if r.master_id is not None),
+    )
+
+
+def pending_removals(db: Session, page: int = 1) -> RemovalPage:
+    """Pending "Remove my data" requests, oldest first, `PAGE_SIZE` a page."""
+    page = max(page, 1)
+    pending = DataRemovalRequest.status == "pending"
+    total = db.scalar(select(func.count()).select_from(DataRemovalRequest).where(pending)) or 0
+    rows = db.execute(
+        select(DataRemovalRequest, MasterProfile)
+        .outerjoin(MasterProfile, MasterProfile.id == DataRemovalRequest.master_id)
+        .where(pending)
+        .order_by(DataRemovalRequest.created_at, DataRemovalRequest.id)
+        .offset((page - 1) * PAGE_SIZE)
+        .limit(PAGE_SIZE + 1)
+    ).all()
+    return RemovalPage(
+        items=[
+            RemovalRow(
+                id=r.id,
+                created_at=r.created_at,
+                master_id=m.id if m else None,
+                master_name=m.display_name if m else None,
+                master_slug=m.slug if m else None,
+                contact=r.contact,
+                message=r.message,
+            )
+            for r, m in rows[:PAGE_SIZE]
+        ],
+        page=page,
+        has_next=len(rows) > PAGE_SIZE,
+        total=total,
+    )
+
+
+def purge_previews(db: Session, now: datetime) -> int:
+    """Delete preview batches nobody decided within a week, rows and their data with them."""
+    result = db.execute(
+        delete(ImportBatch).where(
+            ImportBatch.status == "preview", ImportBatch.created_at <= now - PREVIEW_KEPT
+        )
+    )
+    return result.rowcount  # type: ignore[attr-defined, no-any-return]

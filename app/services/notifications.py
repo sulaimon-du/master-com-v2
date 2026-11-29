@@ -18,8 +18,9 @@ per recipient in 10 minutes (both channels count as one), and not at all while t
 had the thread open in the last 2 minutes (their read marker) or has already seen the message.
 The text names the request and links to the thread; never the sender or the message.
 
-`admin_alert` (a new complaint) goes to every active admin on every channel they can be
-reached on; it is not on the prefs page and its message names no one and quotes nothing.
+`admin_alert` (a new complaint or "Remove my data" request) goes to every active admin on
+every channel they can be reached on; it is not on the prefs page and its message names no one
+and quotes nothing.
 
 Messages carry the event, the specialties and place of the request and a link to its page;
 never an address, a phone or an email of the other side.
@@ -42,6 +43,7 @@ from app.models import (
     ChatMessage,
     ChatThread,
     Complaint,
+    DataRemovalRequest,
     JobRequest,
     JobResponse,
     MasterProfile,
@@ -318,32 +320,51 @@ def fan_out_new_request(
 # --- admin alerts -----------------------------------------------------------------------------
 
 
+def _alert_subject(db: Session, payload: dict[str, Any]) -> tuple[str, int] | None:
+    """("complaint" | "removal", id) while what the alert is about still waits for an admin:
+    an open complaint or a pending "Remove my data" request."""
+    complaint_id, removal_id = payload.get("complaint_id"), payload.get("removal_id")
+    if complaint_id is not None:
+        return ("complaint", complaint_id) if _open_complaint(db, complaint_id) else None
+    if isinstance(removal_id, int):
+        row = db.get(DataRemovalRequest, removal_id)
+        return ("removal", removal_id) if row is not None and row.status == "pending" else None
+    return None
+
+
+# Per kind: the payload key, the admin page the alert links to and the texts.
+ALERT_KINDS = {
+    "complaint": ("complaint_id", "/admin/complaints", "notify.admin_alert"),
+    "removal": ("removal_id", "/admin/removals", "notify.admin_alert.removal"),
+}
+
+
 def fan_out_admin_alert(db: Session, payload: dict[str, Any]) -> None:
-    """Queue one `notify` job per active admin and channel for a new complaint.
+    """Queue one `notify` job per active admin and channel for a new complaint or removal
+    request.
 
     Admins are always told on every channel they can be reached on: the event has no switch on
     the prefs page (an explicit row can still turn a channel off).
     """
-    if _open_complaint(db, payload.get("complaint_id")) is None:
+    subject = _alert_subject(db, payload)
+    if subject is None:
         return
-    complaint_id = payload["complaint_id"]
+    kind, target_id = subject
+    key = ALERT_KINDS[kind][0]
     admins = db.scalars(
         select(User)
         .where(User.is_admin.is_(True), User.blocked_at.is_(None), User.deleted_at.is_(None))
         .order_by(User.id)
     )
+    # Complaint keys keep their old shape, so jobs queued before this change still dedupe.
+    tag = str(target_id) if kind == "complaint" else f"{kind}:{target_id}"
     for admin in admins:
         for channel in _wants(db, admin, "admin_alert"):
             jobs.enqueue(
                 db,
                 NOTIFY,
-                {
-                    "event": "admin_alert",
-                    "complaint_id": complaint_id,
-                    "user_id": admin.id,
-                    "channel": channel,
-                },
-                dedupe_key=f"notify:admin_alert:{complaint_id}:{admin.id}:{channel}",
+                {"event": "admin_alert", key: target_id, "user_id": admin.id, "channel": channel},
+                dedupe_key=f"notify:admin_alert:{tag}:{admin.id}:{channel}",
             )
 
 
@@ -355,19 +376,21 @@ def _open_complaint(db: Session, complaint_id: Any) -> Complaint | None:
 
 
 def _admin_alert_message(db: Session, payload: dict[str, Any]) -> tuple[User, str, str] | None:
-    """(admin, subject, text) while the alert still fits: the complaint is open and the
-    recipient is still an active admin. Names the kind of event and links to the admin queue;
-    never who complained, about whom, or what was written."""
+    """(admin, subject, text) while the alert still fits: the complaint is open (or the removal
+    request pending) and the recipient is still an active admin. Names the kind of event and
+    links to the admin queue; never who wrote, about whom, or what was written."""
     user_id = payload.get("user_id")
     user = db.get(User, user_id) if isinstance(user_id, int) else None
     if user is None or not user.is_admin or not is_active(user):
         return None
-    if _open_complaint(db, payload.get("complaint_id")) is None:
+    subject = _alert_subject(db, payload)
+    if subject is None:
         return None
+    _, path, text_key = ALERT_KINDS[subject[0]]
     lang = normalize_lang(user.locale)
     site = get_settings().site_url.rstrip("/")
-    body = "\n\n".join((translate(lang, "notify.admin_alert"), f"{site}/admin/complaints"))
-    return user, translate(lang, "notify.admin_alert.subject"), body
+    body = "\n\n".join((translate(lang, text_key), f"{site}{path}"))
+    return user, translate(lang, f"{text_key}.subject"), body
 
 
 # --- chat messages ----------------------------------------------------------------------------

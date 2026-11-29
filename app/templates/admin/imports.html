@@ -1,0 +1,28 @@
+{% extends "admin/panel.html" %}
+{% block title %}{{ t('admin.imports_title') }} · {{ app_name }}{% endblock %}
+{% block panel %}
+<section class="grid gap-6">
+  <h1 class="text-4xl">{{ t('admin.imports_title') }}</h1>
+  <p class="text-muted">{{ t('admin.import.intro', rows=max_rows) }}</p>
+  {% if error %}<p role="alert" class="notice notice-error">{{ t(error) }}</p>{% endif %}
+  <form method="post" action="{{ url_for('admin_import_upload').path }}" enctype="multipart/form-data" class="card grid gap-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="import-file" class="text-sm font-semibold">{{ t('admin.import.file') }}</label>
+    <input id="import-file" name="file" type="file" accept=".csv,text/csv" required class="input">
+    <button class="btn btn-primary w-full sm:w-auto" type="submit">{{ t('admin.import.upload') }}</button>
+  </form>
+  <h2 class="text-2xl">{{ t('admin.import.recent') }}</h2>
+  {% if batches %}
+  <ul class="grid gap-2">
+    {% for b in batches %}
+    <li class="card grid gap-1">
+      <a class="link break-words" href="{{ url_for('admin_import', batch_id=b.id).path }}">#{{ b.id }} · {{ b.filename }}</a>
+      <span class="text-sm text-muted">{{ b.created_at.strftime('%Y-%m-%d %H:%M') }} · {% set key = 'admin.import.status.' ~ b.status %}{{ t(key) }} · {{ t('admin.import.rows', n=b.rows|string) }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-muted">{{ t('admin.import.none') }}</p>
+  {% endif %}
+</section>
+{% endblock %}

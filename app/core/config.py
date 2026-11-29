@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     # Keys the HMAC of the admin sign-in code (week 10). The same value on the site (which checks
     # the code) and the bot service (whose worker makes it); unset: admin sign-in is refused.
     admin_code_secret: SecretStr | None = Field(default=None, min_length=32)
+    # Keys the HMACs of the re-import blocklist (R-015, R-029). Site only; never rotate it: the
+    # stored hashes would stop matching and removed people could be imported again. Unset: the
+    # CSV import and approving a removal refuse (fail closed).
+    blocklist_secret: SecretStr | None = Field(default=None, min_length=32)
     database_url: PostgresDsn
     allowed_hosts: list[str] = ["localhost", "127.0.0.1", "testserver"]
     log_level: str = "INFO"
@@ -117,6 +121,7 @@ class Settings(BaseSettings):
         "sentry_release",
         "worker_wake_url",
         "admin_code_secret",
+        "blocklist_secret",
         mode="before",
     )
     @classmethod

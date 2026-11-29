@@ -60,7 +60,21 @@
   <section class="card grid gap-2" aria-labelledby="contacts-title">
     <h2 id="contacts-title" class="text-2xl">{{ t('master.contacts_title') }}</h2>
     {% set c = profile.contacts %}
-    {% if c is none %}
+    {% if unclaimed %}
+      {#- R-016: the source phone behind "Позвонить", signed-in visitors only; never in this GET. #}
+      {% if user is none %}
+      <p><a class="btn btn-primary no-underline" href="{{ signin_next }}">{{ t('profile.contacts_signin') }}</a></p>
+      {% elif revealed_phone %}
+      {% with phone = revealed_phone %}{% include "partials/call_reveal.html" %}{% endwith %}
+      {% else %}
+      {% set call_url = url_for('imported_call', slug=profile.slug).path %}
+      <form id="call-box" method="post" action="{{ call_url }}" hx-post="{{ call_url }}" hx-target="#call-box" hx-swap="outerHTML">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn btn-primary w-full sm:w-auto" type="submit">{{ t('imported.call') }}</button>
+      </form>
+      {% endif %}
+      <p class="text-sm text-muted">{{ t('imported.contacts_note') }}</p>
+    {% elif c is none %}
       <p><a class="btn btn-primary no-underline" href="{{ signin_next }}">{{ t('profile.contacts_signin') }}</a></p>
     {% else %}
       <ul class="grid gap-2">
@@ -74,6 +88,8 @@
 
   {{ pc.grid(profile, is_owner) }}
 
+  {#- An unclaimed profile takes no responses, chat or reviews (R-016): no reviews block. #}
+  {% if not unclaimed %}
   <section id="reviews" class="grid gap-3" aria-labelledby="reviews-title">
     <h2 id="reviews-title" class="text-2xl">{{ t('reviews.title') }}</h2>
     {% if reply_error and reply_for not in review_page.items | map(attribute='id') | list %}{{ rv.error_notice(reply_error) }}{% endif %}
@@ -93,8 +109,13 @@
     <p class="text-muted">{{ t('reviews.empty') }}</p>
     {% endif %}
   </section>
+  {% endif %}
 
   <p class="text-sm text-muted">{{ t('profile.since', date=profile.since.strftime('%d.%m.%Y')) }}</p>
+  {% if unclaimed %}
+  <p class="text-sm"><span class="text-muted">{{ t('imported.is_it_you') }}</span>
+    <a class="link" href="{{ url_for('remove_my_data', slug=profile.slug).path }}">{{ t('imported.remove_link') }}</a></p>
+  {% endif %}
   {% if user and not is_owner and profile_id is defined %}<p>{{ rl.report_link('master_profile', profile_id) }}</p>{% endif %}
   {% if is_owner %}<p><a class="btn btn-secondary no-underline" href="/master/edit">{{ t('account.master_edit') }}</a></p>{% endif %}
 </article>
