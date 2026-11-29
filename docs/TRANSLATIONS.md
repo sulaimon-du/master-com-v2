@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1030 texts, 934 drafts to check.**
+**1034 texts, 938 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -652,6 +652,9 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `notify.support_reply` | Поддержка UstoiMan ответила на ваш вопрос. | Дастгирии UstoiMan ба саволи шумо ҷавоб дод. | draft |
 | `notify.support_reply.guest_footer` | Это ответ поддержки UstoiMan на ваш вопрос. Чтобы написать ещё, задайте вопрос на {link} с этим же адресом. | Ин ҷавоби дастгирии UstoiMan ба саволи шумост. Барои навиштани боз, дар {link} бо ҳамин суроға савол диҳед. | draft |
 | `notify.support_reply.subject` | Ответ поддержки UstoiMan | Ҷавоби дастгирии UstoiMan | draft |
+| `offline.retry` | Повторить | Боз кӯшиш кардан | draft |
+| `offline.text` | Проверьте интернет и попробуйте ещё раз. | Интернетро санҷед ва боз кӯшиш кунед. | draft |
+| `offline.title` | Нет соединения | Пайваст нест | draft |
 | `portfolio.back` | К портфолио | Ба портфолио | draft |
 | `portfolio.collection_desc` | Описание (по желанию) | Тавсиф (ихтиёрӣ) | draft |
 | `portfolio.collection_title` | Название | Ном | draft |
@@ -714,6 +717,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `profile.works` | Работы | Корҳо | draft |
 | `profile.works_empty` | Пока нет фото работ. | Ҳоло аксҳои корҳо нестанд. | draft |
 | `profile.works_owner_hint` | Добавьте первую коллекцию с фото работ в портфолио. | Аввалин коллексияро бо аксҳои корҳо ба портфолио илова кунед. | draft |
+| `pwa.description` | Мастера по строительству и ремонту в Таджикистане | Устоҳои сохтмон ва таъмир дар Тоҷикистон | draft |
 | `register.email` | Почта | Почта | approved |
 | `register.have` | Уже есть аккаунт? | Ҳисоб доред? | approved |
 | `register.name` | Имя | Ном | approved |

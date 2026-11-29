@@ -28,6 +28,7 @@ from app.web import (
     pages,
     portfolio,
     profile,
+    pwa,
     requests,
     reviews,
     robots,
@@ -104,6 +105,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ):
         app.include_router(module.router, dependencies=gated)
     app.include_router(media.router)
+    # Fetched by the browser on its own (manifest, service worker, offline page): no gate, no
+    # dependencies at all, nothing user-specific (week 11 PWA).
+    app.include_router(pwa.router)
     app.include_router(robots.router, dependencies=gated)
     app.include_router(sitemap.router, dependencies=gated)
     app.include_router(admin.router)

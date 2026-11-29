@@ -22,10 +22,16 @@
   {%- endif %}
   {% endblock %}
   {% block head %}{% endblock %}
+  <link rel="manifest" href="{{ url_for('manifest').path }}">
+  {#- Variant 11 surface colours, as in the manifest (app/web/pwa.py). #}
+  <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)">
+  <link rel="apple-touch-icon" href="{{ url_for('static', path='icons/apple-touch-icon.png').path }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/fonts.css').path }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/app.css').path }}">
   <script src="{{ url_for('static', path='js/htmx.min.js').path }}" defer></script>
   <script src="{{ url_for('static', path='js/alpine-csp.min.js').path }}" defer></script>
+  <script src="{{ url_for('static', path='js/sw-register.js').path }}" defer></script>
 </head>
 <body class="min-h-dvh" hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'>
   <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 btn btn-secondary">{{ t('nav.skip') }}</a>

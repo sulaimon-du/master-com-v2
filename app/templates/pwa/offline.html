@@ -1,0 +1,31 @@
+{#- The offline page (week 11 PWA): the service worker shows it when a page cannot load. Static
+    only: no user, no CSRF token, no personal data. Both languages, since the SW keeps one copy. -#}
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{{ texts[0][1]('offline.title') }} · {{ app_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/fonts.css').path }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css').path }}">
+</head>
+<body class="min-h-dvh">
+  <header class="border-b border-line bg-surface">
+    <div class="mx-auto flex max-w-6xl items-center px-4 py-3">
+      <span class="text-lg font-bold">{{ app_name }}</span>
+    </div>
+  </header>
+  <main id="main" class="mx-auto grid max-w-2xl gap-8 px-4 py-8">
+    {%- for code, t in texts %}
+    <section lang="{{ code }}" class="grid gap-3">
+      <h1 class="text-4xl">{{ t('offline.title') }}</h1>
+      <p class="text-muted">{{ t('offline.text') }}</p>
+      {#- An empty href reloads the address the visitor was opening. #}
+      <p><a class="btn btn-primary no-underline" href="">{{ t('offline.retry') }}</a></p>
+    </section>
+    {%- endfor %}
+  </main>
+</body>
+</html>
