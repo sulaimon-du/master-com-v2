@@ -20,6 +20,7 @@
           <div><dt class="text-sm text-muted">{{ t('admin.claim.user_phone') }}</dt><dd data-phone="user">{{ c.user_phone or '—' }}</dd></div>
         </dl>
         <p class="text-sm">{{ t('admin.claim.match') if c.phones_match else t('admin.claim.no_match') }}</p>
+        {% if not c.user_phone %}<p class="notice notice-error" data-warning="phone">{{ t('admin.claim.err.phone_unverified') }}</p>{% endif %}
         <p class="break-words">{{ t('admin.claim.user') }}:
           <a class="link" href="{{ url_for('admin_user', user_id=c.user_id).path }}">{{ c.user_name }}</a>
           · {{ t('admin.claim.account_age', days=c.account_age_days|string, date=c.account_created_at.strftime('%Y-%m-%d')) }}</p>

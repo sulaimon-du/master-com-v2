@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.models import ChatMessage, Complaint, JobRequest, MasterProfile, Review, User
 from app.models.complaint import COMPLAINT_REASONS
-from app.services import chat, jobs, masters, moderation, rate_limit, responses
+from app.services import chat, imports, jobs, masters, moderation, rate_limit, responses
 from app.services.auth import is_active
 
 TargetType = Literal["master_profile", "request", "review", "chat_message"]
@@ -136,15 +136,26 @@ def file(
     reason: str,
     text: str | None,
 ) -> Complaint:
-    """Store one complaint and queue the alert; see the module docstring for the rules."""
+    """Store one complaint and queue the alert; see the module docstring for the rules.
+
+    A `wrong_number` complaint takes the import lock first, like claims and removal requests
+    (import lock, then rows), so it never deadlocks with a claim and never hides a profile
+    that was claimed meanwhile: whether it is still unclaimed is checked under that lock."""
+    if reason == "wrong_number":
+        imports.lock(db)
     locked = db.get(User, reporter.id, with_for_update=True, populate_existing=True)
     if locked is None:
         raise ComplaintError("not_found")
     target = resolve(db, locked, target_type, target_id)
     if reason not in ALL_REASONS:
         raise ComplaintError("reason")
-    if reason == "wrong_number" and not target.unclaimed:
-        raise ComplaintError("wrong_number")
+    if reason == "wrong_number":
+        if not target.unclaimed:
+            raise ComplaintError("wrong_number")
+        profile = db.get(MasterProfile, target.id, with_for_update=True, populate_existing=True)
+        # Checked again on the locked row: a claim may have made it someone's own number.
+        if profile is None or not masters.is_unclaimed_import(profile):
+            raise ComplaintError("wrong_number")
     body = clean_text(text)
     if reason == "other" and body is None:
         raise ComplaintError("text")

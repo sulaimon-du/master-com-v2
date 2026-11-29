@@ -515,6 +515,75 @@ def test_a_pending_claim_alerts_admins_until_it_is_decided(
     assert tg.sent == []
 
 
+# --- a pending removal request, a lost phone, a wrong-number complaint ------------------------
+
+
+def removal_then_unhide(db: Session, profile: MasterProfile) -> None:
+    """A pending "Remove my data" request on a profile an admin has shown again meanwhile."""
+    from app.services import imports
+
+    ip = f"198.51.100.{uuid.uuid4().int % 250 + 1}"
+    imports.request_removal(db, profile.slug, ip=ip, contact=None, message=None)
+    moderation.unhide_profile(db, admin_user(db), profile.id)
+    assert fresh(db, profile).hidden_at is None
+
+
+def test_a_pending_removal_blocks_the_claim_even_when_unhidden(db: Session) -> None:
+    profile, phone = an_import(db)
+    removal_then_unhide(db, profile)
+    with pytest.raises(ClaimError) as exc:
+        claims.start(db, person(db, phone), profile.id)
+    assert exc.value.code == "removal_pending"
+    untouched(db, profile, phone)
+    assert claim_rows(db, profile.id) == []
+
+
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_a_pending_removal_blocks_the_admin_approve(db: Session, duplicate: bool) -> None:
+    owner, _ = fs.master(db, cities=("dushanbe",))
+    profile, phone = an_import(db)
+    user = owner if duplicate else person(db, a_phone())
+    claims.start(db, user, profile.id)
+    [claim] = claim_rows(db, profile.id)
+    removal_then_unhide(db, profile)
+    with pytest.raises(ClaimError) as exc:
+        claims.approve(db, admin_user(db), claim.id, duplicate=duplicate)
+    assert exc.value.code == "removal_pending"
+    untouched(db, profile, phone)
+
+
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_admin_approve_refuses_a_claimant_without_a_verified_phone(
+    db: Session, duplicate: bool
+) -> None:
+    owner, _ = fs.master(db, cities=("dushanbe",))
+    profile, phone = an_import(db)
+    user = owner if duplicate else person(db, a_phone())
+    claims.start(db, user, profile.id)
+    [claim] = claim_rows(db, profile.id)
+    user.phone_verified_at = None
+    db.flush()
+    with pytest.raises(ClaimError) as exc:
+        claims.approve(db, admin_user(db), claim.id, duplicate=duplicate)
+    assert exc.value.code == "phone_unverified"
+    untouched(db, profile, phone)
+    assert claim_rows(db, profile.id)[0].status == "pending"
+
+
+def test_a_wrong_number_after_a_claim_does_not_hide_the_owned_profile(db: Session) -> None:
+    from app.services import complaints
+    from app.services.complaints import ComplaintError
+
+    profile, phone = an_import(db)
+    owner = person(db, phone)
+    claims.start(db, owner, profile.id)
+    with pytest.raises(ComplaintError) as exc:
+        complaints.file(db, person(db), "master_profile", profile.id, "wrong_number", None)
+    assert exc.value.code == "wrong_number"
+    p = fresh(db, profile)
+    assert p.hidden_at is None and p.user_id == owner.id
+
+
 # --- races: two real sessions -----------------------------------------------------------------
 
 
@@ -635,6 +704,47 @@ def test_an_admin_approve_waits_for_the_phone_owner_in_flight(committed) -> None
         assert claim is not None and claim.status == "rejected"
 
 
+def test_a_wrong_number_waits_for_a_claim_in_flight_and_hides_nothing(committed) -> None:  # type: ignore[no-untyped-def]
+    """M3: the complaint takes the import lock first, so it waits for the claim and then sees
+    an owned profile: no deadlock, no hide of the new owner's profile."""
+    from app.services import complaints
+    from app.services.complaints import ComplaintError
+
+    factory, ids = committed
+    claiming = factory()
+    out: list[str] = []
+
+    def file_complaint() -> None:
+        try:
+            with factory() as s:
+                complaints.file(
+                    s, s.get(User, ids["b"]), "master_profile", ids["profile"], "wrong_number", None
+                )
+                s.commit()
+            out.append("ok")
+        except ComplaintError as exc:
+            out.append(exc.code)
+        except Exception as exc:
+            out.append(type(exc).__name__)
+
+    try:
+        assert claims.start(claiming, claiming.get(User, ids["a"]), ids["profile"]).kind == (
+            "approved"
+        )
+        t = threading.Thread(target=file_complaint)
+        t.start()
+        t.join(timeout=1)
+        assert t.is_alive()  # waits on the import lock the claim holds
+        claiming.commit()
+        t.join(timeout=30)
+        assert out == ["wrong_number"]
+    finally:
+        claiming.close()
+    with factory() as s:
+        profile = s.get(MasterProfile, ids["profile"])
+        assert profile is not None and profile.user_id == ids["a"] and profile.hidden_at is None
+
+
 # --- web: the user's pages --------------------------------------------------------------------
 
 
@@ -710,7 +820,48 @@ def test_someone_else_cannot_open_the_claim_of_a_taken_profile(
     db.commit()
     as_user(web, db, person(db, a_phone()))
     assert web.get(f"/m/{profile.slug}/claim").status_code == 404
+    r = web.post(f"/m/{profile.slug}/claim", data=form())
+    assert r.status_code == 409 and "Этот профиль уже подтверждён" in r.text  # M2: in words
+    assert 'action="/m/' not in r.text
+
+
+def test_a_refused_claim_on_a_hidden_profile_says_why_without_the_name(
+    web: TestClient, db: Session
+) -> None:
+    profile, phone = an_import(db)
+    as_user(web, db, person(db, phone))
+    moderation.hide_profile(db, admin_user(db), profile.id)
+    db.commit()
+    r = web.post(f"/m/{profile.slug}/claim", data=form())
+    assert r.status_code == 409 and "Профиль сейчас скрыт" in r.text
+    assert profile.display_name not in r.text
+    assert r.headers["x-robots-tag"] == "noindex, nofollow"
+    untouched(db, profile, phone)
+
+
+def test_a_refused_claim_on_a_real_masters_profile_stays_404(web: TestClient, db: Session) -> None:
+    _, profile = fs.master(db, cities=("dushanbe",))
+    as_user(web, db, person(db, a_phone()))
     assert web.post(f"/m/{profile.slug}/claim", data=form()).status_code == 404
+
+
+def test_a_profile_made_meanwhile_is_told_in_its_own_words(
+    web: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M1: the user's own profile appears between the check and the transfer (outside the import
+    lock); the unique index refuses, and the user is not told an admin will look at it."""
+    owner, own = fs.master(db, cities=("dushanbe",))
+    profile, _ = an_import(db)
+    profile.source_phone = owner.phone
+    db.flush()
+    as_user(web, db, owner)
+    monkeypatch.setattr(claims, "_own_profile", lambda db, user: None)  # the check saw none
+    r = web.post(f"/m/{profile.slug}/claim", data=form())
+    assert r.status_code == 409
+    assert "откройте его или попробуйте снова" in r.text
+    assert "Заявку проверит администратор" not in r.text and 'id="claim-pending"' not in r.text
+    assert claim_rows(db, profile.id) == []  # no pending claim was left behind
+    assert fresh(db, profile).user_id is None and fresh(db, own).user_id == owner.id
 
 
 def test_the_draft_avatar_file_is_deleted_after_the_commit(web: TestClient, db: Session) -> None:
@@ -735,6 +886,19 @@ def admin_web(web: TestClient, db: Session) -> User:
     web.cookies.set(ADMIN_COOKIE, auth.open_session(db, user, kind="admin"))
     db.commit()
     return user
+
+
+def test_the_admin_screen_warns_about_a_lost_phone_and_refuses(
+    web: TestClient, db: Session, admin_web: User
+) -> None:
+    profile, phone, user, claim = a_pending(db)
+    user.phone_verified_at = None
+    db.commit()
+    html = web.get("/admin/claims").text
+    assert 'data-warning="phone"' in html and "больше не подтверждён" in html
+    r = web.post(f"/admin/claims/{claim.id}/approve", data=form(note=""))
+    assert r.status_code == 409 and "больше не подтверждён" in r.text
+    untouched(db, profile, phone)
 
 
 def test_the_admin_screen_shows_the_claim(web: TestClient, db: Session, admin_web: User) -> None:

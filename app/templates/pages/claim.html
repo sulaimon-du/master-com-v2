@@ -5,9 +5,11 @@
 {% block content %}
 <section class="mx-auto grid max-w-xl gap-6">
   <h1 class="text-4xl">{{ t('claim.title') }}</h1>
-  <p class="font-semibold break-words">{{ name }}</p>
+  {% if name %}<p class="font-semibold break-words">{{ name }}</p>{% endif %}
   {{ pf.error_notice(error) }}
-  {% if state == 'approved' %}
+  {% if state == 'refused' %}
+  <p><a class="link" href="/">{{ t('report.to_site') }}</a></p>
+  {% elif state == 'approved' %}
   <div class="card grid gap-3" id="claim-approved">
     <p class="notice" role="status">{{ t('claim.approved') }}</p>
     <p>{{ t('claim.calls', n=call_count|string) }}</p>
@@ -42,6 +44,8 @@
   </form>
   {% endif %}
   {% endif %}
+  {% if state != 'refused' %}
   <p><a class="link" href="{{ url_for('master_profile', slug=slug).path }}">{{ t('claim.back') }}</a></p>
+  {% endif %}
 </section>
 {% endblock %}

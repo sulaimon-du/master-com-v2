@@ -42,6 +42,7 @@ from app.core.time import utcnow
 from app.models import (
     ChatThread,
     Complaint,
+    DataRemovalRequest,
     JobRequest,
     JobResponse,
     MasterProfile,
@@ -64,6 +65,8 @@ ClaimCode = Literal[
     "no_profile",
     "rate_limited",
     "bad_input",
+    "removal_pending",
+    "phone_unverified",
 ]
 OutcomeKind = Literal["approved", "pending", "need_phone"]
 Result = Literal["approved", "rejected", "merged"]
@@ -75,8 +78,13 @@ PAGE_SIZE = 20
 
 
 class ClaimError(Exception):
-    """`not_found` → 404; `claimed`, `hidden`, `stale`, `has_profile`, `no_profile` → 409;
-    `inactive` → 403; `rate_limited` → 429; `bad_input` (the admin's note) → 422."""
+    """`not_found` → 404; `claimed`, `hidden`, `stale`, `has_profile`, `no_profile`,
+    `removal_pending`, `phone_unverified` → 409; `inactive` → 403; `rate_limited` → 429;
+    `bad_input` (the admin's note) → 422.
+
+    `removal_pending`: a "Remove my data" request waits for the profile (even if an admin
+    unhid it meanwhile); the removal decides first. `phone_unverified`: an admin approve for a
+    claimant whose phone is no longer verified."""
 
     def __init__(self, code: ClaimCode) -> None:
         super().__init__(code)
@@ -117,7 +125,7 @@ def claimable_profile(db: Session, slug: str) -> MasterProfile | None:
     return master if is_public_unclaimed(master) else None
 
 
-def _check_profile(master: MasterProfile | None, *, public: bool) -> MasterProfile:
+def _check_profile(db: Session, master: MasterProfile | None, *, public: bool) -> MasterProfile:
     if master is None or master.origin != "import":
         raise ClaimError("not_found")
     if master.user_id is not None:
@@ -126,7 +134,25 @@ def _check_profile(master: MasterProfile | None, *, public: bool) -> MasterProfi
         raise ClaimError("hidden")  # any reason: it cannot be claimed until unhidden
     if public and master.published_at is None:
         raise ClaimError("not_found")
+    if removal_pending(db, master.id):
+        raise ClaimError("removal_pending")
     return master
+
+
+def removal_pending(db: Session, master_id: int) -> bool:
+    """A "Remove my data" request still waits for this profile (the caller holds the import
+    lock, which every removal write takes too)."""
+    return (
+        db.scalar(
+            select(DataRemovalRequest.id)
+            .where(
+                DataRemovalRequest.master_id == master_id,
+                DataRemovalRequest.status == "pending",
+            )
+            .limit(1)
+        )
+        is not None
+    )
 
 
 def _lock_user(db: Session, user_id: int) -> User:
@@ -265,7 +291,7 @@ def start(db: Session, user: User, profile_id: int) -> ClaimOutcome:
     if master is not None and master.origin == "import" and master.user_id == user.id:
         # A second click after the profile became theirs.
         return ClaimOutcome("approved", master.slug, master.call_count)
-    master = _check_profile(master, public=True)
+    master = _check_profile(db, master, public=True)
     user = _lock_user(db, user.id)
     phone = verified_phone(user)
     if phone is None:
@@ -327,9 +353,11 @@ def approve(
     is deleted with its `call_count` added to theirs. Refused while the profile is hidden."""
     note = _note(note)
     claim, master, user = _lock_pending(db, claim_id)
-    master = _check_profile(master, public=False)
+    master = _check_profile(db, master, public=False)
     if not is_active(user):
         raise ClaimError("inactive")
+    if verified_phone(user) is None:
+        raise ClaimError("phone_unverified")  # the claim was filed with a verified phone
     own = _own_profile(db, user)
     if duplicate:
         if own is None:

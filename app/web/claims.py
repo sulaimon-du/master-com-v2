@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.db import DbSession
 from app.models import MasterProfile
 from app.models.user import User
-from app.services import claims
+from app.services import claims, masters
 from app.services.claims import ClaimCode, ClaimError
 from app.services.storage import StorageError, get_storage
 from app.web._common import not_found_page, see_other, signin_redirect
@@ -43,6 +43,8 @@ STATUS: dict[ClaimCode, int] = {
     "no_profile": 409,
     "rate_limited": 429,
     "bad_input": 422,
+    "removal_pending": 409,
+    "phone_unverified": 409,
 }
 
 
@@ -65,6 +67,8 @@ def _page(
 ) -> HTMLResponse:
     owned = _own_claimed(db, user, slug)
     master = owned or claims.claimable_profile(db, slug)
+    if master is None and error is not None:
+        return _error_page(request, db, user, slug, error=error, status=status)
     if master is None:
         return not_found_page(request, user)
     if owned is not None:
@@ -84,6 +88,31 @@ def _page(
         name=master.display_name,
         state=state,
         call_count=master.call_count,
+        error=error,
+    )
+    response.headers["X-Robots-Tag"] = NOINDEX
+    return response
+
+
+def _error_page(
+    request: Request, db: Session, user: User, slug: str, *, error: str, status: int
+) -> HTMLResponse:
+    """A refused claim on a profile that is no longer claimable (taken meanwhile, hidden): the
+    reason in words. Only for imported profiles; anything else stays a 404. The name is shown
+    only while the profile is public, as on "Удалить мои данные"."""
+    master = db.scalar(select(MasterProfile).where(MasterProfile.slug == slug))
+    if master is None or master.origin != "import":
+        return not_found_page(request, user)
+    public = masters.public_master(db, slug, user) is not None
+    response = render(
+        request,
+        "pages/claim.html",
+        user=user,
+        status=status,
+        slug=master.slug,
+        name=master.display_name if public else None,
+        state="refused",
+        call_count=0,
         error=error,
     )
     response.headers["X-Robots-Tag"] = NOINDEX
