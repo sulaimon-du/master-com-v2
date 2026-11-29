@@ -12,7 +12,7 @@
       <div class="grid gap-1">
         <span class="text-sm text-muted">#{{ r.id }} · {{ r.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
         <p class="break-words">{{ t('admin.target.master_profile') }}:
-          {% if r.master_id %}<a class="link" href="{{ url_for('admin_profile', target_id=r.master_id).path }}">{{ r.master_name }}</a>{% else %}{{ t('admin.removal_gone') }}{% endif %}</p>
+          {% if r.master_id %}<a class="link" href="{{ url_for('admin_profile', target_id=r.master_id).path }}">{{ r.master_name or t('admin.deleted_user') }}</a>{% else %}{{ t('admin.removal_gone') }}{% endif %}</p>
         <p class="break-words">{{ t('admin.removal_contact') }}: {{ r.contact or '—' }}</p>
         {% if r.message %}<p class="whitespace-pre-line break-words">{{ r.message }}</p>{% endif %}
       </div>

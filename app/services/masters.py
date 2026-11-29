@@ -40,6 +40,7 @@ MasterCode = Literal[
     "headline",
     "bio",
     "experience",
+    "inactive",
 ]
 Missing = Literal["phone", "specialty", "area", "hidden", "inactive"]
 
@@ -130,6 +131,17 @@ def _apply_basics(master: MasterProfile, data: BasicsInput) -> None:
 
 
 def create_profile(db: Session, user: User, data: BasicsInput) -> MasterProfile:
+    # FOR SHARE, as `requests.create_request`: an account deletion (which locks the user FOR
+    # UPDATE after looking for the profile) either waits for this profile and then deletes it,
+    # or has committed and this one is refused. No import lock here, so no cycle. Only the
+    # state columns are read, so the caller's unsaved changes to `user` are kept.
+    state = db.execute(
+        select(User.blocked_at, User.deleted_at)
+        .where(User.id == user.id)
+        .with_for_update(read=True)
+    ).first()
+    if state is None or state.blocked_at is not None or state.deleted_at is not None:
+        raise MasterError("inactive")
     if master_for_user(db, user) is not None:
         raise MasterError("exists")
     if not re.fullmatch(SLUG_RE, data.slug):

@@ -14,13 +14,16 @@ from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.db import DbSession
 from app.models import MasterProfile
 from app.models.user import User
-from app.services import claims, masters
+from app.services import auth, claims, masters
 from app.services.claims import ClaimCode, ClaimError
 from app.services.storage import StorageError, get_storage
 from app.web._common import not_found_page, see_other, signin_redirect
+from app.web.auth import _attach_session
+from app.web.cookies import SESSION, cookie_name
 from app.web.csrf import CSRFProtected
 from app.web.deps import current_user
 from app.web.render import render
@@ -45,6 +48,7 @@ STATUS: dict[ClaimCode, int] = {
     "bad_input": 422,
     "removal_pending": 409,
     "phone_unverified": 409,
+    "no_secret": 503,
 }
 
 
@@ -153,4 +157,14 @@ def claim_submit(slug: str, request: Request, db: DbSession, user: CurrentUser) 
             request, db, user, slug, error=f"claim.err.{exc.code}", status=STATUS[exc.code]
         )
     delete_files(outcome.orphan_keys)
-    return see_other(f"/m/{outcome.slug}/claim")
+    response = see_other(f"/m/{outcome.slug}/claim")
+    if outcome.transferred:
+        # Becoming the owner of a profile is a privilege change: new session ID and CSRF
+        # token, keeping the sign-in time (R-011; as when a master profile is created).
+        settings = get_settings()
+        raw = auth.open_session(
+            db, user, replace=request.cookies.get(cookie_name(SESSION, settings)), signed_in=False
+        )
+        db.commit()
+        _attach_session(response, raw, settings)
+    return response

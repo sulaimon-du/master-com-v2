@@ -23,9 +23,11 @@ profile are rejected with a notice, and the decision is logged (`auto_approve_cl
 action, or the admin's `approve_claim`). R-029 #29: a future "unclaim" must never set `user_id`
 back to NULL on a profile with responses, reviews or chats.
 
-"Approve as duplicate" (answer 2): the person is already on the site with their own profile;
-the imported profile is deleted (as in `imports.approve_removal`, but nothing is blocklisted)
-and its `call_count` is added to their profile.
+"Approve as duplicate" (answer 2, amended by R-030): the person is already on the site with
+their own profile; the imported profile is deleted (as in `imports.approve_removal`) and its
+`call_count` is added to their profile. Its `source_url` and `source_phone` go to the import
+blocklist first (R-030: the listing must never be imported again, not even after the person
+deletes their account), so without BLOCKLIST_SECRET the merge is refused (`no_secret`).
 
 Callers commit; storage keys in `orphan_keys` are deleted by the caller after the commit.
 """
@@ -67,6 +69,7 @@ ClaimCode = Literal[
     "bad_input",
     "removal_pending",
     "phone_unverified",
+    "no_secret",
 ]
 OutcomeKind = Literal["approved", "pending", "need_phone"]
 Result = Literal["approved", "rejected", "merged"]
@@ -80,7 +83,7 @@ PAGE_SIZE = 20
 class ClaimError(Exception):
     """`not_found` → 404; `claimed`, `hidden`, `stale`, `has_profile`, `no_profile`,
     `removal_pending`, `phone_unverified` → 409; `inactive` → 403; `rate_limited` → 429;
-    `bad_input` (the admin's note) → 422.
+    `bad_input` (the admin's note) → 422; `no_secret` (a merge without BLOCKLIST_SECRET) → 503.
 
     `removal_pending`: a "Remove my data" request waits for the profile (even if an admin
     unhid it meanwhile); the removal decides first. `phone_unverified`: an admin approve for a
@@ -99,6 +102,9 @@ class ClaimOutcome:
     call_count: int = 0
     # Files of a deleted draft; the caller deletes them after the commit (best effort).
     orphan_keys: tuple[str, ...] = field(default_factory=tuple)
+    # This call handed the profile over (not a repeated click on an owned one): a privilege
+    # change, so the web route rotates the session (R-011).
+    transferred: bool = False
 
 
 # --- shared checks ----------------------------------------------------------------------------
@@ -307,7 +313,7 @@ def start(db: Session, user: User, profile_id: int) -> ClaimOutcome:
         orphans = _delete_draft(db, None, own, claim.id) if own is not None else []
         calls = master.call_count
         _transfer(db, master, user, claim, actor=None, note=None)
-        return ClaimOutcome("approved", master.slug, calls, tuple(orphans))
+        return ClaimOutcome("approved", master.slug, calls, tuple(orphans), transferred=True)
     if not rate_limit.allow(db, "claim", str(user.id), limit=DAILY_LIMIT, window=WINDOW):
         raise ClaimError("rate_limited")
     claim = ProfileClaim(master_id=master.id, user_id=user.id, phone=phone)
@@ -362,6 +368,14 @@ def approve(
     if duplicate:
         if own is None:
             raise ClaimError("no_profile")
+        try:
+            imports.require_secret()
+        except imports.BlocklistSecretMissing:
+            raise ClaimError("no_secret") from None
+        # R-030: the person is on the site; the listing must never be imported again. A stored
+        # value that no longer canonicalises is blocklisted as it is (as on deletion).
+        imports.block(db, "source_url", master.source_url, raw_fallback=True)
+        imports.block(db, "phone", master.source_phone, raw_fallback=True)
         own.call_count += master.call_count
         _resolve(claim, admin, note)
         db.flush()
@@ -383,7 +397,7 @@ def approve(
         orphans = _delete_draft(db, admin, own, claim.id)
     calls = master.call_count
     _transfer(db, master, user, claim, actor=admin, note=note)
-    return ClaimOutcome("approved", master.slug, calls, tuple(orphans))
+    return ClaimOutcome("approved", master.slug, calls, tuple(orphans), transferred=True)
 
 
 def reject(db: Session, admin: User, claim_id: int, note: str | None = None) -> ProfileClaim:

@@ -13,7 +13,7 @@ from app.core.db import DbSession
 from app.services import claims
 from app.services.claims import ClaimError
 from app.web.admin.common import Page, RowId, done_code, see_other
-from app.web.admin.deps import Admin, not_found, panel_router
+from app.web.admin.deps import Admin, panel_router
 from app.web.claims import STATUS, delete_files
 from app.web.csrf import CSRFProtected
 from app.web.render import render
@@ -79,7 +79,9 @@ def _decide(
     except ClaimError as exc:
         db.rollback()
         if exc.code == "not_found":
-            raise not_found() from exc
+            # The claim is gone (its claimant deleted the account, or the profile was removed)
+            # while the admin had the list open: the list again, "no longer pending".
+            return _page(request, db, page, error="admin.claim.err.stale", status=409)
         return _page(
             request, db, page, error=f"admin.claim.err.{exc.code}", status=STATUS[exc.code]
         )

@@ -201,7 +201,7 @@ def master_basics_submit(
         masters.update_basics(db, master, form.to_input(), bio=form.bio)
     except MasterError as exc:
         field = "slug" if exc.code in ("slug_taken", "slug_invalid") else "form"
-        status = 409 if exc.code == "slug_taken" else 422
+        status = {"slug_taken": 409, "inactive": 403}.get(exc.code, 422)
         return again(status, {field: _error_key(exc.code)})
     return _after(next, "specialties")
 

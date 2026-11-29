@@ -26,14 +26,14 @@ from app.models import (
     User,
 )
 from app.models.jobs import NOTIFY
-from app.services import auth, claims, moderation, notifications
+from app.services import auth, claims, imports, moderation, notifications
 from app.services.claims import ClaimError
 from app.services.storage import get_storage, new_key
 from tests import feed_support as fs
 from tests.test_admin_imports import imported
 from tests.test_admin_pages import ADMIN_COOKIE, SITE_COOKIE, form, make_admin
 from tests.test_admin_pages import web as web
-from tests.test_imports_service import a_phone, admin_user
+from tests.test_imports_service import a_phone, admin_user, csv_bytes, line
 from tests.test_notifications import FakeTelegram, Mailbox, reachable
 from tests.test_notifications import mail as mail
 from tests.test_notifications import tg as tg
@@ -348,18 +348,83 @@ def test_approve_as_duplicate_deletes_the_import_and_adds_its_calls(db: Session)
     claims.start(db, other, profile.id)
     claim = claim_rows(db, profile.id)[0]
     profile_id, admin = profile.id, admin_user(db)
+    source_url, source_phone = profile.source_url, profile.source_phone
+    assert source_url is not None and source_phone is not None
     blocklist = db.scalar(select(func.count()).select_from(ImportBlocklist))
     claims.approve(db, admin, claim.id, duplicate=True, note=None)
     db.expire_all()
     assert db.get(MasterProfile, profile_id) is None
     assert db.get(MasterProfile, own.id).call_count == 7  # type: ignore[union-attr]
     assert claim_rows(db, profile_id) == []  # gone with the profile
-    assert db.scalar(select(func.count()).select_from(ImportBlocklist)) == blocklist
+    # R-030: the listing's URL and phone are blocklisted (the person is on the site).
+    assert db.scalar(select(func.count()).select_from(ImportBlocklist)) == blocklist + 2  # type: ignore[operator]
+    hashes = set(db.scalars(select(ImportBlocklist.value_sha256)))
+    assert imports.blocklist_hmac("source_url", source_url) in hashes
+    assert imports.blocklist_hmac("phone", source_phone) in hashes
     acts = logged(db)
     assert ("approve_claim_duplicate", admin.id, "profile_claim") in acts
     assert ("delete_profile", admin.id, "master_profile") in acts
     results = {(p["user_id"], p["result"]) for p in jobs_of(db, "claim_result")}
     assert results == {(owner.id, "merged"), (other.id, "rejected")}
+
+
+def _merged(db: Session) -> tuple[User, str, str]:
+    """A user with a real profile whose claim on an import was approved as a duplicate; the
+    import's source URL and phone (the user's verified phone differs)."""
+    owner, _ = fs.master(db, cities=("dushanbe",))
+    profile, phone = an_import(db)
+    url = profile.source_url
+    assert url is not None and owner.phone != phone
+    claims.start(db, owner, profile.id)
+    [claim] = claim_rows(db, profile.id)
+    claims.approve(db, admin_user(db), claim.id, duplicate=True)
+    db.flush()
+    return owner, url, phone
+
+
+def _preview(db: Session, *lines: str) -> list[tuple[str, str | None]]:
+    batch = imports.preview(db, admin_user(db), "again.csv", csv_bytes(*lines))
+    return [
+        (r.status, r.error_code)
+        for r in db.scalars(
+            select(ImportRow).where(ImportRow.batch_id == batch.id).order_by(ImportRow.id)
+        )
+    ]
+
+
+def test_a_merged_listing_is_never_imported_again(db: Session) -> None:
+    """Review I2: the same URL or the same phone in a later import is refused."""
+    _, url, phone = _merged(db)
+    assert _preview(db, line(url=url), line(phone=phone)) == [("blocked", "blocklist")] * 2
+
+
+def test_a_merged_listing_stays_blocked_after_the_account_is_deleted(db: Session) -> None:
+    from app.services import accounts
+    from app.services.storage import get_storage as storage
+
+    owner, url, phone = _merged(db)
+    accounts.delete_account(db, storage(), owner)
+    db.flush()
+    assert _preview(db, line(url=url), line(phone=phone)) == [("blocked", "blocklist")] * 2
+
+
+def test_a_merge_fails_closed_without_the_blocklist_secret(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.core.config import get_settings
+
+    owner, _ = fs.master(db, cities=("dushanbe",))
+    profile, _ = an_import(db)
+    claims.start(db, owner, profile.id)
+    [claim] = claim_rows(db, profile.id)
+    admin = admin_user(db)
+    monkeypatch.setenv("BLOCKLIST_SECRET", "")
+    get_settings.cache_clear()
+    with pytest.raises(ClaimError) as exc:
+        claims.approve(db, admin, claim.id, duplicate=True)
+    assert exc.value.code == "no_secret"
+    assert fresh(db, profile).id == profile.id
+    assert claim_rows(db, profile.id)[0].status == "pending"
 
 
 def test_duplicate_needs_an_own_profile(db: Session) -> None:
@@ -803,6 +868,49 @@ def test_a_match_on_the_page_hands_over_and_shows_the_calls(web: TestClient, db:
     assert fresh(db, profile).user_id == user.id
 
 
+def test_a_transfer_on_the_page_rotates_the_session_and_keeps_the_sign_in_time(
+    web: TestClient, db: Session
+) -> None:
+    """Review M1: becoming the owner of a profile is a privilege change (R-011)."""
+    from datetime import timedelta
+
+    from sqlalchemy import text
+
+    from app.core.security import hash_token
+    from app.models import AuthSession
+
+    profile, phone = an_import(db)
+    user = as_user(web, db, person(db, phone))
+    old = web.cookies.get(SITE_COOKIE)
+    assert old is not None
+    signed_in = utcnow() - timedelta(hours=1)
+    db.execute(
+        text("UPDATE auth_sessions SET created_at = :t WHERE user_id = :u"),
+        {"t": signed_in, "u": user.id},
+    )
+    db.commit()
+    r = web.post(f"/m/{profile.slug}/claim", data=form())
+    assert r.status_code == 303 and fresh(db, profile).user_id == user.id
+    assert "mc_session=" in r.headers["set-cookie"] and "mc_csrf=" in r.headers["set-cookie"]
+    rotated = r.headers["set-cookie"].split("mc_session=")[1].split(";")[0]
+    assert rotated and rotated != old
+    db.expire_all()
+    by_hash = {
+        s.token_hash: s
+        for s in db.scalars(select(AuthSession).where(AuthSession.user_id == user.id))
+    }
+    assert hash_token(old) not in by_hash  # the old session ID is useless now
+    new = by_hash[hash_token(rotated)]
+    assert abs((new.created_at - signed_in).total_seconds()) < 1  # not made fresh
+
+
+def test_a_pending_claim_on_the_page_keeps_the_session(web: TestClient, db: Session) -> None:
+    profile, _ = an_import(db)
+    as_user(web, db, person(db, a_phone()))
+    r = web.post(f"/m/{profile.slug}/claim", data=form())
+    assert r.status_code == 303 and "mc_session=" not in r.headers.get("set-cookie", "")
+
+
 def test_a_mismatch_on_the_page_says_the_admin_will_check(web: TestClient, db: Session) -> None:
     profile, phone = an_import(db)
     as_user(web, db, person(db, a_phone()))
@@ -923,7 +1031,7 @@ def test_the_admin_approves_and_a_second_click_is_stale(
     assert r.status_code == 409 and "Это уже сделано" in r.text
 
 
-def test_the_admin_rejects_and_a_missing_claim_is_404(
+def test_the_admin_rejects_and_a_missing_claim_is_no_longer_pending(
     web: TestClient, db: Session, admin_web: User
 ) -> None:
     profile, phone, _, claim = a_pending(db)
@@ -931,7 +1039,25 @@ def test_the_admin_rejects_and_a_missing_claim_is_404(
     r = web.post(f"/admin/claims/{claim.id}/reject", data=form(note="нет"))
     assert r.status_code == 303 and r.headers["location"].endswith("done=claim_rejected")
     untouched(db, profile, phone)
-    assert web.post("/admin/claims/999999999/reject", data=form()).status_code == 404
+    r = web.post("/admin/claims/999999999/reject", data=form())
+    assert r.status_code == 409 and "Это уже сделано" in r.text
+
+
+@pytest.mark.parametrize("action", ["approve", "approve-duplicate", "reject"])
+def test_a_decision_after_the_claimant_deleted_the_account_is_a_friendly_409(
+    web: TestClient, db: Session, admin_web: User, action: str
+) -> None:
+    """Review M2: the admin had the list open while the claimant deleted their account (which
+    deletes their claims): the list comes back with "no longer pending", not a bare 404."""
+    from app.services import accounts
+
+    profile, phone, user, claim = a_pending(db)
+    accounts.delete_account(db, get_storage(), user)
+    db.commit()
+    r = web.post(f"/admin/claims/{claim.id}/{action}", data=form(note=""))
+    assert r.status_code == 409 and "Это уже сделано" in r.text
+    assert 'role="alert"' in r.text and f'id="claim-{claim.id}"' not in r.text  # the list
+    untouched(db, profile, phone)
 
 
 def test_a_site_user_cannot_reach_the_admin_claims(web: TestClient, db: Session) -> None:

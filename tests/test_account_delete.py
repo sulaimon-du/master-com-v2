@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import delete as delete_rows
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
@@ -898,3 +899,255 @@ def test_creating_a_master_profile_does_not_make_an_old_session_fresh(
     r = web.post("/account/delete", data=form(confirm="УДАЛИТЬ"))
     assert r.status_code == 303 and "notice=reauth" in r.headers["location"]
     assert fresh_user(db, p.user.id).deleted_at is None
+
+
+# --- lock order against chat (whole-branch review I1) ------------------------------------------
+
+
+def _waiting_on_a_lock(factory, pid: int) -> bool:  # type: ignore[no-untyped-def]
+    with factory() as s:
+        return bool(
+            s.scalar(
+                text("SELECT wait_event_type = 'Lock' FROM pg_stat_activity WHERE pid = :p"),
+                {"p": pid},
+            )
+        )
+
+
+def test_deletion_takes_the_clients_requests_before_the_user_row() -> None:
+    """Chat locks request → profile → users (FOR SHARE). Deletion must lock the client's
+    requests before the user row, or a chat send and a deletion on the same request deadlock.
+    T1 holds the request FOR SHARE as chat does; the deletion then waits on the request without
+    holding the user, so T1 can still take the user FOR SHARE; once T1 commits, the deletion
+    completes. Two real sessions; `lock_timeout` turns a wrong order into an error, not a hang."""
+    import threading
+
+    from app.core.db import get_sessionmaker
+
+    factory = get_sessionmaker()
+    with factory() as s:
+        town = fs.city_without_districts(s)
+        client = fs.user(s, name="Клиентка")
+        request = fs.post(s, client, city_id=town.id)
+        s.commit()
+        client_id, request_id = client.id, request.id
+    chatting = factory()
+    out: list[str] = []
+    pids: list[int] = []
+
+    def deleting() -> None:
+        try:
+            with factory() as s:
+                pids.append(s.scalar(text("SELECT pg_backend_pid()")))  # type: ignore[arg-type]
+                s.execute(text("SET LOCAL lock_timeout = '20s'"))
+                accounts.delete_account(s, get_storage(), s.get(User, client_id))  # type: ignore[arg-type]
+                s.commit()
+            out.append("ok")
+        except Exception as exc:
+            out.append(type(exc).__name__)
+
+    try:
+        chatting.execute(text("SET LOCAL lock_timeout = '5s'"))
+        chatting.execute(text("SELECT id FROM requests WHERE id = :r FOR SHARE"), {"r": request_id})
+        t = threading.Thread(target=deleting)
+        t.start()
+        for _ in range(200):  # until the deletion waits on the request T1 holds
+            if pids and _waiting_on_a_lock(factory, pids[0]):
+                break
+            t.join(timeout=0.05)
+        assert t.is_alive() and pids and _waiting_on_a_lock(factory, pids[0])
+        # Chat's next step: the users FOR SHARE. The deletion must not hold the client yet.
+        locked = chatting.execute(
+            text("SELECT id FROM users WHERE id = :u FOR SHARE"), {"u": client_id}
+        ).all()
+        assert len(locked) == 1
+        chatting.commit()
+        t.join(timeout=30)
+        assert out == ["ok"]  # no deadlock, no lock timeout
+        with factory() as s:
+            gone = s.get(User, client_id)
+            assert gone is not None and gone.deleted_at is not None
+            cancelled = s.get(JobRequest, request_id)
+            assert cancelled is not None and cancelled.status == "cancelled"
+    finally:
+        chatting.close()
+        with factory() as s:
+            s.execute(delete_rows(Job).where(Job.payload["request_id"].as_integer() == request_id))
+            s.execute(delete_rows(JobRequest).where(JobRequest.id == request_id))
+            s.execute(delete_rows(User).where(User.id == client_id))
+            s.commit()
+
+
+# --- profile creation against deletion (whole-branch review M5) --------------------------------
+
+
+def test_a_deleted_account_cannot_create_a_master_profile(db: Session) -> None:
+    from app.services import masters
+    from app.services.masters import BasicsInput, MasterError
+
+    p = person(db)
+    delete(db, p.user)
+    data = BasicsInput(
+        display_name="Зарина",
+        slug=f"z-{p.marker}",
+        headline=None,
+        experience_years=None,
+        is_available=True,
+    )
+    with pytest.raises(MasterError) as exc:
+        masters.create_profile(db, fresh_user(db, p.user.id), data)
+    assert exc.value.code == "inactive"
+    assert db.scalar(select(MasterProfile).where(MasterProfile.user_id == p.user.id)) is None
+
+
+def test_a_deletion_waits_for_a_profile_being_created_and_removes_it() -> None:
+    """Two real sessions: the profile insert holds the user FOR SHARE, the deletion waits for
+    it, then finds the new profile and deletes it (nothing is left owned by a deleted user)."""
+    import threading
+
+    from app.core.db import get_sessionmaker
+    from app.services import masters
+    from app.services.masters import BasicsInput
+
+    factory = get_sessionmaker()
+    with factory() as s:
+        user = fs.user(s, name="Будущий мастер")
+        s.commit()
+        user_id = user.id
+    creating = factory()
+    out: list[str] = []
+    pids: list[int] = []
+
+    def deleting() -> None:
+        try:
+            with factory() as s:
+                pids.append(s.scalar(text("SELECT pg_backend_pid()")))  # type: ignore[arg-type]
+                s.execute(text("SET LOCAL lock_timeout = '20s'"))
+                accounts.delete_account(s, get_storage(), s.get(User, user_id))  # type: ignore[arg-type]
+                s.commit()
+            out.append("ok")
+        except Exception as exc:
+            out.append(type(exc).__name__)
+
+    try:
+        masters.create_profile(
+            creating,
+            creating.get(User, user_id),  # type: ignore[arg-type]
+            BasicsInput(
+                display_name="Мастер",
+                slug=f"m-{uuid.uuid4().hex[:10]}",
+                headline=None,
+                experience_years=None,
+                is_available=True,
+            ),
+        )
+        creating.flush()
+        t = threading.Thread(target=deleting)
+        t.start()
+        for _ in range(200):
+            if pids and _waiting_on_a_lock(factory, pids[0]):
+                break
+            t.join(timeout=0.05)
+        assert t.is_alive() and pids and _waiting_on_a_lock(factory, pids[0])
+        creating.commit()
+        t.join(timeout=30)
+        assert out == ["ok"]
+        with factory() as s:
+            gone = s.get(User, user_id)
+            assert gone is not None and gone.deleted_at is not None
+            assert s.scalar(select(MasterProfile).where(MasterProfile.user_id == user_id)) is None
+    finally:
+        creating.close()
+        with factory() as s:
+            s.execute(delete_rows(MasterProfile).where(MasterProfile.user_id == user_id))
+            s.execute(delete_rows(User).where(User.id == user_id))
+            s.commit()
+
+
+# --- admin notes on the user's claims (whole-branch review M6, R-030) --------------------------
+
+
+def _claim_notes(db: Session, claim_ids: list[int]) -> dict[int, list[str | None]]:
+    from app.models import AdminAction
+
+    db.expire_all()
+    notes: dict[int, list[str | None]] = {}
+    for target, note in db.execute(
+        select(AdminAction.target_id, AdminAction.note)
+        .where(AdminAction.target_type == "profile_claim", AdminAction.target_id.in_(claim_ids))
+        .order_by(AdminAction.id)
+    ):
+        notes.setdefault(target, []).append(note)
+    return notes
+
+
+def test_admin_notes_on_the_users_claims_are_blanked_and_the_rows_kept(db: Session) -> None:
+    from app.models import ProfileClaim as Claim
+
+    admin = admin_user(db)
+    note = f"паспорт показал, {uuid.uuid4().hex[:8]}"
+    # A claim approved by an admin (the profile is now the user's) ...
+    p = person(db)
+    approved = imported(db, phone=a_phone())
+    claims.start(db, p.user, approved.id)
+    first = db.scalars(select(Claim.id).where(Claim.master_id == approved.id)).one()
+    claims.approve(db, admin, first, duplicate=False, note=note)
+    # ... and someone else's claim, rejected with a note: not the deleted user's, it stays.
+    other = fs.user(db, name="Другой")
+    other.phone, other.phone_verified_at = a_phone(), utcnow()
+    elsewhere = imported(db, phone=a_phone())
+    claims.start(db, other, elsewhere.id)
+    others = db.scalars(select(Claim.id).where(Claim.master_id == elsewhere.id)).one()
+    claims.reject(db, admin, others, note=note)
+    db.flush()
+    assert _claim_notes(db, [first, others]) == {first: [note], others: [note]}
+    delete(db, fresh_user(db, p.user.id))
+    assert _claim_notes(db, [first, others]) == {first: [None], others: [note]}
+
+
+def test_admin_notes_on_a_merged_claim_are_blanked_too(db: Session) -> None:
+    """A merge deletes the claim with the imported profile; the `claim_result` notice still
+    names the claimant, so the note is found and blanked on deletion."""
+    from app.models import ProfileClaim as Claim
+
+    owner, _ = fs.master(db, cities=("dushanbe",))
+    profile = imported(db, phone=a_phone())
+    claims.start(db, owner, profile.id)
+    claim_id = db.scalars(select(Claim.id).where(Claim.master_id == profile.id)).one()
+    note = f"это он, {uuid.uuid4().hex[:8]}"
+    claims.approve(db, admin_user(db), claim_id, duplicate=True, note=note)
+    db.flush()
+    assert db.get(Claim, claim_id) is None
+    assert _claim_notes(db, [claim_id]) == {claim_id: [note]}
+    delete(db, fresh_user(db, owner.id))
+    assert _claim_notes(db, [claim_id]) == {claim_id: [None]}
+
+
+# --- the anonymised master's name in the viewer's language (whole-branch review M3) -----------
+
+
+def test_a_deleted_master_is_named_in_the_viewers_language(
+    web: TestClient, db: Session, town
+) -> None:  # type: ignore[no-untyped-def]
+    p = person(db)
+    profile = own_profile(db, p, town.id)
+    client = fs.user(db, name="Клиентка")
+    w = work(db, client, p.user, profile, town.id)
+    as_user(web, db, p.user)
+    assert web.post("/account/delete", data=form(confirm="УДАЛИТЬ")).status_code == 303
+    db.expire_all()
+    kept = db.get(MasterProfile, profile.id)
+    assert kept is not None and kept.display_name == ""  # nothing in Russian is stored
+    as_user(web, db, client)
+    web.cookies.set("mc_lang", "tg")
+    for url in (
+        f"/requests/{w.chosen.id}",  # the chosen master's card
+        f"/requests/{w.request.id}",  # the chat list on the client's request
+        f"/requests/{w.request.id}/chat/{profile.id}",
+    ):
+        r = web.get(url)
+        assert r.status_code == 200, url
+        assert "Корбари нестшуда" in r.text, url
+        assert "Удалённый пользователь" not in r.text, url
+    web.cookies.set("mc_lang", "ru")
+    assert "Удалённый пользователь" in web.get(f"/requests/{w.chosen.id}").text

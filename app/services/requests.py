@@ -574,7 +574,14 @@ def responses_for_client(db: Session, user: User, request_id: int) -> list[Clien
         else or_(_MASTER_AVAILABLE, JobResponse.master_id == request.chosen_master_id)
     )
     rows = db.execute(
-        _with_master(select(JobResponse, MasterProfile, _MASTER_AVAILABLE.label("available")))
+        _with_master(
+            select(
+                JobResponse,
+                MasterProfile,
+                _MASTER_AVAILABLE.label("available"),
+                User.deleted_at.is_not(None).label("gone"),
+            )
+        )
         .where(JobResponse.request_id == request.id, listed)
         .order_by(JobResponse.updated_at.desc(), JobResponse.id.desc())
     ).all()
@@ -587,6 +594,7 @@ def responses_for_client(db: Session, user: User, request_id: int) -> list[Clien
             master_id=profile.id,
             slug=profile.slug,
             display_name=profile.display_name,
+            master_deleted=gone,
             avatar_url=storage.url(profile.avatar_key) if profile.avatar_key else None,
             headline=profile.headline,
             published=available and profile.published_at is not None,
@@ -606,7 +614,7 @@ def responses_for_client(db: Session, user: User, request_id: int) -> list[Clien
             chosen=request.chosen_master_id == profile.id,
             choosable=can_choose and available,
         )
-        for response, profile, available in rows
+        for response, profile, available, gone in rows
     ]
 
 

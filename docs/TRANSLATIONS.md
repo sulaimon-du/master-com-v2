@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**966 texts, 870 drafts to check.**
+**968 texts, 872 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -120,6 +120,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.claim.err.hidden` | Анкета скрыта: сначала покажите её снова. | Анкета пинҳон аст: аввал онро боз нишон диҳед. | draft |
 | `admin.claim.err.inactive` | Аккаунт пользователя заблокирован или удалён. | Аккаунти корбар баста ё нест карда шудааст. | draft |
 | `admin.claim.err.no_profile` | У пользователя нет своего профиля: выберите «Передать профиль». | Корбар профили худро надорад: «Профилро супоридан»-ро интихоб кунед. | draft |
+| `admin.claim.err.no_secret` | Объединение выключено: на сервере не задан BLOCKLIST_SECRET, а без него анкету нельзя занести в стоп-лист. Попробуйте позже. | Муттаҳидсозӣ хомӯш аст: дар сервер BLOCKLIST_SECRET муқаррар нашудааст ва бе он анкетаро ба рӯйхати манъ ворид кардан мумкин нест. Баъдтар кӯшиш кунед. | draft |
 | `admin.claim.err.phone_unverified` | Номер пользователя больше не подтверждён: передать профиль нельзя. | Рақами корбар дигар тасдиқшуда нест: профилро супоридан мумкин нест. | draft |
 | `admin.claim.err.rate_limited` | Слишком много действий. Попробуйте позже. | Амалҳои зиёд. Баъдтар кӯшиш кунед. | draft |
 | `admin.claim.err.removal_pending` | По анкете ждёт решения запрос на удаление данных: сначала решите его. | Барои анкета дархости нест кардани маълумот интизори қарор аст: аввал онро ҳал кунед. | draft |
@@ -514,6 +515,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `master.err.exists` | Анкета уже создана. | Анкета аллакай сохта шудааст. | draft |
 | `master.err.experience` | Опыт: от 0 до 60 лет. | Таҷриба: аз 0 то 60 сол. | draft |
 | `master.err.headline` | Не больше 80 символов. | На зиёда аз 80 аломат. | draft |
+| `master.err.inactive` | Этот аккаунт удалён или заблокирован: анкету создать нельзя. | Ин аккаунт нест ё баста шудааст: анкета сохтан мумкин нест. | draft |
 | `master.err.instagram` | Instagram: до 30 символов, латиница, цифры, точка и подчёркивание. | Instagram: то 30 аломат, ҳарфи лотинӣ, рақам, нуқта ва зерхат. | draft |
 | `master.err.limit` | Выбрано больше, чем разрешено. | Аз меъёр зиёд интихоб шудааст. | draft |
 | `master.err.name` | Укажите имя, до 80 символов. | Ном нависед, то 80 аломат. | draft |

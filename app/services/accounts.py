@@ -1,18 +1,23 @@
 """«Удалить аккаунт»: a user deletes their own account (spec Part 1; builder answers 1, 3, 4, 7
 and 11; BRIEF §7; Review Focus 2).
 
-One transaction, in the shared lock order (`imports.lock`, then the user's master profile, then
-the user row). Afterwards nothing personal of the user is left in any row:
+One transaction, in the shared lock order: `imports.lock`, then the user's master profile, then
+every request of the user as a client (by id), then the user row. Chat locks request → profile
+→ users, so the requests must come before the user, or the two deadlock (review I1). A profile
+`masters.create_profile` committed while this waited for the user row is looked up again after
+it (review M5). Afterwards nothing personal of the user is left in any row:
 
 - `users`: name, email, password, phone, Telegram and Google ids are cleared and `deleted_at`
   is set; the row stays so reviews, chats and requests keep their links and show «Удалённый
   пользователь». Sessions (site and admin), one-time tokens, Google flows and claims, Telegram
-  sign-ins, notification switches, the user's «Это я» claims and support threads are deleted.
+  sign-ins, notification switches, the user's «Это я» claims and support threads are deleted;
+  the admins' notes on those claims are blanked in the audit log, whose rows stay (R-030).
 - Master profile (answer 3): deleted with its portfolio, areas, specialties and search row if
   it has no responses, reviews, chat threads and was never chosen; otherwise anonymised —
-  «Удалённый пользователь», a random slug, no texts, contacts, avatar, source link, portfolio,
-  areas or specialties; unpublished and hidden — so other people's reviews and requests stay
-  whole (their responses stay, without the message). "Remove my data" requests about the
+  an empty name, a random slug, no texts, contacts, avatar, source link, portfolio, areas or
+  specialties; unpublished and hidden — so other people's reviews and requests stay whole
+  (their responses stay, without the message). Pages call it «Удалённый пользователь» in the
+  viewer's language, from the owner's `deleted_at`. "Remove my data" requests about the
   profile lose their contact and message. Before that the HMACs of the verified phone and
   (for a claimed import) the source URL, as stored if it no longer canonicalises, go to the
   import blocklist (answer 4); without BLOCKLIST_SECRET the deletion is refused
@@ -37,12 +42,14 @@ from sqlalchemy.orm import Session
 
 from app.core.time import utcnow
 from app.models import (
+    AdminAction,
     AuthSession,
     AuthToken,
     ChatMessage,
     ChatThread,
     DataRemovalRequest,
     GoogleClaim,
+    Job,
     JobRequest,
     JobResponse,
     MasterArea,
@@ -70,8 +77,10 @@ log = logging.getLogger(__name__)
 AccountCode = Literal["inactive", "admin", "try_later"]
 FileKind = Literal["avatar", "portfolio", "request"]
 
-# Shown instead of the name of an anonymised master profile (the column is NOT NULL).
-DELETED_NAME = "Удалённый пользователь"
+# The name of an anonymised master profile (the column is NOT NULL). Pages never show it: they
+# render `chat.deleted_user` (or `admin.deleted_user`) from the owner's `deleted_at`, in the
+# viewer's language (review M3).
+DELETED_NAME = ""
 
 
 class AccountError(Exception):
@@ -259,6 +268,26 @@ def _clear_requests(db: Session, user: User, files: DeletedFiles) -> None:
 # --- the account ------------------------------------------------------------------------------
 
 
+def _blank_claim_notes(db: Session, user: User) -> None:
+    """R-030: an admin's note on one of the user's «Это я» claims may name them or their phone.
+    The audit rows stay; their notes go. The user's claims are the rows still there plus, for a
+    claim deleted with its profile (a merge, a removal), the `claim_result` notice, which names
+    the claimant and is never purged (its dedupe key stops a second send)."""
+    rows = select(ProfileClaim.id).where(ProfileClaim.user_id == user.id)
+    notices = select(Job.payload["claim_id"].as_integer()).where(
+        Job.kind == "claim_result", Job.payload["user_id"].as_integer() == user.id
+    )
+    db.execute(
+        update(AdminAction)
+        .where(
+            AdminAction.target_type == "profile_claim",
+            or_(AdminAction.target_id.in_(rows), AdminAction.target_id.in_(notices)),
+        )
+        .values(note=None)
+        .execution_options(synchronize_session=False)
+    )
+
+
 def _forget_account(db: Session, user: User) -> None:
     uid = user.id
     if user.telegram_id is not None:
@@ -288,6 +317,15 @@ def delete_account(db: Session, storage: Storage, user: User) -> DeletedFiles:
         .with_for_update()
         .execution_options(populate_existing=True)
     )
+    # Before the user row (chat's order is request → profile → users). `_clear_requests` selects
+    # again after the user lock, which also catches a request `create_request` committed while
+    # it held the user FOR SHARE.
+    db.scalars(
+        select(JobRequest.id)
+        .where(JobRequest.client_id == user.id)
+        .order_by(JobRequest.id)
+        .with_for_update()
+    ).all()
     locked = db.get(User, user.id, with_for_update=True, populate_existing=True)
     if locked is None:
         raise AccountError("inactive")
@@ -295,6 +333,15 @@ def delete_account(db: Session, storage: Storage, user: User) -> DeletedFiles:
     code = refusal(user)
     if code is not None:
         raise AccountError(code)
+    if profile is None:
+        # `masters.create_profile` holds the user FOR SHARE: one that committed while this
+        # waited for the user row is seen only now (review M5).
+        profile = db.scalar(
+            select(MasterProfile)
+            .where(MasterProfile.user_id == user.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
     files = DeletedFiles(storage)
     if profile is not None:
         try:
@@ -304,6 +351,7 @@ def delete_account(db: Session, storage: Storage, user: User) -> DeletedFiles:
             raise AccountError("try_later") from None
         _blocklist(db, user, profile)
     _clear_requests(db, user, files)  # while the user is still active (close_request checks)
+    _blank_claim_notes(db, user)  # before the claims go (with the profile or the account)
     if profile is not None:
         _remove_profile(db, profile, files)
     _forget_account(db, user)
