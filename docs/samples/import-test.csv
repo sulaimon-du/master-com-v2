@@ -1,0 +1,7 @@
+name,specialty,city,district,phone,source_url
+Тестов Фаррух,plitochnik,dushanbe,sino,+992 00 000 0001,https://example.com/ustoiman-test/1
+Тестов Бахром,elektrik,dushanbe,firdavsi,+992 00 000 0002,https://example.com/ustoiman-test/2
+Тестова Нилуфар,malyar,vahdat,,+992 00 000 0003,https://example.com/ustoiman-test/3
+Тестов Карим,santekhnik,hisor,,+992 00 000 0004,https://www.example.com/ustoiman-test/4?utm_source=x
+Тестов Дубль,plitochnik,dushanbe,sino,+992 00 000 0001,https://example.com/ustoiman-test/5
+Тестов Ошибка,neizvestnaya-specialnost,dushanbe,,+992 00 000 0006,http://example.com/ustoiman-test/6
