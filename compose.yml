@@ -19,6 +19,7 @@ services:
   web:
     build: .
     # Every service reads .env, so the site and the worker share SECRET_KEY and ADMIN_CODE_SECRET.
+    # BLOCKLIST_SECRET is read only by the site (import, "Remove my data"); the worker ignores it.
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://mc:mc@db:5432/mastercom

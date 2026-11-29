@@ -275,10 +275,18 @@ def _has_verified_phone(user: User | None) -> bool:
     return user is not None and user.phone is not None and user.phone_verified_at is not None
 
 
+def is_unclaimed_import(master: MasterProfile) -> bool:
+    """Imported and not claimed yet: published without an owner (R-015)."""
+    return master.user_id is None and master.origin == "import"
+
+
 def missing_for_publish(db: Session, master: MasterProfile) -> list[Missing]:
+    """What keeps the profile off the site. An unclaimed import needs no owner and no verified
+    phone (it shows its source phone behind "Call", R-016), only specialties and an area."""
     user = _owner(db, master)
+    unclaimed = is_unclaimed_import(master)
     missing: list[Missing] = []
-    if not _has_verified_phone(user):
+    if not unclaimed and not _has_verified_phone(user):
         missing.append("phone")
     if not db.scalar(select(func.count()).where(MasterSpecialty.master_id == master.id)):
         missing.append("specialty")
@@ -286,7 +294,7 @@ def missing_for_publish(db: Session, master: MasterProfile) -> list[Missing]:
         missing.append("area")
     if master.hidden_at is not None:
         missing.append("hidden")
-    if user is None or not is_active(user):
+    if not unclaimed and (user is None or not is_active(user)):
         missing.append("inactive")
     return missing
 

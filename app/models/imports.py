@@ -1,17 +1,21 @@
 """Imported profiles: claiming, "Remove my data" and the re-import blocklist (R-015, R-016)."""
 
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -20,6 +24,8 @@ from app.models.common import CreatedAt, IdPk, one_of, phone_ok
 CLAIM_STATUSES = ("pending", "approved", "rejected")
 REMOVAL_STATUSES = ("pending", "done", "rejected")
 BLOCKLIST_KINDS = ("phone", "source_url")
+IMPORT_BATCH_STATUSES = ("preview", "confirmed", "discarded")
+IMPORT_ROW_STATUSES = ("ok", "error", "blocked", "duplicate")
 
 
 class ProfileClaim(IdPk, CreatedAt, Base):
@@ -93,4 +99,52 @@ class ImportBlocklist(IdPk, CreatedAt, Base):
         CheckConstraint(one_of("kind", BLOCKLIST_KINDS), name="kind"),
         CheckConstraint("value_sha256 ~ '^[0-9a-f]{64}$'", name="value_sha256_hex"),
         UniqueConstraint("kind", "value_sha256"),
+    )
+
+
+class ImportBatch(IdPk, CreatedAt, Base):
+    """One uploaded CSV of masters (spec Part 4): previewed first, then confirmed or discarded."""
+
+    __tablename__ = "import_batches"
+
+    admin_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), index=True)
+    status: Mapped[str] = mapped_column(String(10), server_default="preview")
+    # The uploaded file's name, for the admin's eyes only; never used as a path.
+    filename: Mapped[str] = mapped_column(String(255))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint(one_of("status", IMPORT_BATCH_STATUSES), name="status"),
+        CheckConstraint("(status = 'preview') = (resolved_at IS NULL)", name="resolved_at"),
+    )
+
+
+class ImportRow(IdPk, Base):
+    """One CSV line of a batch and what the preview (then the confirm) made of it.
+
+    `data` holds the cleaned row only while the batch waits; confirm and discard clear it, so
+    the batch keeps no copy of people's data. A blocked row never stores any (R-015).
+    """
+
+    __tablename__ = "import_rows"
+
+    # Indexed by the unique (batch_id, line_no).
+    batch_id: Mapped[int] = mapped_column(ForeignKey("import_batches.id", ondelete="CASCADE"))
+    line_no: Mapped[int] = mapped_column(Integer)
+    # none_as_null: Python None is SQL NULL (not JSON null), so the CHECK and the purge hold.
+    data: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    status: Mapped[str] = mapped_column(String(10))
+    error_code: Mapped[str | None] = mapped_column(String(20))
+    # The profile this row created at confirm; NULL again once that profile is removed.
+    master_id: Mapped[int | None] = mapped_column(
+        ForeignKey("master_profiles.id", ondelete="SET NULL"), index=True
+    )
+
+    __table_args__ = (
+        CheckConstraint(one_of("status", IMPORT_ROW_STATUSES), name="status"),
+        CheckConstraint("line_no >= 2", name="line_no"),
+        CheckConstraint("(status = 'ok') = (error_code IS NULL)", name="error_code"),
+        CheckConstraint("status <> 'blocked' OR data IS NULL", name="blocked_has_no_data"),
+        CheckConstraint("master_id IS NULL OR status = 'ok'", name="master_only_when_ok"),
+        UniqueConstraint("batch_id", "line_no"),
     )

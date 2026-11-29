@@ -1,6 +1,6 @@
 # Data model (v1)
 
-Weeks 2–3. Source: `app/models/`. Migrations: `migrations/versions/*_0002_data_model.py` (data model), `*_0003_auth.py` and `*_0004_google_claims.py` and `*_0005_telegram.py` (sign-in), `*_0006_search.py` (search index, week 7), `*_0007_requests_jobs.py` (request lifecycle and jobs, weeks 8–9), `*_0008_admin.py` (admin panel, week 10). Choices not in the brief: R-018, R-019.
+Weeks 2–3. Source: `app/models/`. Migrations: `migrations/versions/*_0002_data_model.py` (data model), `*_0003_auth.py` and `*_0004_google_claims.py` and `*_0005_telegram.py` (sign-in), `*_0006_search.py` (search index, week 7), `*_0007_requests_jobs.py` (request lifecycle and jobs, weeks 8–9), `*_0008_admin.py` (admin panel, week 10), `*_0011_import.py` (CSV import, week 10). Choices not in the brief: R-018, R-019.
 
 Conventions: `bigint` identity keys (small `int` for reference tables); timestamps are `timestamptz`; status fields are short strings with a named CHECK (not Postgres ENUMs); constraint names follow `app/core/db.py`. Nothing user-facing is hard-deleted: moderation sets `hidden_at`, photo deletion sets `deleted_at` (undo), account deletion clears personal columns and sets `users.deleted_at`. The one hard delete is "Remove my data" on an unclaimed profile: it takes the profile's complaints, claims, specialties, areas and portfolio with it (unclaimed profiles have no responses or reviews).
 
@@ -25,7 +25,9 @@ Conventions: `bigint` identity keys (small `int` for reference tables); timestam
 | `support_threads`, `support_messages` | "Ask a question" (BRIEF §4.12a) | thread belongs to a user **or** a guest email; closed ⇔ `closed_at` |
 | `profile_claims` | "This is me" on imported profiles | one pending claim per user and profile |
 | `data_removal_requests` | "Remove my data" | resolved ⇔ `resolved_at`; `resolved_by_id` (the admin) and `resolution_note` record the decision (week 10) |
-| `import_blocklist` | Never re-import removed people | only HMAC-SHA256 hex values (keyed with a server secret), unique per kind |
+| `import_blocklist` | Never re-import removed people | only HMAC-SHA256 hex values (keyed with `BLOCKLIST_SECRET`, never rotated, message `blocklist:<kind>:<canonical value>`), unique per kind |
+| `import_batches` | One uploaded CSV of masters (week 10) | status `preview` / `confirmed` / `discarded`; decided ⇔ `resolved_at`; the admin who uploaded it |
+| `import_rows` | One CSV line of a batch | status `ok` / `error` / `blocked` / `duplicate`; `ok` ⇔ no `error_code`; a `blocked` row never holds `data`; `master_id` (the created profile, SET NULL when it is removed) only on `ok`; unique (batch, line); `data` (cleaned row) is cleared when the batch is confirmed or discarded |
 | `auth_sessions` | Signed-in browsers (week 3, R-019) | only the SHA-256 of the session ID is stored; cascades with the user; `kind` `site` (default) or `admin` (the separate admin-panel session, week 10) |
 | `admin_login_challenges` | Admin sign-in waiting for the Telegram code (week 10) | `attempts` 0–5 (default 0); the code is kept only as an HMAC-SHA256 hex in `code_hmac` (null until the worker sends it), `code_key_fp` the first 8 hex of HMAC(key, "fp") of the key used (not secret; tells a key mismatch from a wrong code); `expires_at` and `used_at` make it short-lived and single-use; index (admin, created_at); cascades with the user |
 | `admin_actions` | Audit log: one row per admin write, in the same transaction (week 10); `admin_id` NULL for a system action (automatic hide) | `action` not blank; `target_type` one of `user`, `master_profile`, `request`, `review`, `chat_message`, `complaint`, `removal_request`, `import_batch` with `target_id`; index on `created_at`; no cascade from the admin |

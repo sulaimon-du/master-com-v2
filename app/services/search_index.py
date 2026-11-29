@@ -45,10 +45,13 @@ def _has_public_photos(db: Session, master: MasterProfile) -> bool:
 
 
 def _is_visible(master: MasterProfile, owner: User | None) -> bool:
+    if master.published_at is None or master.hidden_at is not None:
+        return False
+    if master.user_id is None:
+        # Unclaimed imports are public with their label (R-015); no other profile lacks a user.
+        return master.origin == "import"
     return (
-        master.published_at is not None
-        and master.hidden_at is None
-        and owner is not None
+        owner is not None
         and owner.blocked_at is None
         and owner.deleted_at is None
         and owner.phone is not None

@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**783 texts, 687 drafts to check.**
+**865 texts, 769 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -51,9 +51,13 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `account.telegram_not_linked` | не привязан | пайваст нашудааст | draft |
 | `account.telegram_unavailable` | Вход через Telegram сейчас недоступен. | Воридшавӣ бо Telegram ҳоло дастрас нест. | draft |
 | `account.title` | Аккаунт | Ҳисоб | approved |
+| `admin.action.approve_removal` | Данные удалены по запросу | Маълумот бо дархост нест карда шуд | draft |
 | `admin.action.auto_hide_removal_request` | Профиль скрыт автоматически: запрос на удаление данных | Профил худкор пинҳон шуд: дархости нест кардани маълумот | draft |
 | `admin.action.auto_hide_wrong_number` | Профиль скрыт автоматически: жалоба «чужой номер» | Профил худкор пинҳон шуд: шикояти «рақами бегона» | draft |
 | `admin.action.block_user` | Блокировка | Манъ кардан | draft |
+| `admin.action.confirm_import` | Импорт подтверждён | Воридот тасдиқ шуд | draft |
+| `admin.action.delete_profile` | Профиль удалён | Профил нест карда шуд | draft |
+| `admin.action.discard_import` | Импорт отменён | Воридот бекор карда шуд | draft |
 | `admin.action.dismiss_complaint` | Жалоба отклонена | Шикоят рад шуд | draft |
 | `admin.action.emergency_code` | Аварийный код входа | Рамзи фавқулоддаи воридшавӣ | draft |
 | `admin.action.grant` | Выданы права админа | Ҳуқуқи идоракунӣ дода шуд | draft |
@@ -61,6 +65,8 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.action.hide_profile` | Профиль скрыт | Профил пинҳон шуд | draft |
 | `admin.action.hide_request` | Заявка скрыта | Дархост пинҳон шуд | draft |
 | `admin.action.hide_review` | Отзыв скрыт | Шарҳ пинҳон шуд | draft |
+| `admin.action.preview_import` | Импорт загружен | Воридот бор карда шуд | draft |
+| `admin.action.reject_removal` | Запрос на удаление отклонён | Дархости нест кардан рад карда шуд | draft |
 | `admin.action.resolve_complaint` | Жалоба решена | Шикоят ҳал шуд | draft |
 | `admin.action.revoke` | Сняты права админа | Ҳуқуқи идоракунӣ гирифта шуд | draft |
 | `admin.action.unblock_user` | Разблокировка | Аз манъ баровардан | draft |
@@ -95,13 +101,18 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.deleted_user` | Удалённый пользователь | Корбари нестшуда | draft |
 | `admin.dismiss` | Отклонить | Рад кардан | draft |
 | `admin.done_blocked` | Пользователь заблокирован, все его сеансы завершены. | Корбар манъ шуд, ҳамаи сеансҳояш қатъ шуданд. | draft |
+| `admin.done_discarded` | Импорт отменён. | Воридот бекор карда шуд. | draft |
 | `admin.done_dismissed` | Жалоба отклонена. | Шикоят рад шуд. | draft |
 | `admin.done_hidden` | Скрыто. | Пинҳон шуд. | draft |
+| `admin.done_imported` | Импорт подтверждён. | Воридот тасдиқ шуд. | draft |
+| `admin.done_removal_approved` | Анкета удалена, телефон и ссылка заблокированы для импорта. | Анкета нест карда шуд, телефон ва истинод барои воридот манъ шуданд. | draft |
+| `admin.done_removal_rejected` | Запрос отклонён. | Дархост рад карда шуд. | draft |
 | `admin.done_resolved` | Жалоба решена. | Шикоят ҳал шуд. | draft |
 | `admin.done_unblocked` | Пользователь разблокирован. | Корбар аз манъ бароварда шуд. | draft |
 | `admin.done_unhidden` | Снова видно. | Боз намоён аст. | draft |
 | `admin.email` | Почта | Почта | draft |
 | `admin.error_bad_input` | Проверьте форму: заметка не длиннее 1000 знаков, отклонить можно только без скрытия и блокировки. | Шаклро санҷед: эзоҳ на зиёда аз 1000 аломат, рад кардан танҳо бе пинҳон ва манъ кардан мумкин аст. | draft |
+| `admin.error_claimed` | Анкету уже подтвердил мастер: удалить её отсюда нельзя. | Анкетаро усто аллакай тасдиқ кардааст: онро аз ин ҷо нест кардан мумкин нест. | draft |
 | `admin.error_generic` | Не получилось. Обновите страницу и попробуйте ещё раз. | Нашуд. Саҳифаро нав кунед ва боз кӯшиш кунед. | draft |
 | `admin.error_no_owner` | У этого профиля нет владельца: заблокировать некого. Скройте профиль. | Ин профил соҳиб надорад: касеро манъ кардан мумкин нест. Профилро пинҳон кунед. | draft |
 | `admin.error_protected` | Админа нельзя заблокировать здесь. Права снимаются через командную строку. | Идоракунандаро дар ин ҷо манъ кардан мумкин нест. Ҳуқуқ тавассути сатри фармон гирифта мешавад. | draft |
@@ -109,6 +120,49 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.find` | Найти | Ёфтан | draft |
 | `admin.hide` | Скрыть | Пинҳон кардан | draft |
 | `admin.hint_admin_cli` | Права админа меняются только командой python -m app.cli admin. | Ҳуқуқи идоракунӣ танҳо бо фармони python -m app.cli admin иваз мешавад. | draft |
+| `admin.import.back` | Ко всем файлам | Ба ҳамаи файлҳо | draft |
+| `admin.import.code.blocklist` | человек просил удалить свои данные | шахс хоҳиши нест кардани маълумоташро карда буд | draft |
+| `admin.import.code.city` | город не найден | шаҳр ёфт нашуд | draft |
+| `admin.import.code.columns` | не то число столбцов | шумораи сутунҳо нодуруст аст | draft |
+| `admin.import.code.district` | район не найден в этом городе | ноҳия дар ин шаҳр ёфт нашуд | draft |
+| `admin.import.code.in_file` | повтор в этом же файле | такрор дар ҳамин файл | draft |
+| `admin.import.code.name` | имя: 2–80 символов, с буквами | ном: 2–80 аломат, бо ҳарфҳо | draft |
+| `admin.import.code.phone` | нужен таджикский номер +992 | рақами тоҷикӣ +992 лозим аст | draft |
+| `admin.import.code.source_url` | нужна ссылка https | истиноди https лозим аст | draft |
+| `admin.import.code.specialty` | специальность не найдена | ихтисос ёфт нашуд | draft |
+| `admin.import.col.line` | Строка | Сатр | draft |
+| `admin.import.col.status` | Итог | Натиҷа | draft |
+| `admin.import.confirm` | Импортировать ({n}) | Ворид кардан ({n}) | draft |
+| `admin.import.created` | Создано профилей: {n} | Профилҳо сохта шуданд: {n} | draft |
+| `admin.import.decided` | Решение принято: данные строк уже стёрты. | Қарор қабул шуд: маълумоти сатрҳо аллакай пок карда шуд. | draft |
+| `admin.import.discard` | Отменить | Бекор кардан | draft |
+| `admin.import.dup.in_file` | повтор в этом же файле | такрор дар ҳамин файл | draft |
+| `admin.import.dup.phone` | номер уже есть на сайте | рақам аллакай дар сайт ҳаст | draft |
+| `admin.import.dup.source_url` | ссылка уже импортирована | истинод аллакай ворид шудааст | draft |
+| `admin.import.err.encoding` | Файл не в кодировке UTF-8. Сохраните его как «CSV UTF-8». | Файл дар рамзгузории UTF-8 нест. Онро ҳамчун «CSV UTF-8» нигоҳ доред. | draft |
+| `admin.import.err.format` | Файл не читается как CSV: проверьте кавычки. | Файл ҳамчун CSV хонда намешавад: нохунакҳоро санҷед. | draft |
+| `admin.import.err.header` | Первая строка должна содержать столбцы name, specialty, city, district, phone, source_url. | Сатри аввал бояд сутунҳои name, specialty, city, district, phone, source_url дошта бошад. | draft |
+| `admin.import.err.missing` | Выберите файл CSV. | Файли CSV-ро интихоб кунед. | draft |
+| `admin.import.err.rows` | В файле должно быть от 1 до {rows} строк с данными. | Дар файл бояд аз 1 то {rows} сатри маълумот бошад. | draft |
+| `admin.import.err.secret` | Импорт и удаление выключены: на сервере не задан BLOCKLIST_SECRET. | Воридот ва нест кардан хомӯш аст: дар сервер BLOCKLIST_SECRET муқаррар нашудааст. | draft |
+| `admin.import.err.size` | Файл больше 2 МБ. Разделите его на части. | Файл аз 2 МБ калонтар аст. Онро ба қисмҳо тақсим кунед. | draft |
+| `admin.import.err.stale` | Этот файл уже импортирован или отменён. Обновите страницу. | Ин файл аллакай ворид ё бекор шудааст. Саҳифаро нав кунед. | draft |
+| `admin.import.file` | Файл CSV | Файли CSV | draft |
+| `admin.import.intro` | CSV в UTF-8, до 2 МБ и {rows} строк, столбцы: name, specialty, city, district, phone, source_url. Сначала вы увидите проверку, потом подтвердите. | CSV дар UTF-8, то 2 МБ ва {rows} сатр, сутунҳо: name, specialty, city, district, phone, source_url. Аввал санҷишро мебинед, баъд тасдиқ мекунед. | draft |
+| `admin.import.none` | Файлов пока нет. | Ҳоло файл нест. | draft |
+| `admin.import.recent` | Последние файлы | Файлҳои охирин | draft |
+| `admin.import.recheck` | При подтверждении блок-лист и дубли проверяются ещё раз. | Ҳангоми тасдиқ рӯйхати манъ ва такрорҳо боз санҷида мешаванд. | draft |
+| `admin.import.row.blocked` | заблокировано | манъ шудааст | draft |
+| `admin.import.row.duplicate` | дубль | такрор | draft |
+| `admin.import.row.error` | ошибка | хато | draft |
+| `admin.import.row.ok` | готово | тайёр | draft |
+| `admin.import.rows` | строк: {n} | сатрҳо: {n} | draft |
+| `admin.import.status.confirmed` | импортирован | ворид шуд | draft |
+| `admin.import.status.discarded` | отменён | бекор шуд | draft |
+| `admin.import.status.preview` | ждёт решения | интизори қарор | draft |
+| `admin.import.summary` | Итог проверки | Натиҷаи санҷиш | draft |
+| `admin.import.upload` | Загрузить и проверить | Боркунӣ ва санҷиш | draft |
+| `admin.imports_title` | Импорт | Воридот | draft |
 | `admin.inactive` | выключена | хомӯш | draft |
 | `admin.master` | Мастер | Усто | draft |
 | `admin.master_reply` | Ответ мастера | Ҷавоби усто | draft |
@@ -144,6 +198,14 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.ref_specialty_synonyms` | Синонимы специальностей | Муродифҳои ихтисосҳо | draft |
 | `admin.reference_hint` | Только просмотр: справочники меняются в файлах app/seed/data и командой python -m app.seed. | Танҳо дидан: маълумотномаҳо дар файлҳои app/seed/data ва бо фармони python -m app.seed иваз мешаванд. | draft |
 | `admin.reference_title` | Справочники | Маълумотномаҳо | draft |
+| `admin.removal_approve` | Удалить анкету | Анкетаро нест кардан | draft |
+| `admin.removal_approve_hint` | Удаление необратимо: анкета, жалобы и заявки на неё исчезнут, а телефон и ссылка больше не импортируются. | Нест кардан бебозгашт аст: анкета, шикоятҳо ва дархостҳо дар бораи он нест мешаванд ва телефон ва истинод дигар ворид намешаванд. | draft |
+| `admin.removal_contact` | Контакт | Тамос | draft |
+| `admin.removal_gone` | уже удалён | аллакай нест карда шудааст | draft |
+| `admin.removal_reject` | Отклонить | Рад кардан | draft |
+| `admin.removals_empty` | Запросов нет. | Дархост нест. | draft |
+| `admin.removals_intro` | Ожидают решения: {count}. Сначала самые старые. | Интизори қарор: {count}. Аввал кӯҳнатаринҳо. | draft |
+| `admin.removals_title` | Удаление данных | Нест кардани маълумот | draft |
 | `admin.reporter` | Автор жалобы | Муаллифи шикоят | draft |
 | `admin.request` | Заявка | Дархост | draft |
 | `admin.request_title` | Заявка #{id} | Дархост #{id} | draft |
@@ -336,6 +398,11 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `home.step3_text` | Войдите на сайт, чтобы увидеть контакты мастера, и договоритесь напрямую. | Барои дидани тамосҳои уста ба сайт ворид шавед ва мустақиман мувофиқа кунед. | draft |
 | `home.step3_title` | Свяжитесь | Тамос гиред | draft |
 | `home.title` | Мастера Таджикистана | Устоҳои Тоҷикистон | draft |
+| `imported.call` | Позвонить | Занг задан | draft |
+| `imported.call_number` | Позвонить: {phone} | Занг задан: {phone} | draft |
+| `imported.contacts_note` | Номер взят из открытого источника и ещё не подтверждён мастером. | Рақам аз манбаи кушода гирифта шудааст ва ҳанӯз аз ҷониби усто тасдиқ нашудааст. | draft |
+| `imported.is_it_you` | Это ваша анкета? | Ин анкетаи шумост? | draft |
+| `imported.remove_link` | Удалить мои данные | Маълумоти маро нест кунед | draft |
 | `lang.ru` | Русский | Русский | approved |
 | `lang.tg` | Тоҷикӣ | Тоҷикӣ | approved |
 | `master.area_hint` | Выберите город целиком или отдельные районы. Нужен хотя бы один. | Тамоми шаҳр ё ноҳияҳои алоҳидаро интихоб кунед. Ақаллан як адад лозим аст. | draft |
@@ -437,6 +504,8 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `notifications.telegram_not_ready` | Telegram не привязан к аккаунту: уведомления в Telegram придут после привязки. | Telegram ба аккаунт пайваст нашудааст: огоҳиномаҳо дар Telegram пас аз пайвастшавӣ меоянд. | draft |
 | `notifications.title` | Уведомления | Огоҳиномаҳо | draft |
 | `notify.admin_alert` | Новая жалоба ждёт проверки. Откройте очередь жалоб в админке. | Шикояти нав интизори санҷиш аст. Навбати шикоятҳоро дар панели маъмур кушоед. | draft |
+| `notify.admin_alert.removal` | Новый запрос на удаление данных ждёт решения. Откройте список запросов в админке. | Дархости нави нест кардани маълумот интизори қарор аст. Рӯйхати дархостҳоро дар панели маъмур кушоед. | draft |
+| `notify.admin_alert.removal.subject` | Запрос на удаление данных на UstoiMan | Дархости нест кардани маълумот дар UstoiMan | draft |
 | `notify.admin_alert.subject` | Новая жалоба на UstoiMan | Шикояти нав дар UstoiMan | draft |
 | `notify.chat_message` | Новое сообщение по заявке «{summary}». | Паёми нав оид ба дархости «{summary}». | draft |
 | `notify.chat_message.subject` | Новое сообщение на UstoiMan | Паёми нав дар UstoiMan | draft |
@@ -513,6 +582,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `profile.since` | На сайте с {date} | Дар сомона аз {date} | draft |
 | `profile.specialties` | Специальности | Ихтисосҳо | draft |
 | `profile.unavailable` | Сейчас не принимает заказы | Ҳоло фармоиш қабул намекунад | draft |
+| `profile.unconfirmed` | Не подтверждено мастером | Аз ҷониби усто тасдиқ нашудааст | draft |
 | `profile.works` | Работы | Корҳо | draft |
 | `profile.works_empty` | Пока нет фото работ. | Ҳоло аксҳои корҳо нестанд. | draft |
 | `profile.works_owner_hint` | Добавьте первую коллекцию с фото работ в портфолио. | Аввалин коллексияро бо аксҳои корҳо ба портфолио илова кунед. | draft |
@@ -524,6 +594,18 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `register.sent_title` | Проверьте почту | Почтаи худро санҷед | approved |
 | `register.submit` | Создать аккаунт | Сохтани ҳисоб | approved |
 | `register.title` | Регистрация | Сабти ном | approved |
+| `removal.contact` | Как с вами связаться (необязательно) | Чӣ тавр бо шумо тамос гирем (ихтиёрӣ) | draft |
+| `removal.contact_hint` | Телефон, почта или Telegram, до 254 символов, одной строкой. | Телефон, почта ё Telegram, то 254 аломат, дар як сатр. | draft |
+| `removal.err.contact` | Контакт должен быть одной строкой не длиннее 254 символов. | Тамос бояд дар як сатр ва на зиёда аз 254 аломат бошад. | draft |
+| `removal.err.message` | Сообщение не должно быть длиннее 1000 символов. | Паём набояд аз 1000 аломат дарозтар бошад. | draft |
+| `removal.err.rate_limited` | С этого адреса сегодня отправлено слишком много запросов. Попробуйте завтра. | Аз ин суроға имрӯз дархостҳои зиёд фиристода шуданд. Пагоҳ кӯшиш кунед. | draft |
+| `removal.intro` | Анкета будет скрыта сразу, а после проверки удалена, и мы больше не добавим ваши данные. Контакт и сообщение необязательны: оставьте их, если хотите получить ответ. | Анкета дарҳол пинҳон мешавад ва пас аз санҷиш нест карда мешавад, ва мо маълумоти шуморо дигар илова намекунем. Тамос ва паём ихтиёрӣ мебошанд: агар ҷавоб гирифтан хоҳед, онҳоро гузоред. | draft |
+| `removal.message` | Сообщение (необязательно) | Паём (ихтиёрӣ) | draft |
+| `removal.message_hint` | До {max} символов. | То {max} аломат. | draft |
+| `removal.sent_text` | Анкета уже скрыта. Мы проверим запрос и удалим данные. | Анкета аллакай пинҳон аст. Мо дархостро санҷида, маълумотро нест мекунем. | draft |
+| `removal.sent_title` | Запрос отправлен | Дархост фиристода шуд | draft |
+| `removal.submit` | Отправить запрос | Фиристодани дархост | draft |
+| `removal.title` | Удалить мои данные | Нест кардани маълумоти ман | draft |
 | `report.back` | Назад | Бозгашт | draft |
 | `report.err.duplicate` | Ваша жалоба на это уже получена и ждёт проверки. Повторно отправлять её не нужно. | Шикояти шумо дар ин бора қабул шудааст ва интизори санҷиш аст. Бори дигар фиристодан лозим нест. | draft |
 | `report.err.own` | Нельзя пожаловаться на своё: свою заявку, свой отзыв или свой профиль. | Аз чизи худатон шикоят карда намешавад: дархости худ, шарҳи худ ё профили худ. | draft |

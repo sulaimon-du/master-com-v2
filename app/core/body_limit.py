@@ -37,6 +37,15 @@ REQUEST_UPLOAD_PATHS = (
 )
 
 
+# The admin's CSV upload (Task 10): the service refuses a file over 2 MB in words, so the body
+# cap is twice that plus framing; only a much bigger body gets this middleware's plain 413.
+# Not tied to UPLOADS_ENABLED (no image storage involved). Kept equal to imports.MAX_BYTES by a
+# test; not imported from there, so this module stays free of the services.
+IMPORT_CSV_BYTES = 2 * 1024 * 1024
+IMPORT_UPLOAD_PATH = "/admin/imports"
+IMPORT_REQUEST_CAP = 2 * IMPORT_CSV_BYTES + 64 * 1024
+
+
 def is_upload_path(path: str) -> bool:
     return any(path == p or path.startswith(p + "/") for p in UPLOAD_PATH_PREFIXES)
 
@@ -50,6 +59,8 @@ def is_request_upload_path(path: str) -> bool:
 
 
 def request_cap(path: str) -> int:
+    if path == IMPORT_UPLOAD_PATH:
+        return IMPORT_REQUEST_CAP
     # With uploads off the upload routes answer 404, so nobody gets to send them big bodies.
     if not get_settings().uploads_enabled:
         return DEFAULT_CAP

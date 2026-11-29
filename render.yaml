@@ -22,6 +22,10 @@ services:
       # Keys the admin sign-in code's HMAC (week 10); the bot service copies it (fromService).
       - key: ADMIN_CODE_SECRET
         generateValue: true
+      # Keys the re-import blocklist's HMACs (R-029); site only. Never regenerate it: the stored
+      # hashes would stop matching and removed people could be imported again.
+      - key: BLOCKLIST_SECRET
+        generateValue: true
       - key: DATABASE_URL
         sync: false # paste the Neon connection string in the Render dashboard
       - key: FORWARDED_ALLOW_IPS

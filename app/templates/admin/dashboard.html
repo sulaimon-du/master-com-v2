@@ -9,10 +9,10 @@
       <span class="text-sm text-muted">{{ t('admin.count_complaints') }}</span>
       <span class="text-3xl font-bold" data-count="complaints">{{ view.open_complaints }}</span>
     </a>
-    <div class="card grid gap-1">
+    <a class="card grid gap-1" href="{{ url_for('admin_removals').path }}">
       <span class="text-sm text-muted">{{ t('admin.count_removals') }}</span>
       <span class="text-3xl font-bold" data-count="removals">{{ view.pending_removals }}</span>
-    </div>
+    </a>
   </div>
   <h2 class="text-2xl">{{ t('admin.recent_actions') }}</h2>
   {% if view.actions %}

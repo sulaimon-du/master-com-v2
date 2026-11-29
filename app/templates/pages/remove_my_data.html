@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "partials/portfolio_forms.html" as pf with context %}
+{% block title %}{{ t('removal.title') }} · {{ app_name }}{% endblock %}
+{% block meta %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<section class="mx-auto grid max-w-xl gap-6">
+  <h1 class="text-4xl">{{ t('removal.title') }}</h1>
+  {% if name %}<p class="font-semibold break-words">{{ name }}</p>{% endif %}
+  <p class="text-muted">{{ t('removal.intro') }}</p>
+  {{ pf.error_notice(error) }}
+  <form method="post" action="{{ url_for('remove_my_data_submit', slug=slug).path }}" class="card grid gap-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="grid gap-1.5">
+      <label for="removal-contact" class="text-sm font-semibold">{{ t('removal.contact') }}</label>
+      <input id="removal-contact" name="contact" type="text" maxlength="{{ contact_max }}" autocomplete="tel" class="input" value="{{ contact }}" aria-describedby="removal-contact-hint">
+      <p id="removal-contact-hint" class="text-sm text-muted">{{ t('removal.contact_hint') }}</p>
+    </div>
+    <div class="grid gap-1.5">
+      <label for="removal-message" class="text-sm font-semibold">{{ t('removal.message') }}</label>
+      <textarea id="removal-message" name="message" rows="4" maxlength="{{ message_max }}" class="input" aria-describedby="removal-message-hint">{{ message }}</textarea>
+      <p id="removal-message-hint" class="text-sm text-muted">{{ t('removal.message_hint', max=message_max) }}</p>
+    </div>
+    <button class="btn btn-primary w-full sm:w-auto" type="submit">{{ t('removal.submit') }}</button>
+  </form>
+</section>
+{% endblock %}

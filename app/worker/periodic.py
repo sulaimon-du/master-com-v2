@@ -1,5 +1,5 @@
-"""The worker's timers (spec D6, PRODUCT_RULES C4/C5), the purge of expired sign-in rows
-and of finished timer jobs older than a week.
+"""The worker's timers (spec D6, PRODUCT_RULES C4/C5), the purge of expired sign-in rows,
+of finished timer jobs older than a week and of CSV import previews nobody decided in a week.
 
 `schedule` queues one job per timer and 10-minute window (dedupe key per window), so several
 workers, restarts or a CLI run never repeat a window. Each job's handler does the work in the
@@ -22,7 +22,7 @@ from app.models.admin import AdminLoginChallenge
 from app.models.auth import AuthSession, AuthToken, OAuthFlow, TelegramSignin
 from app.models.jobs import PERIODIC_KINDS, PURGE_AUTH, REQUEST_EXPIRY, REQUEST_STALE, Job
 from app.models.request import JobRequest
-from app.services import jobs
+from app.services import imports, jobs
 from app.services.auth import ADMIN_SESSION_IDLE, SESSION_IDLE
 
 WINDOW = timedelta(minutes=10)
@@ -167,6 +167,11 @@ def purge_timer_jobs(db: Session, now: datetime) -> int:
     return result.rowcount  # type: ignore[attr-defined, no-any-return]
 
 
+def purge_import_previews(db: Session, now: datetime) -> int:
+    """Delete import previews older than a week: they hold people's data from the file."""
+    return imports.purge_previews(db, now)
+
+
 def _run_expiry(db: Session, payload: dict[str, Any]) -> None:
     expire_requests(db, utcnow())
 
@@ -179,6 +184,7 @@ def _run_purge(db: Session, payload: dict[str, Any]) -> None:
     now = utcnow()
     purge_auth(db, now)
     purge_timer_jobs(db, now)
+    purge_import_previews(db, now)
 
 
 def install() -> None:

@@ -21,6 +21,7 @@
       <h2 class="text-xl"><a class="link" href="{{ url_for('master_profile', slug=m.slug).path }}">{{ hl(m.display_name) }}</a></h2>
       {% if m.headline %}<p class="text-muted">{{ hl(m.headline) }}</p>{% endif %}
       {% endif %}
+      {% if m.unclaimed %}<p class="text-sm text-muted">{{ t('profile.unconfirmed') }}</p>{% endif %}
     </div>
   </div>
   {% if specialties %}
@@ -36,7 +37,7 @@
   <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
     {% if m.area %}<span>{{ m.area }}</span>{% endif %}
     {% if m.rating is not none %}<span>{{ t('search.rating', rating='%.1f' % m.rating) }}</span>{% endif %}
-    <span>{{ t('profile.available') if m.is_available else t('profile.unavailable') }}</span>
+    {% if not m.unclaimed %}<span>{{ t('profile.available') if m.is_available else t('profile.unavailable') }}</span>{% endif %}
   </p>
 </article>
 {%- endmacro %}

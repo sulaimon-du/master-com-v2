@@ -1,7 +1,8 @@
 """Finding masters (spec D2, D3, D9, D11): filters, typo-tolerant free text, hints, counts.
 
 Every query reads `master_search` for visible rows and also joins the owner to re-check that the
-account is active, so a block written straight to the database hides the master at once.
+account is active, so a block written straight to the database hides the master at once. An
+unclaimed imported profile has no owner and is public with its label (R-015, R-016).
 Free text is transliterated to Latin words that are bound as parameters and matched with pg_trgm
 (`word <% document`); user input never becomes a LIKE pattern or a regular expression.
 """
@@ -14,7 +15,18 @@ from dataclasses import dataclass
 from typing import Any
 
 from psycopg.errors import QueryCanceled
-from sqlalchemy import ColumnElement, Select, any_, bindparam, case, distinct, func, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    and_,
+    any_,
+    bindparam,
+    case,
+    distinct,
+    func,
+    or_,
+    select,
+)
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from sqlalchemy.types import Text
@@ -212,19 +224,37 @@ def highlight(text: str, words: list[str]) -> list[Segment]:
 # --- visibility and counts --------------------------------------------------------------------
 
 
+# An imported profile nobody has claimed yet: public with the "not confirmed" label (R-015).
+UNCLAIMED = and_(MasterProfile.user_id.is_(None), MasterProfile.origin == "import")
+
+
 def _visible(stmt: Select[Any]) -> Select[Any]:
-    """Restrict to visible masters whose owner is active right now (defence in depth)."""
+    """Restrict to visible masters whose owner is active right now (defence in depth), or that
+    are unclaimed imports. `User` is outer-joined: its columns are NULL for an unclaimed one, so
+    a caller that needs an owner uses `_visible_owned`."""
     return (
         stmt.join(MasterProfile, MasterProfile.id == MasterSearch.master_id)
-        .join(User, User.id == MasterProfile.user_id)
+        .outerjoin(User, User.id == MasterProfile.user_id)
         .where(
             MasterSearch.is_visible,
             MasterProfile.published_at.is_not(None),
             MasterProfile.hidden_at.is_(None),
-            User.blocked_at.is_(None),
-            User.deleted_at.is_(None),
+            or_(
+                UNCLAIMED,
+                and_(
+                    MasterProfile.user_id.is_not(None),
+                    User.blocked_at.is_(None),
+                    User.deleted_at.is_(None),
+                ),
+            ),
         )
     )
+
+
+def _visible_owned(stmt: Select[Any]) -> Select[Any]:
+    """`_visible` limited to masters with an active owner: the feed, responses and anything else
+    that acts as the master. Unclaimed imports never respond (R-016)."""
+    return _visible(stmt).where(MasterProfile.user_id.is_not(None))
 
 
 def count_visible(
@@ -656,6 +686,7 @@ def _cards(
                 rating=float(row.rating_avg) if row.rating_avg is not None else None,
                 photos=photos[row.master_id],
                 is_available=row.is_available,
+                unclaimed=row.unclaimed,
             )
         )
     return cards
@@ -693,6 +724,7 @@ def _run(
                     MasterProfile.avatar_key,
                     MasterProfile.rating_avg,
                     MasterSearch.is_available,
+                    UNCLAIMED.label("unclaimed"),
                 ).select_from(MasterSearch)
             )
             .where(*conds)

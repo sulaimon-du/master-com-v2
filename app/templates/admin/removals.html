@@ -1,0 +1,39 @@
+{% extends "admin/panel.html" %}
+{% block title %}{{ t('admin.removals_title') }} · {{ app_name }}{% endblock %}
+{% block panel %}
+<section class="grid gap-4">
+  <h1 class="text-4xl">{{ t('admin.removals_title') }}</h1>
+  <p class="text-muted">{{ t('admin.removals_intro', count=view.total|string) }}</p>
+  {% if error %}<p role="alert" class="notice notice-error">{{ t(error) }}</p>{% endif %}
+  {% if view.items %}
+  <ul class="grid gap-3">
+    {% for r in view.items %}
+    <li id="removal-{{ r.id }}" class="card grid gap-3">
+      <div class="grid gap-1">
+        <span class="text-sm text-muted">#{{ r.id }} · {{ r.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
+        <p class="break-words">{{ t('admin.target.master_profile') }}:
+          {% if r.master_id %}<a class="link" href="{{ url_for('admin_profile', target_id=r.master_id).path }}">{{ r.master_name }}</a>{% else %}{{ t('admin.removal_gone') }}{% endif %}</p>
+        <p class="break-words">{{ t('admin.removal_contact') }}: {{ r.contact or '—' }}</p>
+        {% if r.message %}<p class="whitespace-pre-line break-words">{{ r.message }}</p>{% endif %}
+      </div>
+      <form method="post" action="{{ url_for('admin_removal_approve', removal_id=r.id).path }}" class="grid gap-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="page" value="{{ view.page }}">
+        <label for="note-{{ r.id }}" class="text-sm font-semibold">{{ t('admin.note') }}</label>
+        <textarea id="note-{{ r.id }}" name="note" rows="2" maxlength="1000" class="input"></textarea>
+        <div class="flex flex-wrap gap-2">
+          <button class="btn btn-primary" type="submit">{{ t('admin.removal_approve') }}</button>
+          <button class="btn btn-secondary" type="submit" formaction="{{ url_for('admin_removal_reject', removal_id=r.id).path }}">{{ t('admin.removal_reject') }}</button>
+        </div>
+        <p class="text-sm text-muted">{{ t('admin.removal_approve_hint') }}</p>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-muted">{{ t('admin.removals_empty') }}</p>
+  {% endif %}
+  {% set page = view.page %}{% set has_next = view.has_next %}
+  {% include "admin/_pager.html" %}
+</section>
+{% endblock %}
