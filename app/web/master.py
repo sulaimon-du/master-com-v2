@@ -215,7 +215,9 @@ def _create(request: Request, db: Session, user: User, form: BasicsForm) -> Resp
         raise
     # Creating the profile is a privilege change: new session ID and CSRF token, once (R-011).
     settings = get_settings()
-    raw = auth.open_session(db, user, replace=request.cookies.get(cookie_name(SESSION, settings)))
+    raw = auth.open_session(
+        db, user, replace=request.cookies.get(cookie_name(SESSION, settings)), signed_in=False
+    )
     response = _after("", "specialties")
     _attach_session(response, raw, settings)
     return response

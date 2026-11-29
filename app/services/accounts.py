@@ -12,8 +12,10 @@ the user row). Afterwards nothing personal of the user is left in any row:
   it has no responses, reviews, chat threads and was never chosen; otherwise anonymised —
   «Удалённый пользователь», a random slug, no texts, contacts, avatar, source link, portfolio,
   areas or specialties; unpublished and hidden — so other people's reviews and requests stay
-  whole. Before that the HMACs of the verified phone and (for a claimed import) the source URL
-  go to the import blocklist (answer 4); without BLOCKLIST_SECRET the deletion is refused
+  whole (their responses stay, without the message). "Remove my data" requests about the
+  profile lose their contact and message. Before that the HMACs of the verified phone and
+  (for a claimed import) the source URL, as stored if it no longer canonicalises, go to the
+  import blocklist (answer 4); without BLOCKLIST_SECRET the deletion is refused
   ("try later") and the admins are alerted.
 - Requests (answer 3): `open` and `master_chosen` ones are cancelled as the client would
   (`client_cancelled`; the chosen master is told); on every request the address, the client
@@ -39,6 +41,7 @@ from app.models import (
     AuthToken,
     ChatMessage,
     ChatThread,
+    DataRemovalRequest,
     GoogleClaim,
     JobRequest,
     JobResponse,
@@ -156,10 +159,8 @@ def _blocklist(db: Session, user: User, profile: MasterProfile) -> None:
     if profile.origin == "import" and profile.claimed_at is not None:
         values.append(("source_url", profile.source_url))
     for kind, value in values:
-        try:
-            imports.block(db, kind, value)
-        except ValueError:
-            log.warning("account deletion: a %s could not be blocklisted", kind)
+        # A stored value that no longer canonicalises is blocklisted as it is (never skipped).
+        imports.block(db, kind, value, raw_fallback=True)
 
 
 # --- the master profile -----------------------------------------------------------------------
@@ -177,6 +178,14 @@ def _portfolio_keys(db: Session, profile: MasterProfile) -> list[str]:
 def _remove_profile(db: Session, profile: MasterProfile, files: DeletedFiles) -> None:
     files.add("avatar", profile.avatar_key)
     files.add("portfolio", *_portfolio_keys(db, profile))
+    # "Remove my data" requests about the profile: their contact and message are the person's
+    # (on a deleted profile the rows would even outlive it, `master_id` set to NULL).
+    db.execute(
+        update(DataRemovalRequest)
+        .where(DataRemovalRequest.master_id == profile.id)
+        .values(contact=None, message=None)
+        .execution_options(synchronize_session="fetch")
+    )
     if not _profile_in_use(db, profile):
         # Portfolio, areas, specialties, search row, complaints and claims go with it.
         db.delete(profile)
@@ -185,6 +194,13 @@ def _remove_profile(db: Session, profile: MasterProfile, files: DeletedFiles) ->
     db.execute(delete(PortfolioCollection).where(PortfolioCollection.master_id == profile.id))
     db.execute(delete(MasterSpecialty).where(MasterSpecialty.master_id == profile.id))
     db.execute(delete(MasterArea).where(MasterArea.master_id == profile.id))
+    # The responses stay in the clients' requests; the master's words go with the name.
+    db.execute(
+        update(JobResponse)
+        .where(JobResponse.master_id == profile.id)
+        .values(message=None)
+        .execution_options(synchronize_session="fetch")
+    )
     now = utcnow()
     profile.slug = f"deleted-{secrets.token_hex(8)}"  # the old slug may spell the name
     profile.display_name = DELETED_NAME

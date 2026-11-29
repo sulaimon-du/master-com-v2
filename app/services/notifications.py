@@ -387,6 +387,8 @@ def fan_out_admin_alert(db: Session, payload: dict[str, Any]) -> None:
     )
     # Complaint keys keep their old shape, so jobs queued before this change still dedupe.
     tag = str(target_id) if kind == "complaint" else f"{kind}:{target_id}"
+    if kind == "deletion":  # told again every day while the secret is still missing
+        tag = f"{tag}:{utcnow().date().isoformat()}"
     for admin in admins:
         for channel in _wants(db, admin, "admin_alert"):
             jobs.enqueue(

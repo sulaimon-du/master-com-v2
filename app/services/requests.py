@@ -207,6 +207,11 @@ def _apply(request: JobRequest, data: RequestInput, description: str, address: s
 
 def create_request(db: Session, user: User, data: RequestInput) -> JobRequest:
     _require_active(user)
+    # FOR SHARE: an account deletion (which locks the user FOR UPDATE) either waits for this
+    # request and then cancels and clears it, or has committed and this one is refused.
+    locked = db.get(User, user.id, with_for_update={"read": True}, populate_existing=True)
+    if locked is None or not is_active(locked):
+        raise RequestError("inactive")
     specialty_ids, description, address = _clean(db, data)
     request = JobRequest(client_id=user.id)
     _apply(request, data, description, address)

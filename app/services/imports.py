@@ -264,15 +264,19 @@ def require_secret() -> bytes:
     return secret.get_secret_value().encode()
 
 
-def blocklist_hmac(kind: str, value: str) -> str:
+def blocklist_hmac(kind: str, value: str, *, raw: bool = False) -> str:
     """HMAC-SHA256 (BLOCKLIST_SECRET, `blocklist:<kind>:<canonical value>`) as stored in
     `import_blocklist.value_sha256`. The value is canonicalised first (E.164 phone, or
     `normalize_source_url`), so the same person always gives the same hash.
 
     Never rotate BLOCKLIST_SECRET: every stored hash would stop matching (the values themselves
-    are not kept), and removed people could be imported again."""
+    are not kept), and removed people could be imported again.
+
+    `raw=True` hashes the stripped value as stored, for a value that no longer canonicalises
+    (better a hash that matches the same text again than no entry at all)."""
     key = require_secret()
-    message = f"blocklist:{kind}:{_canonical(kind, value)}".encode()
+    canonical = value.strip() if raw else _canonical(kind, value)
+    message = f"blocklist:{kind}:{canonical}".encode()
     return hmac.new(key, message, hashlib.sha256).hexdigest()
 
 
@@ -796,14 +800,21 @@ def _pending_removal(db: Session, removal_id: int) -> DataRemovalRequest:
     return row
 
 
-def block(db: Session, kind: str, value: str | None) -> None:
+def block(db: Session, kind: str, value: str | None, *, raw_fallback: bool = False) -> None:
     """Add the HMAC of `value` to the import blocklist (idempotent); `None` adds nothing.
-    Raises `BlocklistSecretMissing` without BLOCKLIST_SECRET, `ValueError` for a bad value."""
-    if value is None:
+    Raises `BlocklistSecretMissing` without BLOCKLIST_SECRET, and `ValueError` for a value
+    that does not canonicalise — unless `raw_fallback`, which then blocks the raw value."""
+    if value is None or not value.strip():
         return
+    try:
+        digest = blocklist_hmac(kind, value)
+    except ValueError:
+        if not raw_fallback:
+            raise
+        digest = blocklist_hmac(kind, value, raw=True)
     stmt = (
         insert(ImportBlocklist)
-        .values(kind=kind, value_sha256=blocklist_hmac(kind, value))
+        .values(kind=kind, value_sha256=digest)
         .on_conflict_do_nothing(index_elements=["kind", "value_sha256"])
     )
     db.execute(stmt)

@@ -438,3 +438,33 @@ def test_unconfirmed_account_with_another_proven_method_is_not_taken_over(
     state, _ = _start(client)
     google["id_token"] = _id_token(signing_key, _nonce_of(client))
     assert client.get(f"/auth/google/callback?state={state}&code=abc").status_code == 409
+
+
+def test_linking_google_does_not_make_an_old_session_fresh_for_deletion(
+    client: TestClient, google, signing_key
+) -> None:  # type: ignore[no-untyped-def]
+    """Review I1: the link rotates the session ID but is not a sign-in (re-auth, answer 7)."""
+    uid = make_user("ana@example.com")
+    sign_in(client)
+    with get_sessionmaker()() as db:
+        db.execute(
+            text(
+                "UPDATE auth_sessions SET created_at = now() - interval '1 hour' WHERE user_id = :u"
+            ),
+            {"u": uid},
+        )
+        db.commit()
+    assert client.get("/account/delete").headers["location"].endswith("notice=reauth")
+    post(client, "/account/google/link")
+    state = client.cookies.get("mc_oauth")
+    google["id_token"] = _id_token(signing_key, _nonce_of(client), email="other@gmail.com")
+    done = client.get(f"/auth/google/callback?state={state}&code=abc")
+    assert done.headers["location"] == "/account?notice=linked"
+    assert "mc_session=" in done.headers["set-cookie"]  # rotated (R-011)
+    r = client.get("/account/delete")
+    assert r.status_code == 303 and r.headers["location"].endswith("notice=reauth")
+    with get_sessionmaker()() as db:
+        assert (
+            db.execute(text("SELECT deleted_at FROM users WHERE id = :u"), {"u": uid}).scalar()
+            is None
+        )

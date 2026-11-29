@@ -25,11 +25,13 @@ from app.models import (
     AuthSession,
     AuthToken,
     ChatMessage,
+    DataRemovalRequest,
     District,
     GoogleClaim,
     ImportBlocklist,
     Job,
     JobRequest,
+    JobResponse,
     MasterArea,
     MasterProfile,
     MasterSearch,
@@ -155,6 +157,9 @@ def own_profile(db: Session, p: Person, town_id: int) -> MasterProfile:
             height=10,
         )
     )
+    db.flush()
+    # A "Remove my data" request about the profile keeps the person's own words (review I2).
+    db.add(DataRemovalRequest(master_id=profile.id, contact=p.email, message=f"Уберите {p.marker}"))
     db.flush()
     search_index.refresh_search(db, profile)  # visible: it can respond in the feed
     return profile
@@ -501,6 +506,9 @@ def test_a_profile_others_relied_on_is_anonymised(db: Session, town) -> None:  #
     assert search is None or not search.is_visible
     files.remove()
     assert not set(keys) & stored()
+    # The responses stay in the client's requests, without the master's words (review M1).
+    said = db.scalars(select(JobResponse.message).where(JobResponse.master_id == kept.id)).all()
+    assert said and set(said) == {None}
     # Other people's history is whole: the review, the completed request, the chat thread.
     assert db.scalars(select(Review).where(Review.master_id == kept.id)).one().text == REVIEW_TEXT
     assert db.get(JobRequest, w.request.id).chosen_master_id == kept.id  # type: ignore[union-attr]
@@ -797,3 +805,96 @@ def test_admin_pages_show_no_personal_data(web: TestClient, db: Session) -> None
     assert found.status_code == 200
     assert not [n for n in p.markers() if n in detail.text]
     assert not [n for n in p.identity() if n in found.text]
+
+
+def test_a_source_url_that_no_longer_canonicalises_is_blocklisted_as_stored(
+    db: Session,
+) -> None:
+    """Review M3: never skip the blocklist; hash the stored text when it cannot be cleaned."""
+    phone = a_phone()
+    profile = imported(db, phone=phone)
+    user = fs.user(db, name="Импортный")
+    user.phone, user.phone_verified_at = phone, utcnow()
+    db.flush()
+    assert claims.start(db, user, profile.id).kind == "approved"
+    odd = f"  not a link {uuid.uuid4().hex}  "
+    profile.source_url = odd
+    db.flush()
+    with pytest.raises(ValueError):
+        imports.blocklist_hmac("source_url", odd)
+    delete(db, user)
+    hashes = set(db.scalars(select(ImportBlocklist.value_sha256)))
+    assert imports.blocklist_hmac("source_url", odd, raw=True) in hashes
+    assert imports.blocklist_hmac("phone", phone) in hashes
+
+
+def test_a_request_cannot_be_created_by_an_account_deleted_meanwhile(db: Session, town) -> None:  # type: ignore[no-untyped-def]
+    """Review M6: the request service re-reads the account under a share lock."""
+    client = fs.user(db)
+    db.execute(text("UPDATE users SET deleted_at = now() WHERE id = :u"), {"u": client.id})
+    assert client.deleted_at is None  # the caller's copy is stale
+    with pytest.raises(request_svc.RequestError) as exc:
+        fs.post(db, client, city_id=town.id, address="ул. Новая 1")
+    assert exc.value.code == "inactive"
+
+
+def test_the_refused_deletion_alert_repeats_daily(db: Session, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    p = person(db)
+    monkeypatch.setenv("BLOCKLIST_SECRET", "")
+    get_settings.cache_clear()
+    admin = admin_user(db)
+    admin.telegram_id = uuid.uuid4().int % 10**12
+    db.flush()
+    notifications.fan_out_admin_alert(db, {"deletion_user_id": p.user.id})
+    keys = [
+        j.dedupe_key
+        for j in db.scalars(select(Job).where(Job.kind == NOTIFY))
+        if j.payload.get("deletion_user_id") == p.user.id
+    ]
+    today = utcnow().date().isoformat()
+    assert keys and all(k and k.endswith(f":{today}:{admin.id}:telegram") for k in keys)
+
+
+# --- review I1: a rotation that is not a sign-in keeps the sign-in time -----------------------
+
+
+def test_a_rotation_keeps_the_sign_in_time(db: Session) -> None:
+    user, other = fs.user(db), fs.user(db)
+    raw = auth.open_session(db, user)
+    db.execute(
+        text("UPDATE auth_sessions SET created_at = :t WHERE user_id = :u"),
+        {"t": utcnow() - timedelta(hours=2), "u": user.id},
+    )
+    rotated = auth.open_session(db, user, replace=raw, signed_in=False)
+    assert not auth.session_opened_recently(db, rotated)
+    assert not auth.session_opened_recently(db, raw)  # the old cookie is gone
+    # Someone else's cookie, or none, gives no sign-in time to carry: stale.
+    foreign = auth.open_session(db, other)
+    assert not auth.session_opened_recently(
+        db, auth.open_session(db, user, replace=foreign, signed_in=False)
+    )
+    assert not auth.session_opened_recently(db, auth.open_session(db, user, signed_in=False))
+    # A real sign-in is fresh again.
+    assert auth.session_opened_recently(db, auth.open_session(db, user, replace=rotated))
+
+
+def test_creating_a_master_profile_does_not_make_an_old_session_fresh(
+    web: TestClient, db: Session
+) -> None:
+    p = person(db)
+    as_user(web, db, p.user, age=timedelta(hours=1))
+    r = web.post(
+        "/master/onboarding/basics",
+        data=form(display_name="Зарина", slug=f"z-{p.marker}", headline="Плиточник"),
+    )
+    assert r.status_code == 303
+    assert "mc_session=" in r.headers["set-cookie"]  # rotated (R-011)
+    rotated = r.headers["set-cookie"].split("mc_session=")[1].split(";")[0]
+    web.cookies.clear()
+    web.cookies.set(CSRF_COOKIE, TOKEN)
+    web.cookies.set(SITE_COOKIE, rotated)
+    r = web.get("/account/delete")
+    assert r.status_code == 303 and "notice=reauth" in r.headers["location"]
+    r = web.post("/account/delete", data=form(confirm="УДАЛИТЬ"))
+    assert r.status_code == 303 and "notice=reauth" in r.headers["location"]
+    assert fresh_user(db, p.user.id).deleted_at is None

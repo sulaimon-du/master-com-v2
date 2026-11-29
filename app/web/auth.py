@@ -513,8 +513,12 @@ def google_callback(
         response = RedirectResponse(f"/account?notice={notice}", status_code=303)
         delete_cookie(response, OAUTH, settings)
         if outcome is auth.Outcome.OK:
+            # A privilege change, not a sign-in: the sign-in time stays (re-auth for deletion).
             raw = auth.open_session(
-                db, user, replace=request.cookies.get(cookie_name(SESSION, settings))
+                db,
+                user,
+                replace=request.cookies.get(cookie_name(SESSION, settings)),
+                signed_in=False,
             )
             _attach_session(response, raw, settings)
         return response

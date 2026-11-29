@@ -6,7 +6,7 @@ Functions take the raw secret (cookie value or link token) and compare only its 
 
 import logging
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
 from enum import Enum
 
 from sqlalchemy import delete, select, update
@@ -316,14 +316,36 @@ def _lifetimes(kind: str) -> tuple[timedelta, timedelta, timedelta]:
     raise ValueError(f"unknown session kind {kind!r}")
 
 
-def open_session(db: Session, user: User, *, replace: str | None = None, kind: str = "site") -> str:
+def open_session(
+    db: Session,
+    user: User,
+    *,
+    replace: str | None = None,
+    kind: str = "site",
+    signed_in: bool = True,
+) -> str:
     """Start a session and return its cookie value. `replace` is the old cookie, deleted here.
 
     Called at every sign-in and privilege change, so a session ID fixed before sign-in is useless
     afterwards (R-011). `kind` is "site" or "admin" (the admin panel's own session, week 10).
+
+    `created_at` is when the user last proved who they are (`session_opened_recently`). A real
+    sign-in sets it to now; a rotation that is not a sign-in (`signed_in=False`: a new master
+    profile, linking Google while signed in) carries over the replaced session's sign-in time
+    and absolute expiry, so rotating can never make a stale session fresh. Without the user's
+    own replaced session there is no sign-in time to carry: the new one counts as stale.
     """
     _, absolute, _ = _lifetimes(kind)
+    carried: tuple[datetime, datetime] | None = None  # (sign-in time, absolute expiry)
     if replace is not None:
+        old = db.execute(
+            select(AuthSession.created_at, AuthSession.expires_at).where(
+                AuthSession.token_hash == hash_token(replace),
+                AuthSession.kind == kind,
+                AuthSession.user_id == user.id,
+            )
+        ).first()
+        carried = (old.created_at, old.expires_at) if old is not None else None
         db.execute(
             delete(AuthSession).where(
                 AuthSession.token_hash == hash_token(replace), AuthSession.kind == kind
@@ -331,15 +353,16 @@ def open_session(db: Session, user: User, *, replace: str | None = None, kind: s
         )
     raw = new_token()
     now = utcnow()
-    db.add(
-        AuthSession(
-            user_id=user.id,
-            token_hash=hash_token(raw),
-            last_seen_at=now,
-            expires_at=now + absolute,
-            kind=kind,
-        )
+    row = AuthSession(
+        user_id=user.id,
+        token_hash=hash_token(raw),
+        last_seen_at=now,
+        expires_at=now + absolute,
+        kind=kind,
     )
+    if not signed_in:
+        row.created_at, row.expires_at = carried or (now - absolute, now + absolute)
+    db.add(row)
     db.flush()
     return raw
 
@@ -386,7 +409,8 @@ def session_opened_recently(
     """The live session behind this cookie was opened (signed in) less than `within` ago.
 
     Sensitive actions (account deletion, builder answer 7) ask for a fresh sign-in otherwise;
-    `open_session` makes a new row at every sign-in, so `created_at` is the sign-in time."""
+    `created_at` is the last sign-in time: rotations that are not sign-ins keep it
+    (`open_session(signed_in=False)`)."""
     if not raw:
         return False
     opened = db.scalar(
