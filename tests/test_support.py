@@ -156,9 +156,10 @@ def test_guest_email_format_is_checked(db: Session, email: str) -> None:
     assert exc.value.code == "email"
 
 
-def test_guest_form_is_limited_to_3_a_day_per_ip(db: Session) -> None:
+def test_guest_form_is_limited_to_10_a_day_per_ip(db: Session) -> None:
+    """R-030 (M5): carriers put many people behind one IPv4 address, so 10, not 3."""
     ip = an_ip()
-    for _ in range(3):
+    for _ in range(10):
         guest_ask(db, guest_email(), ip=ip)
     victim = guest_email()
     with pytest.raises(SupportError) as exc:
@@ -177,6 +178,21 @@ def test_guest_form_is_limited_to_3_a_day_per_email_from_any_ip(db: Session) -> 
     assert exc.value.code == "rate_limited"
     [thread] = threads_of(db, guest_email=victim)
     assert len(bodies(db, thread.id)) == 3
+
+
+def test_email_variants_share_one_thread_and_one_counter(db: Session) -> None:
+    """M2: NFKC, trimmed, lowercased — full-width letters are the same address."""
+    local = f"guest{uuid.uuid4().hex[:8]}"
+    plain = f"{local}@gmail.com"
+    wide = f"  {local.upper()}@ｇｍａｉｌ.ｃｏｍ "
+    guest_ask(db, plain, "Раз")
+    guest_ask(db, wide, "Два")
+    guest_ask(db, plain, "Три")
+    [thread] = threads_of(db, guest_email=plain)
+    assert bodies(db, thread.id) == ["Раз", "Два", "Три"]
+    with pytest.raises(SupportError) as exc:
+        guest_ask(db, wide, "Четыре")
+    assert exc.value.code == "rate_limited"
 
 
 def test_a_guest_question_sends_no_mail_at_all(db: Session, mail: Mailbox) -> None:
@@ -461,10 +477,33 @@ def test_guest_form_errors_are_friendly(web: TestClient, db: Session) -> None:
     assert r.status_code == 422 and "Проверьте email" in r.text
     r = web.post("/support", data=form(email=guest_email(), text="x" * 2001))
     assert r.status_code == 422 and "от 1 до 2000" in r.text
-    for _ in range(3):
+    for _ in range(10):
         assert web.post("/support", data=form(email=guest_email(), text="В")).status_code == 303
     r = web.post("/support", data=form(email=guest_email(), text="В"))
     assert r.status_code == 429 and "Попробуйте завтра" in r.text
+
+
+def test_the_per_email_limit_holds_across_ips_on_the_site(
+    web: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The refused hits must persist between requests (the route does not roll them back)."""
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("CLIENT_IP_HEADER", "X-Test-IP")
+    get_settings.cache_clear()
+    as_user(web, db, None)
+    victim = guest_email()
+    for n, ip in enumerate(("10.0.0.1", "10.0.0.2", "10.0.0.1")):
+        r = web.post("/support", data=form(email=victim, text=f"В {n}"), headers={"X-Test-IP": ip})
+        assert r.status_code == 303
+    r = web.post("/support", data=form(email=victim, text="Ещё"), headers={"X-Test-IP": "10.0.0.2"})
+    assert r.status_code == 429
+    r = web.post(
+        "/support", data=form(email=victim.upper(), text="Ещё"), headers={"X-Test-IP": "10.9.9.9"}
+    )
+    assert r.status_code == 429
+    [thread] = threads_of(db, guest_email=victim)
+    assert len(bodies(db, thread.id)) == 3
 
 
 def test_a_user_asks_and_lands_on_their_thread(web: TestClient, db: Session) -> None:
@@ -478,7 +517,7 @@ def test_a_user_asks_and_lands_on_their_thread(web: TestClient, db: Session) -> 
     html = web.get(f"/support/{thread.id}").text
     assert "Мой &lt;b&gt;вопрос&lt;/b&gt;" in html
     assert html.index("/static/js/htmx.min.js") < html.index("/static/js/support-poll.js")
-    assert 'data-poll-url="/support/' in html
+    assert f'data-poll-url="/support/{thread.id}/messages"' in html
     assert f"/support/{thread.id}" in web.get("/support").text
     r = web.post(f"/support/{thread.id}/send", data=form(text="Дополнение"))
     assert r.status_code == 303
@@ -526,6 +565,7 @@ def test_sending_to_a_closed_thread_is_a_friendly_409(web: TestClient, db: Sessi
     as_user(web, db, user)
     page = web.get(f"/support/{thread_id}")
     assert page.status_code == 200 and 'action="/support/' not in page.text
+    assert "data-poll-url" not in page.text  # M1: nothing to poll for on a closed thread
     r = web.post(f"/support/{thread_id}/send", data=form(text="Ещё"))
     assert r.status_code == 409 and "уже закрыт" in r.text
     assert bodies(db, thread_id) == ["Вопрос"]
@@ -628,3 +668,195 @@ def test_the_guest_email_is_never_on_a_site_page(web: TestClient, db: Session) -
     as_user(web, db, fs.user(db))
     for path in ("/", "/support"):
         assert email not in web.get(path).text
+
+
+def test_a_guest_reply_without_an_email_provider_says_so(
+    web: TestClient, db: Session, admin: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M3: before a provider exists (PRODUCT_RULES A4) the admin is not told "sent"."""
+    from app.services import email as email_svc
+
+    email = guest_email()
+    guest_ask(db, email, "Вопрос")
+    thread_id = threads_of(db, guest_email=email)[0].id
+    user_thread = support.ask(db, fs.user(db), "Вопрос").thread_id
+    db.commit()
+    monkeypatch.setattr(email_svc, "get_email_sender", email_svc.UnconfiguredEmailSender)
+    r = web.post(f"/admin/support/{thread_id}/reply", data=form(text="Ответ"))
+    assert r.headers["location"].endswith("done=support_reply_no_mail")
+    page = web.get(r.headers["location"]).text
+    assert "почта не настроена" in page and "Ответ отправлен" not in page
+    # A signed-in user sees the reply on the site: the usual banner.
+    r = web.post(f"/admin/support/{user_thread}/reply", data=form(text="Ответ"))
+    assert r.headers["location"].endswith("done=support_replied")
+
+
+# --- lock order against account deletion (PR B review I1) -------------------------------------
+
+
+def _waiting_on_a_lock(factory, pid: int) -> bool:  # type: ignore[no-untyped-def]
+    with factory() as s:
+        return bool(
+            s.scalar(
+                text("SELECT wait_event_type = 'Lock' FROM pg_stat_activity WHERE pid = :p"),
+                {"p": pid},
+            )
+        )
+
+
+def test_a_stale_user_object_cannot_ask_after_the_account_is_deleted(db: Session) -> None:
+    """`ask` and `send` re-read the account under the lock, not the object of the request."""
+    user = fs.user(db)
+    thread_id = support.ask(db, user, "Вопрос").thread_id
+    db.execute(text("UPDATE users SET deleted_at = now() WHERE id = :u"), {"u": user.id})
+    assert user.deleted_at is None  # the request's stale object
+    for call in (
+        lambda: support.ask(db, user, "Ещё"),
+        lambda: support.send(db, user, thread_id, "Ещё"),
+    ):
+        with pytest.raises(SupportError) as exc:
+            call()
+        assert exc.value.code == "not_found"
+    assert bodies(db, thread_id) == ["Вопрос"]
+
+
+def _cleanup(factory, user_id: int, thread_ids: list[int]) -> None:  # type: ignore[no-untyped-def]
+    with factory() as s:
+        s.execute(text("DELETE FROM support_threads WHERE user_id = :u"), {"u": user_id})
+        for tid in thread_ids:
+            s.execute(
+                text(
+                    "DELETE FROM jobs WHERE kind = 'admin_alert' AND "
+                    "(payload->>'support_thread_id')::int = :t"
+                ),
+                {"t": tid},
+            )
+        s.execute(text("DELETE FROM users WHERE id = :u"), {"u": user_id})
+        s.commit()
+
+
+def _wait_until_blocked(factory, t, pids: list[int]) -> None:  # type: ignore[no-untyped-def]
+    for _ in range(200):
+        if pids and _waiting_on_a_lock(factory, pids[0]):
+            return
+        t.join(timeout=0.05)
+    raise AssertionError("the second session never waited on a lock")
+
+
+def test_a_deletion_waits_for_a_question_in_flight_and_removes_it() -> None:
+    """The review's deadlock case: the user has an open thread; a question is in flight (user
+    FOR SHARE, thread FOR UPDATE, message added) when the deletion starts. The deletion must
+    wait for it, then delete the thread; `lock_timeout` turns a deadlock into an error."""
+    import threading
+
+    from app.core.db import get_sessionmaker
+    from app.services import accounts
+    from app.services.storage import get_storage
+
+    factory = get_sessionmaker()
+    with factory() as s:
+        user = fs.user(s)
+        s.commit()
+        user_id = user.id
+    with factory() as s:
+        old = support.ask(s, s.get(User, user_id), "Старый вопрос").thread_id  # type: ignore[arg-type]
+        s.commit()
+    out: list[str] = []
+    pids: list[int] = []
+
+    def deleting() -> None:
+        try:
+            with factory() as s:
+                pids.append(s.scalar(text("SELECT pg_backend_pid()")))  # type: ignore[arg-type]
+                s.execute(text("SET LOCAL lock_timeout = '20s'"))
+                accounts.delete_account(s, get_storage(), s.get(User, user_id))  # type: ignore[arg-type]
+                s.commit()
+            out.append("ok")
+        except Exception as exc:
+            out.append(type(exc).__name__)
+
+    asking = factory()
+    try:
+        asking.execute(text("SET LOCAL lock_timeout = '20s'"))
+        message = support.ask(asking, asking.get(User, user_id), "Новый вопрос")  # type: ignore[arg-type]
+        assert message.thread_id == old
+        t = threading.Thread(target=deleting)
+        t.start()
+        _wait_until_blocked(factory, t, pids)
+        asking.commit()
+        t.join(timeout=30)
+        assert out == ["ok"]
+        with factory() as s:
+            assert s.get(SupportThread, old) is None
+            assert s.scalar(select(func.count()).where(SupportMessage.thread_id == old)) == 0
+            assert s.get(User, user_id).deleted_at is not None  # type: ignore[union-attr]
+    finally:
+        asking.close()
+        _cleanup(factory, user_id, [old])
+
+
+@pytest.mark.parametrize("has_open_thread", [False, True])
+def test_a_question_racing_a_deletion_is_refused_and_leaves_nothing(has_open_thread: bool) -> None:
+    """The review's two cases. The deletion holds the user row FOR UPDATE (as
+    `accounts.delete_account`) when a question from another tab, with a stale user object,
+    starts; the question must wait on the user row before touching any thread. Then the
+    deletion deletes the threads and commits: no deadlock (with an open thread) and no thread
+    left behind (without one); the question is refused."""
+    import threading
+
+    from app.core.db import get_sessionmaker
+
+    factory = get_sessionmaker()
+    with factory() as s:
+        user = fs.user(s)
+        s.commit()
+        user_id = user.id
+    threads: list[int] = []
+    if has_open_thread:
+        with factory() as s:
+            threads.append(support.ask(s, s.get(User, user_id), "Старый").thread_id)  # type: ignore[arg-type]
+            s.commit()
+    out: list[str] = []
+    pids: list[int] = []
+    asking = factory()
+    stale = asking.get(User, user_id)
+    assert stale is not None and stale.deleted_at is None
+    asking.commit()  # the request loaded its user before the deletion
+
+    def ask() -> None:
+        try:
+            pids.append(asking.scalar(text("SELECT pg_backend_pid()")))  # type: ignore[arg-type]
+            asking.execute(text("SET LOCAL lock_timeout = '20s'"))
+            support.ask(asking, stale, "Вопрос")
+            asking.commit()
+            out.append("ok")
+        except SupportError as exc:
+            asking.rollback()
+            out.append(exc.code)
+        except Exception as exc:
+            asking.rollback()
+            out.append(type(exc).__name__)
+
+    deleting = factory()
+    try:
+        deleting.execute(text("SET LOCAL lock_timeout = '20s'"))
+        deleting.execute(text("SELECT id FROM users WHERE id = :u FOR UPDATE"), {"u": user_id})
+        t = threading.Thread(target=ask)
+        t.start()
+        _wait_until_blocked(factory, t, pids)
+        # The deletion's next steps: the user's threads, then the account row.
+        deleting.execute(text("DELETE FROM support_threads WHERE user_id = :u"), {"u": user_id})
+        deleting.execute(
+            text("UPDATE users SET deleted_at = now(), email = NULL, name = NULL WHERE id = :u"),
+            {"u": user_id},
+        )
+        deleting.commit()
+        t.join(timeout=30)
+        assert out == ["not_found"]
+        with factory() as s:
+            left = s.scalar(select(func.count()).where(SupportThread.user_id == user_id))
+            assert left == 0
+    finally:
+        deleting.close()
+        asking.close()
+        _cleanup(factory, user_id, threads)

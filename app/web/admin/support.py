@@ -99,5 +99,10 @@ def support_reply(
             typed=typed,
             status=STATUS[exc.code],
         )
-    done = "support_replied" if outcome.notified else "support_reply_not_sent"
+    if not outcome.notified:
+        done = "support_reply_not_sent"
+    elif outcome.mail_unavailable:
+        done = "support_reply_no_mail"
+    else:
+        done = "support_replied"
     return see_other(_thread_url(thread_id, done))

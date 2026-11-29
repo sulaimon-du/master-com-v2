@@ -16,6 +16,7 @@
     var list = document.getElementById("support-messages");
     if (!list || !window.htmx) return;
     var url = list.getAttribute("data-poll-url");
+    if (!url) return; // a closed thread: nothing new can arrive
     var lastNew = Date.now();
     var timer = null;
     var busy = false;

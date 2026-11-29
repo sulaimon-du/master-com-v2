@@ -3,12 +3,14 @@
 Rules (all here; the routers only parse and render):
 - A signed-in user has at most one open thread: a new question appends to it; a closed thread
   is final and stays readable; a question after the close opens a new thread.
-- A guest gives an email (format checked) and a question; while a thread with that email is
-  open the question is appended to it. Guests never read threads on the site: the answers go
-  by email. The page says the same thing whether a thread existed or not.
+- A guest gives an email (NFKC-normalised, trimmed, lowercased, format checked) and a
+  question; while a thread with that email is open the question is appended to it. Guests
+  never read threads on the site: the answers go by email. The page says the same thing
+  whether a thread existed or not.
 - Text: 1..2000 characters after trimming, no attachments.
-- Limits (Postgres rate limiter): the guest form 3 a day per IP and 3 a day per email (both
-  are counted on every valid attempt, so neither can be used to flood an inbox), and at most
+- Limits (Postgres rate limiter): the guest form 10 a day per IP (carriers put many people
+  behind one address, R-030) and 3 a day per email (both are counted on every valid attempt,
+  so no address can be written to more than 3 times a day), and at most
   10 reply notifications a day per thread. Over that limit the reply is stored and shown to a
   signed-in user, but nobody is emailed or messaged; the admin is told (`ReplyOutcome.notified`).
   Mail only ever goes out on an admin's reply, and only to that thread's own asker.
@@ -21,11 +23,14 @@ reply queues `support_reply`, which tells a user through their prefs or emails a
 `notifications`). Payloads hold ids only; the text never goes into a job, a log or an error.
 
 At most one open thread per user and per guest email is also a partial unique index, so two
-questions at once still share a thread. Writers lock the thread row (FOR UPDATE); the closing job
+questions at once still share a thread. Lock order, as every other writer: the user row first
+(FOR SHARE, so an account deletion either waits for the question and then deletes it, or has
+committed and the question is refused), then the thread row (FOR UPDATE); the closing job
 skips locked rows, so a message and the close never interleave: whichever comes second sees the
 other's result. Callers commit.
 """
 
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
@@ -48,7 +53,7 @@ from app.schemas.support import (
     SupportThreadCard,
     SupportThreadView,
 )
-from app.services import jobs, moderation, rate_limit
+from app.services import email, jobs, moderation, rate_limit
 from app.services.auth import is_active
 
 SupportCode = Literal[
@@ -60,7 +65,8 @@ SupportCode = Literal[
 ]
 
 CLOSE_AFTER = timedelta(days=7)
-GUEST_DAILY_LIMIT = 3  # per IP and per email
+GUEST_IP_DAILY_LIMIT = 10  # per IP: CGNAT puts many guests behind one address (R-030)
+GUEST_EMAIL_DAILY_LIMIT = 3  # per email
 REPLY_NOTICES_DAILY_LIMIT = 10  # per thread
 WINDOW = timedelta(days=1)
 ALERT_THROTTLE = timedelta(minutes=10)
@@ -79,6 +85,7 @@ class SupportError(Exception):
 class ReplyOutcome:
     message_id: int
     notified: bool  # False: over the daily limit, nobody was told
+    mail_unavailable: bool = False  # a guest's thread, but no email provider: no mail goes out
 
 
 # --- input ------------------------------------------------------------------------------------
@@ -92,7 +99,9 @@ def clean_text(raw: str | None) -> str:
 
 
 def clean_email(raw: str | None) -> str:
-    value = (raw or "").replace("\x00", "").strip().lower()
+    # NFKC first: full-width and other compatibility forms of a letter are the same address,
+    # so they share one thread and one counter.
+    value = unicodedata.normalize("NFKC", (raw or "").replace("\x00", "")).strip().lower()
     if not value or len(value) > EMAIL_MAX or not EMAIL_RE.match(value):
         raise SupportError("email")
     return value
@@ -169,11 +178,24 @@ def _alert_admins(db: Session, thread: SupportThread, message: SupportMessage) -
     )
 
 
+def _lock_user(db: Session, user: User) -> None:
+    """The user row FOR SHARE before any thread (as `masters.create_profile`), refused unless
+    the account is active as committed. Only the state columns are read."""
+    state = db.execute(
+        select(User.blocked_at, User.deleted_at)
+        .where(User.id == user.id)
+        .with_for_update(read=True)
+    ).first()
+    if state is None or state.blocked_at is not None or state.deleted_at is not None:
+        raise SupportError("not_found")
+
+
 def ask(db: Session, user: User, text: str) -> SupportMessage:
     """A signed-in user's question: appended to their open thread, or a new one."""
     if not is_active(user):
         raise SupportError("not_found")
     body = clean_text(text)
+    _lock_user(db, user)
     thread = _open_thread(db, SupportThread.user_id == user.id, {"user_id": user.id})
     message = _add(db, thread, body, user, admin=False)
     _alert_admins(db, thread, message)
@@ -183,6 +205,9 @@ def ask(db: Session, user: User, text: str) -> SupportMessage:
 def send(db: Session, user: User, thread_id: int, text: str) -> SupportMessage:
     """A message in this thread of the user's (its page's form): only while it is open."""
     body = clean_text(text)
+    if not is_active(user):
+        raise SupportError("not_found")
+    _lock_user(db, user)
     thread = _own(db, user, thread_id, lock=True)
     if thread.status != "open":
         raise SupportError("closed")
@@ -198,9 +223,9 @@ def ask_as_guest(db: Session, *, email: str, text: str, ip: str, lang: str) -> N
     used to write to an address more than 3 times a day, from one place or from many."""
     address = clean_email(email)
     body = clean_text(text)
-    by_ip = rate_limit.allow(db, "support_guest_ip", ip, limit=GUEST_DAILY_LIMIT, window=WINDOW)
+    by_ip = rate_limit.allow(db, "support_guest_ip", ip, limit=GUEST_IP_DAILY_LIMIT, window=WINDOW)
     by_email = rate_limit.allow(
-        db, "support_guest_email", address, limit=GUEST_DAILY_LIMIT, window=WINDOW
+        db, "support_guest_email", address, limit=GUEST_EMAIL_DAILY_LIMIT, window=WINDOW
     )
     if not (by_ip and by_email):
         raise SupportError("rate_limited")
@@ -243,7 +268,10 @@ def reply(db: Session, admin: User, thread_id: int, text: str) -> ReplyOutcome:
             {"message_id": message.id},
             dedupe_key=f"support_reply:{message.id}",
         )
-    return ReplyOutcome(message.id, notified)
+    # A guest is only reachable by email; without a provider (PRODUCT_RULES A4) nothing is sent,
+    # and the admin must not be told it was.
+    no_mail = thread.guest_email is not None and not email.email_configured()
+    return ReplyOutcome(message.id, notified, mail_unavailable=no_mail)
 
 
 # --- the closing job --------------------------------------------------------------------------

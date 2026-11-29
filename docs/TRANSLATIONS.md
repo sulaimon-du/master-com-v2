@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1029 texts, 933 drafts to check.**
+**1030 texts, 934 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -168,6 +168,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.done_removal_rejected` | Запрос отклонён. | Дархост рад карда шуд. | draft |
 | `admin.done_resolved` | Жалоба решена. | Шикоят ҳал шуд. | draft |
 | `admin.done_support_replied` | Ответ отправлен. | Ҷавоб фиристода шуд. | draft |
+| `admin.done_support_reply_no_mail` | Ответ сохранён, письмо не отправлено (почта не настроена). Гость его не получит. | Ҷавоб нигоҳ дошта шуд, мактуб фиристода нашуд (почта танзим нашудааст). Меҳмон онро намегирад. | draft |
 | `admin.done_support_reply_not_sent` | Ответ сохранён, но уведомление не отправлено: по этому вопросу уже 10 уведомлений за сутки. Пользователь увидит ответ на сайте; гость его не получит. | Ҷавоб нигоҳ дошта шуд, вале огоҳинома фиристода нашуд: барои ин савол аллакай 10 огоҳинома дар як шабонарӯз. Корбар ҷавобро дар сайт мебинад; меҳмон онро намегирад. | draft |
 | `admin.done_unblocked` | Пользователь разблокирован. | Корбар аз манъ бароварда шуд. | draft |
 | `admin.done_unhidden` | Снова видно. | Боз намоён аст. | draft |

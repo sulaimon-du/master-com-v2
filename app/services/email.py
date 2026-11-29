@@ -42,6 +42,11 @@ class UnconfiguredEmailSender:
         log.error("email not sent: no provider configured (PRODUCT_RULES A4)")
 
 
+def email_configured() -> bool:
+    """Whether email really goes out (not before a provider is chosen in production)."""
+    return not isinstance(get_email_sender(), UnconfiguredEmailSender)
+
+
 def get_email_sender() -> EmailSender:
     if get_settings().app_env == "production":
         return UnconfiguredEmailSender()
