@@ -38,6 +38,8 @@ RESET_TTL = timedelta(hours=1)
 GOOGLE_CLAIM_TTL = timedelta(days=30)
 HOUR = timedelta(hours=1)
 LOGIN_WINDOW = timedelta(minutes=15)
+# How recent a sign-in must be for account deletion (builder answer 7).
+REAUTH_WINDOW = timedelta(minutes=15)
 
 # Builds an absolute URL from a route name and query parameters.
 UrlFor = Callable[[str, dict[str, str]], str]
@@ -376,6 +378,23 @@ def end_session(db: Session, raw: str | None, *, kind: str = "site") -> None:
                 AuthSession.token_hash == hash_token(raw), AuthSession.kind == kind
             )
         )
+
+
+def session_opened_recently(
+    db: Session, raw: str | None, *, within: timedelta = REAUTH_WINDOW, kind: str = "site"
+) -> bool:
+    """The live session behind this cookie was opened (signed in) less than `within` ago.
+
+    Sensitive actions (account deletion, builder answer 7) ask for a fresh sign-in otherwise;
+    `open_session` makes a new row at every sign-in, so `created_at` is the sign-in time."""
+    if not raw:
+        return False
+    opened = db.scalar(
+        select(AuthSession.created_at).where(
+            AuthSession.token_hash == hash_token(raw), AuthSession.kind == kind
+        )
+    )
+    return opened is not None and utcnow() - opened < within
 
 
 def revoke_all_sessions(db: Session, user_id: int) -> None:

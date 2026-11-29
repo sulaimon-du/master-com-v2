@@ -118,8 +118,9 @@ class JobRequest(IdPk, Timestamps, Base):
             name="master_chosen_at",
         ),
         CheckConstraint(phone_ok("client_phone"), name="client_phone_format"),
+        # A completed request of a deleted account keeps its history without the phone (0013).
         CheckConstraint(
-            "status NOT IN ('master_chosen', 'completed') OR client_phone IS NOT NULL",
+            "status <> 'master_chosen' OR client_phone IS NOT NULL",
             name="client_phone_when_chosen",
         ),
         CheckConstraint("feed_pause_at > 0", name="feed_pause_at_positive"),

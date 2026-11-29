@@ -92,5 +92,13 @@
       <button class="btn btn-primary" type="submit">{{ t('account.signout') }}</button>
     </form>
   </div>
+
+  <div class="grid gap-3">
+    <h2 class="text-xl">{{ t('account.delete.heading') }}</h2>
+    <div class="card grid gap-3">
+      <p class="text-sm text-muted">{{ t('account.delete.teaser') }}</p>
+      <a class="btn btn-secondary no-underline" href="{{ url_for('account_delete_page').path }}" id="account-delete-link">{{ t('account.delete.open') }}</a>
+    </div>
+  </div>
 </section>
 {% endblock %}

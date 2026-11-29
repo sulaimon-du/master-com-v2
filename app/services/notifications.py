@@ -149,15 +149,23 @@ class Target:
     object_key: str
 
 
-def _live_request(db: Session, request_id: Any) -> JobRequest | None:
-    """The request if it is not hidden and its client is active, else None."""
+def _live_request(
+    db: Session, request_id: Any, *, deleted_client_ok: bool = False
+) -> JobRequest | None:
+    """The request if it is not hidden and its client is active, else None.
+
+    `deleted_client_ok`: a client who deleted their account still counts (their requests were
+    cancelled by the deletion and the chosen master is told, builder answer 3)."""
     if not isinstance(request_id, int):
         return None
     request = db.get(JobRequest, request_id)
     if request is None or request.hidden_at is not None:
         return None
     client = db.get(User, request.client_id)
-    if client is None or not is_active(client):
+    if client is None:
+        return None
+    gone = deleted_client_ok and client.deleted_at is not None and client.blocked_at is None
+    if not is_active(client) and not gone:
         return None
     return request
 
@@ -207,7 +215,9 @@ def _target(db: Session, event: str, payload: dict[str, Any]) -> Target | None:
         client = db.get(User, request.client_id)
         assert client is not None  # noqa: S101  (checked by _live_request)
         return Target(client, request, str(response.id))
-    request = _live_request(db, payload.get("request_id"))
+    request = _live_request(
+        db, payload.get("request_id"), deleted_client_ok=event == "request_cancelled"
+    )
     if request is None:
         return None
     chosen = _owner(db, request.chosen_master_id)
@@ -327,10 +337,11 @@ def fan_out_new_request(
 
 
 def _alert_subject(db: Session, payload: dict[str, Any]) -> tuple[str, int] | None:
-    """("complaint" | "removal" | "claim", id) while what the alert is about still waits for
-    an admin: an open complaint, a pending "Remove my data" request or a pending claim."""
+    """("complaint" | "removal" | "claim" | "deletion", id) while what the alert is about still
+    waits for an admin: an open complaint, a pending "Remove my data" request, a pending claim,
+    or an account deletion refused because BLOCKLIST_SECRET is not set."""
     complaint_id, removal_id = payload.get("complaint_id"), payload.get("removal_id")
-    claim_id = payload.get("claim_id")
+    claim_id, deletion_user_id = payload.get("claim_id"), payload.get("deletion_user_id")
     if complaint_id is not None:
         return ("complaint", complaint_id) if _open_complaint(db, complaint_id) else None
     if isinstance(removal_id, int):
@@ -339,6 +350,12 @@ def _alert_subject(db: Session, payload: dict[str, Any]) -> tuple[str, int] | No
     if isinstance(claim_id, int):
         claim = db.get(ProfileClaim, claim_id)
         return ("claim", claim_id) if claim is not None and claim.status == "pending" else None
+    if isinstance(deletion_user_id, int):
+        # An account deletion refused for want of BLOCKLIST_SECRET; told while it still is.
+        user = db.get(User, deletion_user_id)
+        waiting = user is not None and user.deleted_at is None
+        missing = get_settings().blocklist_secret is None
+        return ("deletion", deletion_user_id) if waiting and missing else None
     return None
 
 
@@ -347,6 +364,7 @@ ALERT_KINDS = {
     "complaint": ("complaint_id", "/admin/complaints", "notify.admin_alert"),
     "removal": ("removal_id", "/admin/removals", "notify.admin_alert.removal"),
     "claim": ("claim_id", "/admin/claims", "notify.admin_alert.claim"),
+    "deletion": ("deletion_user_id", "/admin", "notify.admin_alert.deletion"),
 }
 
 

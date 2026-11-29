@@ -47,6 +47,8 @@ NOTICES = {
     "failed": "account.linked_failed",
     "signed_out": "account.signed_out",
     "confirmed": "confirm.done_title",
+    "reauth": "account.delete.reauth",
+    "account_deleted": "account.delete.done",
 }
 LANG_MAX_AGE = 60 * 60 * 24 * 365
 

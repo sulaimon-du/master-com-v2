@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ t('account.delete.title') }} · {{ app_name }}{% endblock %}
+{% block meta %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<section class="mx-auto grid max-w-xl gap-6">
+  <h1 class="text-4xl">{{ t('account.delete.title') }}</h1>
+  {% if error %}<p role="alert" class="notice notice-error">{{ t(error) }}</p>{% endif %}
+  {% if refused %}
+  <p role="alert" class="notice notice-error" id="account-delete-refused">{{ t(refused) }}</p>
+  {% else %}
+  <div class="card grid gap-3">
+    <h2 class="text-xl">{{ t('account.delete.removed_heading') }}</h2>
+    <ul class="grid list-disc gap-1 pl-5 text-sm">
+      <li>{{ t('account.delete.removed_account') }}</li>
+      <li>{{ t('account.delete.removed_profile') }}</li>
+      <li>{{ t('account.delete.removed_requests') }}</li>
+      <li>{{ t('account.delete.removed_support') }}</li>
+    </ul>
+    <h2 class="text-xl">{{ t('account.delete.kept_heading') }}</h2>
+    <ul class="grid list-disc gap-1 pl-5 text-sm">
+      <li>{{ t('account.delete.kept_reviews') }}</li>
+      <li>{{ t('account.delete.kept_chats') }}</li>
+    </ul>
+    <p class="text-sm text-muted">{{ t('account.delete.final') }}</p>
+  </div>
+  <form method="post" action="{{ url_for('account_delete_submit').path }}" class="card grid gap-3" id="account-delete-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="grid gap-1">
+      <span>{{ t('account.delete.type_word', word=t('account.delete.word')) }}</span>
+      <input class="input" type="text" name="confirm" autocomplete="off" required maxlength="40">
+    </label>
+    <button class="btn btn-primary w-full sm:w-auto" type="submit">{{ t('account.delete.submit') }}</button>
+  </form>
+  {% endif %}
+  <p><a class="link" href="{{ url_for('account_page').path }}">{{ t('account.delete.back') }}</a></p>
+</section>
+{% endblock %}

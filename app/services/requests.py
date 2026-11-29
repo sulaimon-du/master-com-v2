@@ -629,6 +629,6 @@ def client_contact_for_master(db: Session, user: User, request_id: int) -> Clien
     if row is None:
         return None
     request, client = row
-    if request.client_phone is None:  # ck_requests_client_phone_when_chosen rules this out
+    if request.client_phone is None:  # only a deleted client's (excluded above); never shown
         return None
     return ClientContactView(name=client.name, phone=request.client_phone)
