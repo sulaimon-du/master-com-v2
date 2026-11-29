@@ -27,6 +27,12 @@ or merged into their own profile); it is on the prefs page. The job is queued by
 itself, so it carries the result: the claim row may be gone when it runs (a deleted profile
 takes its claims with it). The message names no profile, phone or note.
 
+`support_reply` (an admin answered a support question, week 11): a signed-in asker is told
+through their prefs, with a link to the thread and no text; a guest gets one email to the
+thread's `guest_email` with the reply text and a short footer, nothing else — never the
+question, another message or another thread. The job carries only the message id; the thread
+and the address are read when it runs. A new support question or message is an `admin_alert`.
+
 Messages carry the event, the specialties and place of the request and a link to its page;
 never an address, a phone or an email of the other side.
 """
@@ -53,6 +59,8 @@ from app.models import (
     JobResponse,
     MasterProfile,
     ProfileClaim,
+    SupportMessage,
+    SupportThread,
     User,
 )
 from app.models.jobs import CHANNELS, EVENTS, NOTIFY, PREF_EVENTS, Job, NotificationPref
@@ -342,6 +350,7 @@ def _alert_subject(db: Session, payload: dict[str, Any]) -> tuple[str, int] | No
     or an account deletion refused because BLOCKLIST_SECRET is not set."""
     complaint_id, removal_id = payload.get("complaint_id"), payload.get("removal_id")
     claim_id, deletion_user_id = payload.get("claim_id"), payload.get("deletion_user_id")
+    support_message_id = payload.get("support_message_id")
     if complaint_id is not None:
         return ("complaint", complaint_id) if _open_complaint(db, complaint_id) else None
     if isinstance(removal_id, int):
@@ -350,6 +359,12 @@ def _alert_subject(db: Session, payload: dict[str, Any]) -> tuple[str, int] | No
     if isinstance(claim_id, int):
         claim = db.get(ProfileClaim, claim_id)
         return ("claim", claim_id) if claim is not None and claim.status == "pending" else None
+    if isinstance(support_message_id, int):
+        # A support question or message, while its thread is still open.
+        message = db.get(SupportMessage, support_message_id)
+        thread = db.get(SupportThread, message.thread_id) if message is not None else None
+        fits = thread is not None and thread.status == "open"
+        return ("support", support_message_id) if fits else None
     if isinstance(deletion_user_id, int):
         # An account deletion refused for want of BLOCKLIST_SECRET; told while it still is.
         user = db.get(User, deletion_user_id)
@@ -365,6 +380,7 @@ ALERT_KINDS = {
     "removal": ("removal_id", "/admin/removals", "notify.admin_alert.removal"),
     "claim": ("claim_id", "/admin/claims", "notify.admin_alert.claim"),
     "deletion": ("deletion_user_id", "/admin", "notify.admin_alert.deletion"),
+    "support": ("support_message_id", "/admin/support", "notify.admin_alert.support"),
 }
 
 
@@ -475,6 +491,84 @@ def _claim_result_message(user: User, result: str) -> tuple[str, str]:
         )
     )
     return translate(lang, "notify.claim_result.subject"), body
+
+
+# --- support replies --------------------------------------------------------------------------
+
+
+def _support_reply(db: Session, message_id: Any) -> tuple[SupportMessage, SupportThread] | None:
+    """An admin's reply and its thread, while both are there."""
+    if not isinstance(message_id, int):
+        return None
+    message = db.get(SupportMessage, message_id)
+    if message is None or not message.is_from_admin:
+        return None
+    thread = db.get(SupportThread, message.thread_id)
+    return (message, thread) if thread is not None else None
+
+
+def _support_asker(db: Session, payload: dict[str, Any]) -> tuple[User, SupportThread] | None:
+    """The signed-in asker of the replied thread, while their account is active."""
+    found = _support_reply(db, payload.get("message_id"))
+    if found is None or found[1].user_id is None:
+        return None
+    user = db.get(User, found[1].user_id)
+    return (user, found[1]) if user is not None and is_active(user) else None
+
+
+def fan_out_support_reply(db: Session, payload: dict[str, Any]) -> None:
+    """A user's notify jobs, or the guest's one email (sent here: there is no account, so no
+    channel or switch; the job's own dedupe key makes it once per reply)."""
+    found = _support_reply(db, payload.get("message_id"))
+    if found is None:
+        return
+    message, thread = found
+    if thread.guest_email is not None:
+        subject, body = _support_guest_email(message, normalize_lang(thread.guest_locale))
+        email_sender().send(OutgoingEmail(to=thread.guest_email, subject=subject, body=body))
+        return
+    asker = _support_asker(db, payload)
+    if asker is None:
+        return
+    user = asker[0]
+    for channel in _wants(db, user, "support_reply"):
+        jobs.enqueue(
+            db,
+            NOTIFY,
+            {
+                "event": "support_reply",
+                "message_id": message.id,
+                "user_id": user.id,
+                "channel": channel,
+            },
+            dedupe_key=f"notify:support_reply:{message.id}:{user.id}:{channel}",
+        )
+
+
+def _support_guest_email(message: SupportMessage, lang: str) -> tuple[str, str]:
+    """The reply text and a short footer: nothing else about the thread or anyone."""
+    site = get_settings().site_url.rstrip("/")
+    body = "\n\n".join(
+        (
+            message.body,
+            "—",
+            translate(lang, "notify.support_reply.guest_footer", link=f"{site}/support"),
+        )
+    )
+    return translate(lang, "notify.support_reply.subject"), body
+
+
+def _support_reply_message(user: User, thread: SupportThread) -> tuple[str, str]:
+    lang = normalize_lang(user.locale)
+    site = get_settings().site_url.rstrip("/")
+    body = "\n\n".join(
+        (
+            translate(lang, "notify.support_reply"),
+            f"{site}/support/{thread.id}",
+            translate(lang, "notify.footer", link=f"{site}/account/notifications"),
+        )
+    )
+    return translate(lang, "notify.support_reply.subject"), body
 
 
 # --- chat messages ----------------------------------------------------------------------------
@@ -612,6 +706,14 @@ def handle_notify(db: Session, payload: dict[str, Any]) -> None:
         if not channel_ready(user, channel) or not prefs(db, user.id)[(event, channel)]:
             return
         subject, body = _claim_result_message(user, payload["result"])
+    elif event == "support_reply":
+        asker = _support_asker(db, payload)
+        if asker is None or asker[0].id != user_id:
+            return
+        user, thread = asker
+        if not channel_ready(user, channel) or not prefs(db, user.id)[(event, channel)]:
+            return
+        subject, body = _support_reply_message(user, thread)
     elif event == "chat_message":
         chat_target = _chat_target(db, payload.get("message_id"))
         if chat_target is None or chat_target.user.id != user_id:
@@ -651,8 +753,10 @@ def install() -> None:
     jobs.register("admin_alert", fan_out_admin_alert)
     jobs.register("chat_message", fan_out_chat_message)
     jobs.register("claim_result", fan_out_claim_result)
+    jobs.register("support_reply", fan_out_support_reply)
+    own = ("new_request", "admin_alert", "chat_message", "claim_result", "support_reply")
     for event in EVENTS:
-        if event not in ("new_request", "admin_alert", "chat_message", "claim_result"):
+        if event not in own:
             jobs.register(event, handle_event(event))
     jobs.register(NOTIFY, handle_notify)
     # The admin sign-in code is made and sent only here, in the worker (R-021, spec Part 1).

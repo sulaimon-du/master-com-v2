@@ -30,6 +30,7 @@ EVENT_LABELS = {
     "done_check": "notifications.event.done_check",
     "chat_message": "notifications.event.chat_message",
     "claim_result": "notifications.event.claim_result",
+    "support_reply": "notifications.event.support_reply",
 }
 CHANNEL_LABELS = {
     "telegram": "notifications.channel.telegram",

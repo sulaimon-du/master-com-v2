@@ -347,6 +347,18 @@ Design: `docs/superpowers/specs/2026-11-28-week-10-admin-reviews-chat-import-des
 ## R-030 (draft, week 11 — owner to confirm)
 - approve as duplicate blocklists the import's source URL and phone
 - claim notes blanked on deletion
+- support (PR B): at most one `admin_alert` per support thread in 10 minutes (as chat), so a talkative thread does not flood the admins' Telegram
+- support: the "10 reply emails a day per thread" limit covers every reply notice, to a user or a guest, on any channel; over it the reply is stored and shown to a signed-in user, nobody is told, and the admin sees a notice
+- support: an admin cannot reply to a closed thread (409; closed is final); a guest question nobody answered in 7 days closes unanswered and the guest asks again
+- support: a signed-in user's reply notice is a link without the text (as chat); only the guest email carries the reply text
+- support: a guest's reply email is in the page language at the time of the question (`support_threads.guest_locale`)
+- support: the guest always sees the same "sent" answer, so the page never tells whether that email already had a thread
+- support: a guest opening a thread URL is sent to sign-in (as chat); another signed-in user gets 404
+- support: the admin thread page also opens closed threads, read-only (for the audit links); the list shows only open ones
+- support: polling slows from 10 s to 60 s after 2 idle minutes (as chat) and does not run on a closed thread
+- support: deleting an account also deletes guest threads asked with its email (the deleting person controls that mailbox)
+- support: the guest form limit is 10 a day per IP (Tajik carriers put many people behind one IPv4 address, CGNAT) and 3 a day per email (NFKC-normalised, trimmed, lowercased); owner's call on review M5, overriding the spec's 3 per IP
+- support: until an email provider exists (PRODUCT_RULES A4) a reply to a guest is stored, the admin sees «письмо не отправлено (почта не настроена)», and nothing reaches the guest
 
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); final name and domain still open.

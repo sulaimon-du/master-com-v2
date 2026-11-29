@@ -418,6 +418,7 @@ def target_url(target_type: str, target_id: int) -> str | None:
         "removal_request": "/admin/removals",
         "import_batch": f"/admin/imports/{target_id}",
         "profile_claim": "/admin/claims",
+        "support_thread": f"/admin/support/{target_id}",
     }.get(target_type)
 
 

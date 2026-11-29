@@ -22,6 +22,7 @@ from app.web.admin import (
     imports,
     reference,
     removals,
+    support,
     users,
 )
 from app.web.admin.deps import not_found
@@ -40,6 +41,7 @@ router.include_router(reference.router)
 router.include_router(imports.router)
 router.include_router(removals.router)
 router.include_router(claims.router)
+router.include_router(support.router)
 
 # The only /admin routes open without an admin session (plus the 404 catch-alls).
 PUBLIC_ROUTES = frozenset(

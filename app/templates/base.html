@@ -48,7 +48,7 @@
   <main id="main" class="mx-auto max-w-6xl px-4 py-8">
     {% block content %}{% endblock %}
   </main>
-  <footer class="mx-auto max-w-6xl px-4 pb-8">
+  <footer class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 pb-8">
     {%- set here = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') %}
     {#- A page whose URL carries its language (SEO pages) links to its other-language URL;
         every other page switches the cookie and comes back. #}
@@ -60,6 +60,7 @@
       <a href="{{ lang_href.ru }}" hreflang="ru" {% if lang == 'ru' %}aria-current="true" class="font-semibold text-ink"{% endif %} lang="ru">{{ t('lang.ru') }}</a>
       <a href="{{ lang_href.tg }}" hreflang="tg" {% if lang == 'tg' %}aria-current="true" class="font-semibold text-ink"{% endif %} lang="tg">{{ t('lang.tg') }}</a>
     </nav>
+    <a class="link text-sm" href="{{ url_for('support_page').path }}">{{ t('footer.support') }}</a>
   </footer>
   {#- Page scripts that need htmx or Alpine: after them in document order (all `defer`). #}
   {% block scripts %}{% endblock %}

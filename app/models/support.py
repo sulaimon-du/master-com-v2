@@ -1,19 +1,22 @@
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, false, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, false, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 from app.models.common import CreatedAt, IdPk, not_blank, one_of
 
 THREAD_STATUSES = ("open", "closed")
+# A message's text, in characters (spec Part 2); no attachments in v1.
+MAX_TEXT = 2000
 
 
 class SupportThread(IdPk, CreatedAt, Base):
     """An "Ask a question" thread (BRIEF §4.12a, R-013 E4).
 
-    A signed-in user's thread lives in the site; a guest's replies go to `guest_email`.
-    Closes after 7 days without messages.
+    A signed-in user's thread lives in the site; a guest's replies go to `guest_email`, in
+    `guest_locale` (the page language when they asked). At most one open thread per user and
+    per guest email (builder answer 9); closes after 7 days without messages, for good.
     """
 
     __tablename__ = "support_threads"
@@ -25,6 +28,7 @@ class SupportThread(IdPk, CreatedAt, Base):
         DateTime(timezone=True), server_default=func.now()
     )
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    guest_locale: Mapped[str | None] = mapped_column(String(5))
 
     __table_args__ = (
         CheckConstraint("num_nonnulls(user_id, guest_email) = 1", name="user_or_guest"),
@@ -33,6 +37,19 @@ class SupportThread(IdPk, CreatedAt, Base):
         CheckConstraint("(status = 'closed') = (closed_at IS NOT NULL)", name="closed_at"),
         # The closing job scans open threads by last activity.
         Index("ix_support_threads_status_last_message_at", "status", "last_message_at"),
+        # One open thread per user and per guest email: a new question appends to it.
+        Index(
+            "uq_support_threads_open_user",
+            "user_id",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
+        Index(
+            "uq_support_threads_open_guest",
+            "guest_email",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
     )
 
 

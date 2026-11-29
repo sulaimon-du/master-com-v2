@@ -1,0 +1,28 @@
+{% extends "admin/panel.html" %}
+{% block title %}{{ t('admin.support_title') }} · {{ app_name }}{% endblock %}
+{% block panel %}
+<section class="grid gap-4">
+  <h1 class="text-4xl">{{ t('admin.support_title') }}</h1>
+  <p class="text-muted">{{ t('admin.support_intro', count=view.total|string) }}</p>
+  {% if view.items %}
+  <ul class="grid gap-3">
+    {% for th in view.items %}
+    <li id="support-{{ th.id }}" class="card grid gap-1">
+      <span class="text-sm text-muted">#{{ th.id }} · {{ th.last_message_at.strftime('%Y-%m-%d %H:%M') }}
+        · {{ t('admin.support.waiting') if th.waiting else t('admin.support.answered') }}</span>
+      <p class="break-words">
+        {%- if th.guest_email %}{{ t('admin.support.guest') }}: {{ th.guest_email }}
+        {%- elif th.user_name %}{{ t('admin.support.user') }}: {{ th.user_name }}
+        {%- else %}{{ t('admin.deleted_user') }}{% endif %}</p>
+      <p class="break-words text-muted">{{ th.preview }}</p>
+      <p><a class="link" href="{{ url_for('admin_support_thread', thread_id=th.id).path }}">{{ t('admin.support.open') }}</a></p>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-muted">{{ t('admin.support_empty') }}</p>
+  {% endif %}
+  {% set page = view.page %}{% set has_next = view.has_next %}
+  {% include "admin/_pager.html" %}
+</section>
+{% endblock %}
