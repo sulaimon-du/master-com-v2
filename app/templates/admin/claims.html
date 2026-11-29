@@ -1,0 +1,55 @@
+{% extends "admin/panel.html" %}
+{% block title %}{{ t('admin.claims_title') }} · {{ app_name }}{% endblock %}
+{% block panel %}
+<section class="grid gap-4">
+  <h1 class="text-4xl">{{ t('admin.claims_title') }}</h1>
+  <p class="text-muted">{{ t('admin.claims_intro', count=view.total|string) }}</p>
+  {% if error %}<p role="alert" class="notice notice-error">{{ t(error) }}</p>{% endif %}
+  {% if view.items %}
+  <ul class="grid gap-3">
+    {% for c in view.items %}
+    <li id="claim-{{ c.id }}" class="card grid gap-3">
+      <div class="grid gap-1">
+        <span class="text-sm text-muted">#{{ c.id }} · {{ c.created_at.strftime('%Y-%m-%d %H:%M') }}</span>
+        <p class="break-words">{{ t('admin.target.master_profile') }}:
+          <a class="link" href="{{ url_for('admin_profile', target_id=c.master_id).path }}">{{ c.master_name }}</a>
+          · <a class="link" href="{{ url_for('master_profile', slug=c.master_slug).path }}">/m/{{ c.master_slug }}</a></p>
+        <p class="break-all">{{ t('admin.claim.source_url') }}: {% if c.source_url %}<a class="link" href="{{ c.source_url }}" rel="noopener noreferrer nofollow">{{ c.source_url }}</a>{% else %}—{% endif %}</p>
+        <dl class="grid gap-1 sm:grid-cols-2">
+          <div><dt class="text-sm text-muted">{{ t('admin.claim.source_phone') }}</dt><dd data-phone="source">{{ c.source_phone or '—' }}</dd></div>
+          <div><dt class="text-sm text-muted">{{ t('admin.claim.user_phone') }}</dt><dd data-phone="user">{{ c.user_phone or '—' }}</dd></div>
+        </dl>
+        <p class="text-sm">{{ t('admin.claim.match') if c.phones_match else t('admin.claim.no_match') }}</p>
+        <p class="break-words">{{ t('admin.claim.user') }}:
+          <a class="link" href="{{ url_for('admin_user', user_id=c.user_id).path }}">{{ c.user_name }}</a>
+          · {{ t('admin.claim.account_age', days=c.account_age_days|string, date=c.account_created_at.strftime('%Y-%m-%d')) }}</p>
+        <p class="text-sm">{{ t('admin.claim.calls', n=c.call_count|string) }}</p>
+        {% if c.own_profile_id %}
+        <p class="break-words">{{ t('admin.claim.own_profile') }}:
+          <a class="link" href="{{ url_for('admin_profile', target_id=c.own_profile_id).path }}">/m/{{ c.own_profile_slug }}</a></p>
+        {% endif %}
+      </div>
+      <form method="post" action="{{ url_for('admin_claim_approve', claim_id=c.id).path }}" class="grid gap-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="page" value="{{ view.page }}">
+        <label for="note-{{ c.id }}" class="text-sm font-semibold">{{ t('admin.note') }}</label>
+        <textarea id="note-{{ c.id }}" name="note" rows="2" maxlength="1000" class="input"></textarea>
+        <div class="flex flex-wrap gap-2">
+          <button class="btn btn-primary" type="submit">{{ t('admin.claim.approve') }}</button>
+          {% if c.own_profile_id %}
+          <button class="btn btn-secondary" type="submit" formaction="{{ url_for('admin_claim_approve_duplicate', claim_id=c.id).path }}">{{ t('admin.claim.approve_duplicate') }}</button>
+          {% endif %}
+          <button class="btn btn-secondary" type="submit" formaction="{{ url_for('admin_claim_reject', claim_id=c.id).path }}">{{ t('admin.claim.reject') }}</button>
+        </div>
+        <p class="text-sm text-muted">{{ t('admin.claim.approve_hint') }}</p>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-muted">{{ t('admin.claims_empty') }}</p>
+  {% endif %}
+  {% set page = view.page %}{% set has_next = view.has_next %}
+  {% include "admin/_pager.html" %}
+</section>
+{% endblock %}

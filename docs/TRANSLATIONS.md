@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**865 texts, 769 drafts to check.**
+**927 texts, 831 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -51,11 +51,15 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `account.telegram_not_linked` | не привязан | пайваст нашудааст | draft |
 | `account.telegram_unavailable` | Вход через Telegram сейчас недоступен. | Воридшавӣ бо Telegram ҳоло дастрас нест. | draft |
 | `account.title` | Аккаунт | Ҳисоб | approved |
+| `admin.action.approve_claim` | Заявка «Это я» одобрена | Дархости «Ин манам» қабул шуд | draft |
+| `admin.action.approve_claim_duplicate` | Заявка «Это я» одобрена как дубликат | Дархости «Ин манам» ҳамчун такрорӣ қабул шуд | draft |
 | `admin.action.approve_removal` | Данные удалены по запросу | Маълумот бо дархост нест карда шуд | draft |
+| `admin.action.auto_approve_claim` | Профиль передан автоматически: номера совпали | Профил худкор супорида шуд: рақамҳо мувофиқ омаданд | draft |
 | `admin.action.auto_hide_removal_request` | Профиль скрыт автоматически: запрос на удаление данных | Профил худкор пинҳон шуд: дархости нест кардани маълумот | draft |
 | `admin.action.auto_hide_wrong_number` | Профиль скрыт автоматически: жалоба «чужой номер» | Профил худкор пинҳон шуд: шикояти «рақами бегона» | draft |
 | `admin.action.block_user` | Блокировка | Манъ кардан | draft |
 | `admin.action.confirm_import` | Импорт подтверждён | Воридот тасдиқ шуд | draft |
+| `admin.action.delete_draft` | Черновик профиля удалён при передаче | Сиёҳнависи профил ҳангоми супоридан нест карда шуд | draft |
 | `admin.action.delete_profile` | Профиль удалён | Профил нест карда шуд | draft |
 | `admin.action.discard_import` | Импорт отменён | Воридот бекор карда шуд | draft |
 | `admin.action.dismiss_complaint` | Жалоба отклонена | Шикоят рад шуд | draft |
@@ -66,6 +70,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.action.hide_request` | Заявка скрыта | Дархост пинҳон шуд | draft |
 | `admin.action.hide_review` | Отзыв скрыт | Шарҳ пинҳон шуд | draft |
 | `admin.action.preview_import` | Импорт загружен | Воридот бор карда шуд | draft |
+| `admin.action.reject_claim` | Заявка «Это я» отклонена | Дархости «Ин манам» рад карда шуд | draft |
 | `admin.action.reject_removal` | Запрос на удаление отклонён | Дархости нест кардан рад карда шуд | draft |
 | `admin.action.resolve_complaint` | Жалоба решена | Шикоят ҳал шуд | draft |
 | `admin.action.revoke` | Сняты права админа | Ҳуқуқи идоракунӣ гирифта шуд | draft |
@@ -81,6 +86,30 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.also_none` | Ничего больше | Дигар ҳеҷ чиз | draft |
 | `admin.author` | Автор | Муаллиф | draft |
 | `admin.block` | Заблокировать | Манъ кардан | draft |
+| `admin.claim.account_age` | аккаунту {days} дн. (с {date}) | аккаунт {days} рӯз (аз {date}) | draft |
+| `admin.claim.approve` | Передать профиль | Профилро супоридан | draft |
+| `admin.claim.approve_duplicate` | Это дубликат: удалить анкету | Такрорӣ: анкетаро нест кардан | draft |
+| `admin.claim.approve_hint` | «Передать» отдаёт анкету пользователю. «Дубликат» удаляет импортированную анкету и добавляет её звонки к своему профилю пользователя. Остальные заявки на эту анкету будут отклонены. | «Супоридан» анкетаро ба корбар медиҳад. «Такрорӣ» анкетаи воридшударо нест карда, зангҳояшро ба профили худи корбар илова мекунад. Дигар дархостҳо ба ин анкета рад карда мешаванд. | draft |
+| `admin.claim.calls` | Звонков по анкете: {n} | Зангҳо ба анкета: {n} | draft |
+| `admin.claim.err.bad_input` | Проверьте форму: заметка не длиннее 1000 знаков. | Шаклро санҷед: эзоҳ на зиёда аз 1000 аломат. | draft |
+| `admin.claim.err.claimed` | Анкету уже забрал другой пользователь. | Анкетаро корбари дигар аллакай гирифтааст. | draft |
+| `admin.claim.err.has_profile` | У пользователя уже есть свой профиль: выберите «Это дубликат» или отклоните. | Корбар аллакай профили худро дорад: «Такрорӣ»-ро интихоб кунед ё рад кунед. | draft |
+| `admin.claim.err.hidden` | Анкета скрыта: сначала покажите её снова. | Анкета пинҳон аст: аввал онро боз нишон диҳед. | draft |
+| `admin.claim.err.inactive` | Аккаунт пользователя заблокирован или удалён. | Аккаунти корбар баста ё нест карда шудааст. | draft |
+| `admin.claim.err.no_profile` | У пользователя нет своего профиля: выберите «Передать профиль». | Корбар профили худро надорад: «Профилро супоридан»-ро интихоб кунед. | draft |
+| `admin.claim.err.rate_limited` | Слишком много действий. Попробуйте позже. | Амалҳои зиёд. Баъдтар кӯшиш кунед. | draft |
+| `admin.claim.err.stale` | Это уже сделано: кто-то успел раньше или страница устарела. Обновите её. | Ин аллакай анҷом шудааст: касе пештар кард ё саҳифа кӯҳна шудааст. Онро нав кунед. | draft |
+| `admin.claim.match` | Номера совпадают. | Рақамҳо мувофиқанд. | draft |
+| `admin.claim.no_match` | Номера не совпадают. | Рақамҳо мувофиқ нестанд. | draft |
+| `admin.claim.own_profile` | Свой профиль пользователя | Профили худи корбар | draft |
+| `admin.claim.reject` | Отклонить | Рад кардан | draft |
+| `admin.claim.source_phone` | Номер из источника | Рақам аз манбаъ | draft |
+| `admin.claim.source_url` | Источник | Манбаъ | draft |
+| `admin.claim.user` | Пользователь | Корбар | draft |
+| `admin.claim.user_phone` | Подтверждённый номер пользователя | Рақами тасдиқшудаи корбар | draft |
+| `admin.claims_empty` | Заявок нет. | Дархост нест. | draft |
+| `admin.claims_intro` | Ожидают решения: {count}. Сначала самые старые. | Интизори қарор: {count}. Аввал кӯҳнатаринҳо. | draft |
+| `admin.claims_title` | Заявки «Это я» | Дархостҳои «Ин манам» | draft |
 | `admin.client` | Клиент | Мизоҷ | draft |
 | `admin.code_hint` | Бот прислал вам код из 6 цифр. Если бот спал, код может прийти через минуту. Код действует 5 минут, можно ошибиться не больше 5 раз. | Бот ба шумо рамзи 6-рақама фиристод. Агар бот хоб бошад, рамз метавонад баъд аз як дақиқа ояд. Рамз 5 дақиқа амал мекунад, на бештар аз 5 бор хато кардан мумкин аст. | draft |
 | `admin.code_label` | Код | Рамз | draft |
@@ -101,6 +130,9 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.deleted_user` | Удалённый пользователь | Корбари нестшуда | draft |
 | `admin.dismiss` | Отклонить | Рад кардан | draft |
 | `admin.done_blocked` | Пользователь заблокирован, все его сеансы завершены. | Корбар манъ шуд, ҳамаи сеансҳояш қатъ шуданд. | draft |
+| `admin.done_claim_approved` | Профиль передан пользователю. | Профил ба корбар супорида шуд. | draft |
+| `admin.done_claim_merged` | Анкета удалена, звонки добавлены к профилю пользователя. | Анкета нест карда шуд, зангҳо ба профили корбар илова шуданд. | draft |
+| `admin.done_claim_rejected` | Заявка отклонена. | Дархост рад карда шуд. | draft |
 | `admin.done_discarded` | Импорт отменён. | Воридот бекор карда шуд. | draft |
 | `admin.done_dismissed` | Жалоба отклонена. | Шикоят рад шуд. | draft |
 | `admin.done_hidden` | Скрыто. | Пинҳон шуд. | draft |
@@ -231,6 +263,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.target.complaint` | Жалоба | Шикоят | draft |
 | `admin.target.import_batch` | Импорт | Воридот | draft |
 | `admin.target.master_profile` | Профиль | Профил | draft |
+| `admin.target.profile_claim` | Заявка «Это я» | Дархости «Ин манам» | draft |
 | `admin.target.removal_request` | Запрос на удаление | Дархости нест кардан | draft |
 | `admin.target.request` | Заявка | Дархост | draft |
 | `admin.target.review` | Отзыв | Шарҳ | draft |
@@ -303,6 +336,27 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `chat.with_client` | Чат с клиентом по заявке | Чат бо мизоҷ оид ба дархост | draft |
 | `chat.with_master` | Чат с мастером по заявке | Чат бо усто оид ба дархост | draft |
 | `chat.you` | Вы | Шумо | draft |
+| `claim.approved` | Профиль ваш. | Профил аз они шумост. | draft |
+| `claim.approved_hint` | Проверьте данные профиля и включите «Принимаю заказы», когда будете готовы. | Маълумоти профилро санҷед ва вақте ки омода бошед, «Фармоиш қабул мекунам»-ро фаъол кунед. | draft |
+| `claim.back` | Вернуться к профилю | Ба профил баргаштан | draft |
+| `claim.calls` | Здесь вам звонили {n} раз. | Ин ҷо ба шумо {n} маротиба занг заданд. | draft |
+| `claim.check_again` | Я подтвердил номер, проверить снова | Ман рақамро тасдиқ кардам, аз нав санҷед | draft |
+| `claim.edit` | Редактировать профиль | Таҳрири профил | draft |
+| `claim.err.bad_input` | Проверьте форму. | Шаклро санҷед. | draft |
+| `claim.err.claimed` | Этот профиль уже подтверждён. | Ин профил аллакай тасдиқ шудааст. | draft |
+| `claim.err.has_profile` | У вас уже есть профиль мастера. Заявку проверит администратор. | Шумо аллакай профили устоӣ доред. Дархостро маъмур тафтиш мекунад. | draft |
+| `claim.err.hidden` | Профиль сейчас скрыт, его нельзя забрать. | Профил ҳоло пинҳон аст, онро гирифтан мумкин нест. | draft |
+| `claim.err.inactive` | Ваш аккаунт не может подать заявку. | Аккаунти шумо дархост дода наметавонад. | draft |
+| `claim.err.no_profile` | У вас нет своего профиля мастера. | Шумо профили устоии худро надоред. | draft |
+| `claim.err.rate_limited` | Сегодня отправлено слишком много заявок. Попробуйте завтра. | Имрӯз дархостҳои зиёд фиристода шуданд. Пагоҳ кӯшиш кунед. | draft |
+| `claim.err.stale` | Заявка уже рассмотрена. Обновите страницу. | Дархост аллакай баррасӣ шудааст. Саҳифаро нав кунед. | draft |
+| `claim.intro` | Подтвердите номер через Telegram-бота. Если он совпадёт с номером в профиле, профиль сразу станет вашим. Если не совпадёт, заявку проверит администратор. | Рақами худро тавассути боти Telegram тасдиқ кунед. Агар он бо рақами профил мувофиқ ояд, профил дарҳол аз они шумо мешавад. Агар мувофиқ наояд, дархостро маъмур тафтиш мекунад. | draft |
+| `claim.mismatch_hint` | Если номер не совпадёт с номером в профиле, заявку проверит администратор. | Агар рақам бо рақами профил мувофиқ наояд, дархостро маъмур тафтиш мекунад. | draft |
+| `claim.need_phone` | Сначала подтвердите свой номер телефона через Telegram-бота, затем вернитесь на эту страницу. | Аввал рақами телефони худро тавассути боти Telegram тасдиқ кунед, баъд ба ин саҳифа баргардед. | draft |
+| `claim.pending` | Заявка отправлена; администратор проверит её и сообщит о решении. | Дархост фиристода шуд; маъмур онро тафтиш карда, дар бораи қарор хабар медиҳад. | draft |
+| `claim.submit` | Это я, забрать профиль | Ин манам, профилро гирам | draft |
+| `claim.title` | Это мой профиль | Ин профили ман аст | draft |
+| `claim.your_phone` | Ваш подтверждённый номер: {phone} | Рақами тасдиқшудаи шумо: {phone} | draft |
 | `collection.breadcrumb` | Навигация | Паймоиш | draft |
 | `collection.edit` | Редактировать коллекцию | Таҳрири коллексия | draft |
 | `collection.photos` | Фото работ | Аксҳои корҳо | draft |
@@ -400,6 +454,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `home.title` | Мастера Таджикистана | Устоҳои Тоҷикистон | draft |
 | `imported.call` | Позвонить | Занг задан | draft |
 | `imported.call_number` | Позвонить: {phone} | Занг задан: {phone} | draft |
+| `imported.claim_link` | Это я | Ин манам | draft |
 | `imported.contacts_note` | Номер взят из открытого источника и ещё не подтверждён мастером. | Рақам аз манбаи кушода гирифта шудааст ва ҳанӯз аз ҷониби усто тасдиқ нашудааст. | draft |
 | `imported.is_it_you` | Это ваша анкета? | Ин анкетаи шумост? | draft |
 | `imported.remove_link` | Удалить мои данные | Маълумоти маро нест кунед | draft |
@@ -491,6 +546,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `notifications.event` | Событие | Ҳодиса | draft |
 | `notifications.event.chat_message` | Новые сообщения в чате | Паёмҳои нав дар чат | draft |
 | `notifications.event.chosen` | Меня выбрали исполнителем | Маро иҷрокунанда интихоб карданд | draft |
+| `notifications.event.claim_result` | Решение по заявке «Это я» | Қарор оид ба дархости «Ин манам» | draft |
 | `notifications.event.done_check` | Вопрос «Работа выполнена?» | Савол «Кор иҷро шуд?» | draft |
 | `notifications.event.expiry_reminder` | Заявка скоро закроется | Дархост ба зудӣ баста мешавад | draft |
 | `notifications.event.new_request` | Новая подходящая заявка (мастерам) | Дархости нави мувофиқ (барои устоҳо) | draft |
@@ -504,6 +560,8 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `notifications.telegram_not_ready` | Telegram не привязан к аккаунту: уведомления в Telegram придут после привязки. | Telegram ба аккаунт пайваст нашудааст: огоҳиномаҳо дар Telegram пас аз пайвастшавӣ меоянд. | draft |
 | `notifications.title` | Уведомления | Огоҳиномаҳо | draft |
 | `notify.admin_alert` | Новая жалоба ждёт проверки. Откройте очередь жалоб в админке. | Шикояти нав интизори санҷиш аст. Навбати шикоятҳоро дар панели маъмур кушоед. | draft |
+| `notify.admin_alert.claim` | Новая заявка «Это я» ждёт проверки. Откройте список заявок в админке. | Дархости нави «Ин манам» интизори тафтиш аст. Рӯйхати дархостҳоро дар панели маъмур кушоед. | draft |
+| `notify.admin_alert.claim.subject` | Заявка на профиль на UstoiMan | Дархост ба профил дар UstoiMan | draft |
 | `notify.admin_alert.removal` | Новый запрос на удаление данных ждёт решения. Откройте список запросов в админке. | Дархости нави нест кардани маълумот интизори қарор аст. Рӯйхати дархостҳоро дар панели маъмур кушоед. | draft |
 | `notify.admin_alert.removal.subject` | Запрос на удаление данных на UstoiMan | Дархости нест кардани маълумот дар UstoiMan | draft |
 | `notify.admin_alert.subject` | Новая жалоба на UstoiMan | Шикояти нав дар UstoiMan | draft |
@@ -511,6 +569,10 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `notify.chat_message.subject` | Новое сообщение на UstoiMan | Паёми нав дар UstoiMan | draft |
 | `notify.chosen` | Клиент выбрал вас исполнителем по заявке: {summary}. Контактный телефон клиента — на странице заявки. | Мизоҷ шуморо иҷрокунандаи дархост интихоб кард: {summary}. Телефони мизоҷ дар саҳифаи дархост аст. | draft |
 | `notify.chosen.subject` | Вас выбрали исполнителем | Шуморо иҷрокунанда интихоб карданд | draft |
+| `notify.claim_result.approved` | Профиль ваш: заявка «Это я» одобрена. Проверьте данные профиля. | Профил аз они шумост: дархости «Ин манам» қабул шуд. Маълумоти профилро санҷед. | draft |
+| `notify.claim_result.merged` | Заявка «Это я» одобрена: импортированная анкета удалена, звонки по ней добавлены к вашему профилю. | Дархости «Ин манам» қабул шуд: анкетаи воридшуда нест карда шуд, зангҳо ба профили шумо илова шуданд. | draft |
+| `notify.claim_result.rejected` | Заявка «Это я» отклонена. | Дархости «Ин манам» рад карда шуд. | draft |
+| `notify.claim_result.subject` | Заявка на профиль на UstoiMan | Дархост ба профил дар UstoiMan | draft |
 | `notify.done_check` | Мастер уже выполнил работу по заявке? {summary}. Отметьте «Работа выполнена» или закройте заявку на её странице. | Усто кори дархостро аллакай иҷро кард? {summary}. Дар саҳифаи дархост «Кор иҷро шуд»-ро қайд кунед ё дархостро бандед. | draft |
 | `notify.done_check.subject` | Работа выполнена? | Кор иҷро шуд? | draft |
 | `notify.expiry_reminder` | Ваша заявка закроется через 3 дня: {summary}. Если она больше не нужна — закройте её; потом можно создать новую. | Дархости шумо пас аз 3 рӯз баста мешавад: {summary}. Агар он дигар лозим набошад, онро пӯшед; баъдтар метавонед дархости нав созед. | draft |

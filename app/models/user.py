@@ -34,6 +34,9 @@ class User(IdPk, Timestamps, Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Set when the Bot API answers 403 (the user blocked the bot); cleared when they write to it.
     telegram_blocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Which terms the user accepted, and when (week 11, Task 3); NULL until they do.
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    terms_version: Mapped[str | None] = mapped_column(String(20))
 
     __table_args__ = (
         CheckConstraint("email = lower(email)", name="email_lowercase"),

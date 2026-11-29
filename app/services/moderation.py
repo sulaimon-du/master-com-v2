@@ -368,7 +368,7 @@ def undo_auto_hide(
 ) -> None:
     """Unhide a profile the system hid on its own once no reason for the hide is left. Only
     when the profile is still hidden, the latest hide of it was automatic (any of
-    `SYSTEM_ACTIONS`; an admin's hide always wins), and nothing still asks for the hide: no
+    `AUTO_HIDES`; an admin's hide always wins), and nothing still asks for the hide: no
     other open `wrong_number` complaint about it and no pending removal request.
 
     Any automatic hide counts, not only the caller's own: the second of two automatic reasons
@@ -381,12 +381,12 @@ def undo_auto_hide(
         .where(
             AdminAction.target_type == "master_profile",
             AdminAction.target_id == profile_id,
-            AdminAction.action.in_(("hide_profile", *SYSTEM_ACTIONS)),
+            AdminAction.action.in_(("hide_profile", *AUTO_HIDES)),
         )
         .order_by(AdminAction.id.desc())
         .limit(1)
     )
-    if last_hide not in SYSTEM_ACTIONS:
+    if last_hide not in AUTO_HIDES:
         return
     still_open = db.scalar(
         select(Complaint.id).where(
@@ -417,11 +417,16 @@ def target_url(target_type: str, target_id: int) -> str | None:
         "chat_message": f"/admin/messages/{target_id}",
         "removal_request": "/admin/removals",
         "import_batch": f"/admin/imports/{target_id}",
+        "profile_claim": "/admin/claims",
     }.get(target_type)
 
 
-# Action names the system logs without an admin (Tasks 4 and 10); each has an admin.action label.
-SYSTEM_ACTIONS = ("auto_hide_wrong_number", "auto_hide_removal_request")
+# The hides the system makes on its own (Tasks 4 and 10); only these are ever undone by it.
+AUTO_HIDES = ("auto_hide_wrong_number", "auto_hide_removal_request")
+# Action names the system logs without an admin; each has an admin.action label. Week 11: a
+# claim approved because the phones matched, and the claimant's disposable draft it deleted
+# (`delete_draft`, logged by the admin too when they approve).
+SYSTEM_ACTIONS = (*AUTO_HIDES, "auto_approve_claim", "delete_draft")
 
 
 def _display(user: User | None) -> str:

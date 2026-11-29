@@ -114,6 +114,7 @@
   <p class="text-sm text-muted">{{ t('profile.since', date=profile.since.strftime('%d.%m.%Y')) }}</p>
   {% if unclaimed %}
   <p class="text-sm"><span class="text-muted">{{ t('imported.is_it_you') }}</span>
+    <a class="link" href="{{ url_for('claim_page', slug=profile.slug).path }}">{{ t('imported.claim_link') }}</a> ·
     <a class="link" href="{{ url_for('remove_my_data', slug=profile.slug).path }}">{{ t('imported.remove_link') }}</a></p>
   {% endif %}
   {% if user and not is_owner and profile_id is defined %}<p>{{ rl.report_link('master_profile', profile_id) }}</p>{% endif %}

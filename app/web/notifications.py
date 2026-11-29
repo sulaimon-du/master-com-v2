@@ -29,6 +29,7 @@ EVENT_LABELS = {
     "expiry_reminder": "notifications.event.expiry_reminder",
     "done_check": "notifications.event.done_check",
     "chat_message": "notifications.event.chat_message",
+    "claim_result": "notifications.event.claim_result",
 }
 CHANNEL_LABELS = {
     "telegram": "notifications.channel.telegram",

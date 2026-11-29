@@ -30,7 +30,9 @@ EVENTS = (
     "done_check",
     # A new chat message; the handler throttles per thread and recipient (spec Part 3).
     "chat_message",
-    # Admins only (new complaint, removal request, import batch); not on the prefs page.
+    # The decision on the user's claim of an imported profile (week 11).
+    "claim_result",
+    # Admins only (new complaint, removal request, pending claim); not on the prefs page.
     "admin_alert",
 )
 # What a user can switch off on the prefs page, per channel (spec D10.3).

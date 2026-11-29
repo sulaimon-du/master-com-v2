@@ -15,6 +15,7 @@ from fastapi import APIRouter
 
 from app.web.admin import (
     auth,
+    claims,
     complaints,
     content,
     dashboard,
@@ -38,6 +39,7 @@ router.include_router(content.router)
 router.include_router(reference.router)
 router.include_router(imports.router)
 router.include_router(removals.router)
+router.include_router(claims.router)
 
 # The only /admin routes open without an admin session (plus the 404 catch-alls).
 PUBLIC_ROUTES = frozenset(
