@@ -15,10 +15,10 @@ from urllib.parse import unquote
 import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
-from app.core.db import get_db
+from app.core.db import get_db, get_sessionmaker
 from app.core.security import hash_token
 from app.core.time import utcnow
 from app.models import AuthSession, User
@@ -26,7 +26,10 @@ from app.services import auth, consent
 from app.web.csrf import verify_csrf
 from app.web.deps import TERMS_OPEN_ROUTES, require_terms
 from tests import feed_support as fs
-from tests.support import post
+from tests.support import link_from, make_user, post, sign_in
+from tests.test_auth_google import _approve_all, _google_sign_in, _id_token, _nonce_of
+from tests.test_auth_google import google as google
+from tests.test_auth_google import signing_key as signing_key
 
 SITE_COOKIE = "mc_session"
 ADMIN_COOKIE = "admin"
@@ -34,7 +37,9 @@ CSRF_COOKIE = "mc_csrf"
 TOKEN = "csrf-token-for-consent-tests"
 ACCEPT = "/terms/accept"
 # Not on the gate: the admin panel (its own session), the health checks, uploaded images.
-UNGATED_PREFIXES = ("/admin", "/health", "/media/")
+# Exact paths or slash-bounded prefixes, so `/administration` or `/healthz` would be checked.
+UNGATED_EXACT = frozenset({"/admin", "/health"})
+UNGATED_PREFIXES = ("/admin/", "/health/", "/media/")
 
 pytestmark = pytest.mark.terms_unaccepted
 
@@ -374,7 +379,37 @@ def _routes(routes: Any) -> list[Any]:
 
 
 def _gated(route: APIRoute) -> bool:
-    return not route.path.startswith(UNGATED_PREFIXES)
+    return route.path not in UNGATED_EXACT and not route.path.startswith(UNGATED_PREFIXES)
+
+
+def test_ungated_paths_are_exact_or_slash_bounded() -> None:
+    class Fake:
+        def __init__(self, path: str) -> None:
+            self.path = path
+
+    for path in ("/admin", "/admin/users", "/health", "/health/ready", "/media/ab/cd.webp"):
+        assert not _gated(Fake(path)), path  # type: ignore[arg-type]
+    for path in ("/administration", "/admins", "/healthz", "/mediakit", "/media"):
+        assert _gated(Fake(path)), path  # type: ignore[arg-type]
+
+
+def test_every_top_level_route_is_understood() -> None:
+    """The walks below see included routers only: a sub-app mount or a plain Starlette route
+    added to the app would escape them, so anything else fails here."""
+    from starlette.routing import Mount, Route
+
+    from app.main import create_app
+
+    # FastAPI's own docs routes (absent in production) and the /static files mount.
+    docs = {"/openapi.json", "/docs", "/docs/oauth2-redirect"}
+    for route in create_app().routes:
+        if hasattr(route, "effective_candidates"):
+            continue
+        if isinstance(route, Mount) and route.path == "/static":
+            continue
+        if type(route) is Route and route.path in docs:
+            continue
+        raise AssertionError(f"unknown top-level route {route!r}: gate it or list it here")
 
 
 def _concrete(path: str) -> str:
@@ -430,3 +465,124 @@ def test_open_routes_never_send_to_the_acceptance_page(web: TestClient, db: Sess
         for method in sorted(route.methods & {"GET", "POST"}):
             r = web.request(method, path, data=form() if method == "POST" else None)
             assert not to_accept_page(r), f"{method} {path} ({route.name})"
+
+
+# --- an account that changes hands, Google ------------------------------------------------------
+
+
+def _terms_of(email: str) -> tuple[str | None, Any]:
+    with get_sessionmaker()() as s:
+        row = s.execute(
+            text("SELECT terms_version, terms_accepted_at FROM users WHERE email = :e"),
+            {"e": email},
+        ).one()
+        return row.terms_version, row.terms_accepted_at
+
+
+def _set_terms(email: str, version: str | None) -> None:
+    with get_sessionmaker()() as s:
+        s.execute(
+            text(
+                "UPDATE users SET terms_version = CAST(:v AS varchar), terms_accepted_at = "
+                "CASE WHEN CAST(:v AS varchar) IS NULL THEN NULL ELSE now() END WHERE email = :e"
+            ),
+            {"v": version, "e": email},
+        )
+        s.commit()
+
+
+def _squat(client: TestClient, email: str) -> None:
+    """A stranger signs up with someone else's address and ticks the terms box."""
+    stranger = TestClient(client.app, follow_redirects=False)
+    r = post(
+        stranger,
+        "/register",
+        {"name": "S", "email": email, "password": "stranger pass 1", "terms": "1"},
+    )
+    assert r.status_code == 200
+    assert _terms_of(email)[0] == consent.TERMS_VERSION
+
+
+@pytest.mark.usefixtures("clean_auth")
+def test_a_google_takeover_does_not_inherit_the_squatters_consent(
+    client: TestClient, google: Any, signing_key: Any
+) -> None:
+    _squat(client, "ana@gmail.com")
+    _google_sign_in(client, google, signing_key)  # the claim
+    _approve_all()
+    r = _google_sign_in(client, google, signing_key)
+    assert r.status_code == 303 and r.headers["location"] == "/account"
+    assert _terms_of("ana@gmail.com") == (None, None)
+    assert to_accept_page(client.get("/account"))  # the owner is asked
+
+
+@pytest.mark.usefixtures("clean_auth")
+def test_a_new_google_account_meets_the_gate(
+    client: TestClient, google: Any, signing_key: Any
+) -> None:
+    r = _google_sign_in(client, google, signing_key)
+    assert r.status_code == 303 and r.headers["location"] == "/account"
+    assert _terms_of("ana@gmail.com") == (None, None)
+    r = client.get("/account")
+    assert to_accept_page(r)
+    r = post(client, ACCEPT, {"agree": "1", "next": "/account"})
+    assert r.status_code == 303 and r.headers["location"] == "/account"
+    assert client.get("/account").status_code == 200
+
+
+@pytest.mark.usefixtures("clean_auth")
+def test_linking_google_needs_the_current_terms(
+    client: TestClient, google: Any, signing_key: Any
+) -> None:
+    make_user("ana@example.com")
+    _set_terms("ana@example.com", consent.TERMS_VERSION)
+    sign_in(client)
+    assert post(client, "/account/google/link").status_code == 303
+    state = client.cookies.get("mc_oauth")
+    google["id_token"] = _id_token(signing_key, _nonce_of(client), email="other@gmail.com")
+    _set_terms("ana@example.com", "2020-01")  # the version was bumped while at Google
+    r = client.get(f"/auth/google/callback?state={state}&code=abc")
+    assert r.status_code == 303 and r.headers["location"].startswith(ACCEPT)
+    with get_sessionmaker()() as s:
+        sub = s.execute(
+            text("SELECT google_sub FROM users WHERE email = 'ana@example.com'")
+        ).scalar_one()
+    assert sub is None  # not linked
+
+
+# --- an account that changes hands, password reset ----------------------------------------------
+
+
+@pytest.mark.usefixtures("clean_auth")
+def test_resetting_an_unconfirmed_account_forgets_the_squatters_consent(
+    client: TestClient, outbox: Any
+) -> None:
+    _squat(client, "ana@example.com")
+    assert post(client, "/password/forgot", {"email": "ana@example.com"}).status_code == 200
+    token = link_from(outbox)
+    r = post(client, "/password/reset", {"token": token, "password": "owner password 9"})
+    assert r.status_code == 200
+    assert _terms_of("ana@example.com") == (None, None)
+    assert sign_in(client, password="owner password 9").status_code == 303
+    assert to_accept_page(client.get("/account"))
+
+
+@pytest.mark.usefixtures("clean_auth")
+def test_resetting_a_confirmed_account_keeps_its_consent(client: TestClient, outbox: Any) -> None:
+    make_user("ana@example.com")
+    _set_terms("ana@example.com", consent.TERMS_VERSION)
+    accepted_at = _terms_of("ana@example.com")[1]
+    post(client, "/password/forgot", {"email": "ana@example.com"})
+    r = post(
+        client,
+        "/password/reset",
+        {"token": link_from(outbox), "password": "owner password 9"},
+    )
+    assert r.status_code == 200
+    assert _terms_of("ana@example.com") == (consent.TERMS_VERSION, accepted_at)
+
+
+def test_forgot_password_stays_open_without_accepting(web: TestClient, db: Session) -> None:
+    sign_in_as(web, db, unaccepted(db))
+    assert web.get("/password/forgot").status_code == 200
+    assert web.get("/password/reset", params={"token": "x"}).status_code == 200

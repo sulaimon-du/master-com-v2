@@ -474,6 +474,8 @@ def reset_password(db: Session, *, ip: str, raw: str, password: str) -> Outcome:
     # Following the link proves the inbox, so the address counts as confirmed.
     if user.email_verified_at is None:
         user.email_verified_at = utcnow()
+        # Until now the account was unproven: its terms box may have been ticked by someone else.
+        consent.forget_acceptance(user)
     # Older links in the inbox stop working too: a confirmation link plus the new password
     # would otherwise be a second way in.
     _burn_tokens(db, user.id, "reset_password")
@@ -584,6 +586,8 @@ def _hand_over_to_google(
             user.email_verified_at = utcnow()
             user.name = (identity.name or "")[:80] or None
             user.locale = lang
+            # The squatter's acceptance is not the owner's: the gate asks the owner.
+            consent.forget_acceptance(user)
             db.flush()
     except IntegrityError:
         return Outcome.EMAIL_TAKEN, None

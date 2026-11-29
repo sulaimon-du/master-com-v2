@@ -50,13 +50,14 @@ class TermsNotAccepted(Exception):
 
 
 # Routes a signed-in user who has not accepted the current terms may still use: the acceptance
-# flow and the texts it links to, sign-out, the language switch, finishing a sign-in (a re-auth
-# for deletion goes through /signin; Telegram, Google and the email link open a new session,
-# which the gate then checks) and deleting the account (refusing the terms must not trap anyone).
-# Everything else on a gated router answers with the redirect to /terms/accept.
+# flow and the texts it links to, sign-out, the language switch, finishing a sign-in (the re-auth
+# for deletion goes through /signin and its forgot-password link; Telegram, Google and the email
+# link open a new session, which the gate then checks) and deleting the account (refusing the
+# terms must not trap anyone). Everything else on a gated router redirects to /terms/accept.
 TERMS_OPEN_ROUTES = frozenset(
     {"terms_accept_page", "terms_accept_submit", "terms_page", "privacy_page"}
     | {"signout", "set_lang", "signin_page", "signin_submit", "confirm_page", "confirm_submit"}
+    | {"forgot_page", "forgot_submit", "reset_page", "reset_submit"}
     | {"google_start", "google_callback", "telegram_signin_page", "telegram_signin_submit"}
     | {"account_delete_page", "account_delete_submit"}
 )

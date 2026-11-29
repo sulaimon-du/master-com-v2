@@ -26,6 +26,13 @@ def mark_accepted(user: User) -> None:
     user.terms_version = TERMS_VERSION
 
 
+def forget_acceptance(user: User) -> None:
+    """The account changes hands (an unproven sign-up taken over by the real owner): whoever
+    ticked the box before was not this person, so the owner is asked on their next request."""
+    user.terms_accepted_at = None
+    user.terms_version = None
+
+
 def accept(db: Session, user: User) -> None:
     """The user accepted the current terms. Not a sign-in: the session is left as it is."""
     if needs_acceptance(user):

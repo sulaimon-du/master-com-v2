@@ -17,7 +17,7 @@ from app.core.i18n import LANGS, normalize_lang
 from app.core.security import new_token, tokens_match
 from app.models.user import User
 from app.schemas.auth import EmailForm, NewPasswordForm, RegisterForm, SignInForm
-from app.services import auth, google_oidc
+from app.services import auth, consent, google_oidc
 from app.services.email import EmailSender, get_email_sender
 from app.web.cookies import (
     CSRF,
@@ -512,6 +512,12 @@ def google_callback(
         # Linking from settings: the signed-in user must be the one who started the flow.
         if user is None or user.id != flow.user_id:
             return _google_fail(request, user, status=403)
+        # The callback is open to finish sign-ins; linking is a settings change, which needs
+        # the current terms (a flow started before a TERMS_VERSION bump can end after it).
+        if consent.needs_acceptance(user):
+            response = RedirectResponse("/terms/accept?next=%2Faccount", status_code=303)
+            delete_cookie(response, OAUTH, settings)
+            return response
         outcome = auth.link_google(db, user, identity)
         notice = {
             auth.Outcome.OK: "linked",
