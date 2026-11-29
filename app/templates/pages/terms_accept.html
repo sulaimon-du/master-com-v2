@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "partials/terms_agree.html" as terms with context %}
+{% block title %}{{ t('terms.accept.title') }} · {{ app_name }}{% endblock %}
+{% block meta %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<section class="mx-auto grid max-w-md gap-6">
+  <h1 class="text-4xl">{{ t('terms.accept.title') }}</h1>
+  <p class="text-muted">{{ t('terms.accept.text') }}</p>
+  <form method="post" action="{{ url_for('terms_accept_submit').path }}" class="card grid gap-4" id="terms-accept-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    {{ terms.agree('agree', error) }}
+    <button class="btn btn-primary" type="submit">{{ t('terms.accept.submit') }}</button>
+  </form>
+  <div class="grid gap-2 text-sm">
+    <p class="text-muted">{{ t('terms.accept.leave') }}</p>
+    <div class="flex flex-wrap gap-2">
+      <form method="post" action="{{ url_for('signout').path }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn btn-secondary" type="submit">{{ t('account.signout') }}</button>
+      </form>
+      <a class="btn btn-secondary no-underline" href="{{ url_for('account_delete_page').path }}">{{ t('account.delete.open') }}</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

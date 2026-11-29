@@ -11,7 +11,11 @@ pytestmark = pytest.mark.usefixtures("clean_auth")
 
 
 def _register(client: TestClient, email: str = "ana@example.com", password: str = PASSWORD):  # type: ignore[no-untyped-def]
-    return post(client, "/register", {"name": "Ана", "email": email, "password": password})
+    return post(
+        client,
+        "/register",
+        {"name": "Ана", "email": email, "password": password, "terms": "1"},
+    )
 
 
 def test_register_creates_an_unconfirmed_account_and_sends_a_link(
@@ -95,7 +99,7 @@ def test_stranger_cannot_pre_register_someone_elses_address(client: TestClient, 
     post(
         stranger,
         "/register",
-        {"name": "S", "email": "ana@example.com", "password": "stranger pass 1"},
+        {"name": "S", "email": "ana@example.com", "password": "stranger pass 1", "terms": "1"},
     )
     # The victim registers too, gets the "account exists" email, asks for a new link...
     _register(client)

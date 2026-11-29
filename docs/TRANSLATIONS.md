@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**956 texts, 860 drafts to check.**
+**966 texts, 870 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -487,6 +487,9 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `imported.remove_link` | Удалить мои данные | Маълумоти маро нест кунед | draft |
 | `lang.ru` | Русский | Русский | approved |
 | `lang.tg` | Тоҷикӣ | Тоҷикӣ | approved |
+| `legal.draft` | Черновик. Текст будет проверен юристом. | Черновик. Текст будет проверен юристом. | draft |
+| `legal.privacy.title` | Политика конфиденциальности | Сиёсати махфият | draft |
+| `legal.terms.title` | Условия использования | Шартҳои истифода | draft |
 | `master.area_hint` | Выберите город целиком или отдельные районы. Нужен хотя бы один. | Тамоми шаҳр ё ноҳияҳои алоҳидаро интихоб кунед. Ақаллан як адад лозим аст. | draft |
 | `master.area_title` | Где вы работаете | Дар куҷо кор мекунед | draft |
 | `master.available` | Принимаю заказы | Фармоишро қабул мекунам | draft |
@@ -959,6 +962,12 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `telegram.signin_in_app_hint` | Если страница открылась внутри Telegram, можно выбрать «Открыть в браузере». | Агар саҳифа дар дохили Telegram кушода шуд, «Кушодан дар браузер»-ро интихоб кунед. | draft |
 | `telegram.signin_submit` | Войти | Ворид шудан | draft |
 | `telegram.signin_title` | Вход через Telegram | Воридшавӣ бо Telegram | draft |
+| `terms.accept.err` | Отметьте согласие, чтобы продолжить. | Барои идома додан розигии худро қайд кунед. | draft |
+| `terms.accept.leave` | Не согласны? Можно выйти или удалить аккаунт. | Розӣ нестед? Метавонед бароед ё ҳисобро нест кунед. | draft |
+| `terms.accept.submit` | Принять и продолжить | Қабул кардан ва идома додан | draft |
+| `terms.accept.text` | Чтобы продолжить пользоваться UstoiMan, примите условия использования и политику конфиденциальности. | Барои идома додани истифодаи UstoiMan шартҳои истифода ва сиёсати махфиятро қабул кунед. | draft |
+| `terms.accept.title` | Условия использования | Шартҳои истифода | draft |
+| `terms.agree` | Я принимаю условия использования и политику конфиденциальности UstoiMan | Ман шартҳои истифода ва сиёсати махфияти UstoiMan-ро қабул мекунам | draft |
 | `validation.bio` | Не больше 1000 символов. | На зиёда аз 1000 аломат. | draft |
 | `validation.display_name` | Укажите имя, до 80 символов. | Ном нависед, то 80 аломат. | draft |
 | `validation.email` | Проверьте адрес почты. | Суроғаи почтаро санҷед. | approved |
@@ -968,3 +977,4 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `validation.password` | Пароль: от 10 до 128 символов. | Рамз: аз 10 то 128 аломат. | approved |
 | `validation.password_required` | Введите пароль. | Рамзро ворид кунед. | approved |
 | `validation.slug` | Адрес: от 3 до 40 символов, латиница, цифры и дефис. | Суроға: аз 3 то 40 аломат, ҳарфи лотинӣ, рақам ва тире. | draft |
+| `validation.terms` | Чтобы создать аккаунт, примите условия использования и политику конфиденциальности. | Барои сохтани ҳисоб шартҳои истифода ва сиёсати махфиятро қабул кунед. | draft |

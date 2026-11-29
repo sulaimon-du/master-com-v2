@@ -1,10 +1,12 @@
-from fastapi import Request
+from typing import Annotated
+
+from fastapi import Depends, Request
 
 from app.core.config import get_settings
 from app.core.db import DbSession
 from app.core.i18n import LANGS, normalize_lang
 from app.models.user import User
-from app.services import auth
+from app.services import auth, consent
 from app.web.cookies import LANG, SESSION, cookie_name
 
 
@@ -41,3 +43,42 @@ def client_ip(request: Request) -> str:
 def current_user(request: Request, db: DbSession) -> User | None:
     raw = request.cookies.get(cookie_name(SESSION, get_settings()))
     return auth.user_for_session(db, raw)
+
+
+class TermsNotAccepted(Exception):
+    """Raised by `require_terms`; `app.web.consent.terms_required` answers with the redirect."""
+
+
+# Routes a signed-in user who has not accepted the current terms may still use: the acceptance
+# flow and the texts it links to, sign-out, the language switch, finishing a sign-in (a re-auth
+# for deletion goes through /signin; Telegram, Google and the email link open a new session,
+# which the gate then checks) and deleting the account (refusing the terms must not trap anyone).
+# Everything else on a gated router answers with the redirect to /terms/accept.
+TERMS_OPEN_ROUTES = frozenset(
+    {"terms_accept_page", "terms_accept_submit", "terms_page", "privacy_page"}
+    | {"signout", "set_lang", "signin_page", "signin_submit", "confirm_page", "confirm_submit"}
+    | {"google_start", "google_callback", "telegram_signin_page", "telegram_signin_submit"}
+    | {"account_delete_page", "account_delete_submit"}
+)
+
+
+def require_terms(
+    request: Request, db: DbSession, user: Annotated[User | None, Depends(current_user)]
+) -> None:
+    """The site gate: nobody uses the site signed in without accepting the current terms.
+
+    Added to every site router in `app.main` (not the admin panel, which has its own session,
+    nor /health and /media), so it runs before the route's own dependencies, CSRF included.
+    FastAPI caches `current_user`, so the route gets the same user without a second lookup.
+    """
+    if user is None or not consent.needs_acceptance(user):
+        return
+    route = request.scope.get("route")
+    if getattr(route, "name", None) in TERMS_OPEN_ROUTES:
+        return
+    # Keep the session's idle-time touch: raising rolls the request back.
+    db.commit()
+    raise TermsNotAccepted
+
+
+TermsGate = Depends(require_terms)

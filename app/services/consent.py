@@ -1,0 +1,33 @@
+"""Terms acceptance (spec builder answer 6): stored, not just shown.
+
+A user has accepted the current terms when `users.terms_version` equals `TERMS_VERSION`. Bumping
+the constant asks everyone again: the site gate (`app.web.deps.require_terms`) sends a signed-in
+user without the current version to `/terms/accept` before anything else.
+"""
+
+from sqlalchemy.orm import Session
+
+from app.core.time import utcnow
+from app.models.user import User
+
+# The version of /terms and /privacy a user agrees to. Change it when either text changes
+# materially: every user then accepts again on their next request.
+TERMS_VERSION = "2026-11"
+
+
+def needs_acceptance(user: User) -> bool:
+    """The user has not accepted the current terms (never, or an older version)."""
+    return user.terms_version != TERMS_VERSION
+
+
+def mark_accepted(user: User) -> None:
+    """Record acceptance of the current terms on `user` (also used for a brand-new account)."""
+    user.terms_accepted_at = utcnow()
+    user.terms_version = TERMS_VERSION
+
+
+def accept(db: Session, user: User) -> None:
+    """The user accepted the current terms. Not a sign-in: the session is left as it is."""
+    if needs_acceptance(user):
+        mark_accepted(user)
+        db.flush()

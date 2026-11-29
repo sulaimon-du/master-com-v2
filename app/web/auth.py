@@ -217,15 +217,23 @@ def register_submit(
     name: Annotated[str, Form()] = "",
     email: Annotated[str, Form()] = "",
     password: Annotated[str, Form()] = "",
+    terms: Annotated[str, Form()] = "",
 ) -> HTMLResponse:
+    errors: dict[str, str] = {}
+    form: RegisterForm | None = None
     try:
         form = RegisterForm(name=name, email=email, password=password)
     except ValidationError as exc:
+        errors = form_errors(exc)
+    # The terms box is required (spec builder answer 6); checked here, not only in the browser.
+    if terms != "1":
+        errors["terms"] = "validation.terms"
+    if errors or form is None:
         return render(
             request,
             "pages/auth/register.html",
             status=422,
-            errors=form_errors(exc),
+            errors=errors,
             form={"name": name, "email": email},
         )
     lang = current_lang(request)
@@ -238,6 +246,7 @@ def register_submit(
         password=form.password,
         lang=lang,
         url_for=url_builder(request),
+        terms_accepted=True,
     )
     if outcome is auth.Outcome.RATE_LIMITED:
         return notice_page(

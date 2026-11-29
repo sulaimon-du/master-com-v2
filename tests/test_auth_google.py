@@ -377,7 +377,9 @@ def test_takeover_burns_the_squatters_confirmation_link(
     client: TestClient, google, signing_key, outbox
 ) -> None:  # type: ignore[no-untyped-def]
     post(
-        client, "/register", {"name": "S", "email": "ana@gmail.com", "password": "stranger pass 1"}
+        client,
+        "/register",
+        {"name": "S", "email": "ana@gmail.com", "password": "stranger pass 1", "terms": "1"},
     )
     old_link = outbox.sent[-1].body.split("token=")[1].split()[0]
     _google_sign_in(client, google, signing_key)

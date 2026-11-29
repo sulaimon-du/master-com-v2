@@ -26,13 +26,14 @@ os.environ.setdefault("R2_PUBLIC_URL", "")
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.db import get_engine
 from app.main import create_app
-from app.services import cache
+from app.models.user import User
+from app.services import cache, consent
 from app.services.email import OutgoingEmail, get_email_sender
 from app.services.storage import get_storage
 
@@ -48,6 +49,24 @@ def media_root_tmp(tmp_path, monkeypatch) -> None:
     yield
     get_settings.cache_clear()
     get_storage.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def terms_accepted_by_default(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Accounts made in tests have accepted the current terms, so the site's terms gate
+    (`app.web.deps.require_terms`) stays out of tests about other things. Tests of the gate
+    itself are marked `terms_unaccepted` and see accounts exactly as the app creates them."""
+    if request.node.get_closest_marker("terms_unaccepted"):
+        yield
+        return
+
+    def accepted(_mapper, _connection, user: User) -> None:  # type: ignore[no-untyped-def]
+        if user.terms_version is None:
+            consent.mark_accepted(user)
+
+    event.listen(User, "before_insert", accepted)
+    yield
+    event.remove(User, "before_insert", accepted)
 
 
 @pytest.fixture(autouse=True)

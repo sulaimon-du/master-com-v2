@@ -18,7 +18,7 @@ from app.core.security import hash_password, hash_token, new_token, verify_passw
 from app.core.time import utcnow
 from app.models.auth import AuthSession, AuthToken, GoogleClaim
 from app.models.user import User
-from app.services import rate_limit
+from app.services import consent, rate_limit
 from app.services.email import EmailSender, OutgoingEmail
 from app.services.google_oidc import GoogleIdentity
 from app.services.search_index import refresh_search_for_user
@@ -159,8 +159,12 @@ def register(
     password: str,
     lang: str,
     url_for: UrlFor,
+    terms_accepted: bool,
 ) -> Outcome:
     """Create an unconfirmed account and send the confirmation link.
+
+    `terms_accepted`: the sign-up form's terms box was ticked; a new account records the current
+    terms as accepted. An existing address is left as it is (it accepts on its next request).
 
     An existing address gets a reminder instead, and the answer is the same: the caller cannot
     tell the two cases apart (BRIEF §4.1, no account enumeration).
@@ -188,6 +192,8 @@ def register(
     try:
         with db.begin_nested():
             user = User(email=email, name=name, password_hash=password_hash, locale=lang)
+            if terms_accepted:
+                consent.mark_accepted(user)
             db.add(user)
             db.flush()
     except IntegrityError:

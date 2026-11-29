@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "partials/forms.html" as forms with context %}
+{% import "partials/terms_agree.html" as terms with context %}
 {% block title %}{{ t('register.title') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <section class="mx-auto grid max-w-md gap-6">
@@ -9,6 +10,7 @@
     {{ forms.field('name', t('register.name'), errors, value=form.get('name', ''), autocomplete='name') }}
     {{ forms.field('email', t('register.email'), errors, type='email', value=form.get('email', ''), autocomplete='email') }}
     {{ forms.field('password', t('register.password'), errors, type='password', autocomplete='new-password') }}
+    {{ terms.agree('terms', errors.get('terms')) }}
     <button class="btn btn-primary" type="submit">{{ t('register.submit') }}</button>
   </form>
   {% if telegram_enabled %}
