@@ -28,8 +28,12 @@
     <div class="grid gap-1">
       <h1 class="text-4xl">{{ profile.display_name }}</h1>
       {% if profile.headline %}<p class="text-muted">{{ profile.headline }}</p>{% endif %}
+      {% if unclaimed %}
+      <p class="text-sm text-muted">{{ t('profile.unconfirmed') }}</p>
+      {% else %}
       <p class="text-sm">{{ t('profile.available') if profile.is_available else t('profile.unavailable') }}
         {% if profile.experience_years is not none %} · {{ t('profile.experience', years=profile.experience_years) }}{% endif %}</p>
+      {% endif %}
     </div>
   </header>
 

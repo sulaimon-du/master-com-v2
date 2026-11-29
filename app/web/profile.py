@@ -91,6 +91,7 @@ def profile_response(
         profile=view,
         meta=seo.profile_meta(view, lang=current_lang(request)),
         is_owner=is_owner,
+        unclaimed=masters.is_unclaimed_import(master),
         profile_id=master.id,
         missing=missing if view.is_draft or notice == "incomplete" else [],
         notice=notice if is_owner and notice in NOTICES else None,

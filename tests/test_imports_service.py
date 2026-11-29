@@ -98,6 +98,11 @@ def batches(db: Session) -> int:
         ("901234567", "+992901234567"),
         ("+7 900 123 45 67", None),
         ("+99290123456", None),
+        ("00992 90 123 45 67", "+992901234567"),
+        ("8 90 123 45 67", "+992901234567"),
+        ("+992 (0) 90 123 45 67", "+992901234567"),
+        ("+992 (0) 901234567", "+992901234567"),
+        ("8 900 123 45 67 1", None),
         ("=1+2", None),
         ("90123456a", None),
         ("", None),
@@ -126,6 +131,63 @@ def test_source_url_must_be_https_and_is_canonical(raw: str, expected: str | Non
     assert imports.normalize_source_url(raw) == expected
     if expected is not None:
         assert imports.normalize_source_url(expected) == expected  # idempotent
+
+
+CANONICAL_VARIANTS = [
+    (
+        "https://instagram.com/alisher",
+        [
+            "https://www.instagram.com/alisher/",
+            "https://instagram.com/alisher?igshid=abc123",
+            "https://instagram.com/Alisher",
+            "https://INSTAGRAM.com./alisher",
+            "https://instagram.com//alisher",
+            "https://instagram.com/x/../alisher",
+            "https://instagram.com/./alisher?utm_source=ig&utm_medium=x",
+        ],
+    ),
+    (
+        "https://somon.tj/a/b?x=1&y=2",
+        [
+            "https://somon.tj/a/b?y=2&x=1",
+            "https://somon.tj/a/./b?x=1&y=2",
+            "https://somon.tj//a//b/?x=1&fbclid=Z&y=2",
+            "https://www.somon.tj/a/b?gclid=1&x=1&ref=home&si=s&y=2",
+        ],
+    ),
+    (
+        "https://somon.tj/%D0%B0",
+        ["https://somon.tj/%d0%b0", "https://somon.tj/%D0%B0", "https://somon.tj/а"],
+    ),
+    ("https://xn--e1afmkfd.xn--p1ai/a", ["https://пример.рф/a", "https://ПРИМЕР.рф./a/"]),
+    (
+        "https://facebook.com/alisher",
+        ["https://m.facebook.com/Alisher", "https://www.facebook.com/alisher"],
+    ),
+    ("https://t.me/alisher", ["https://t.me/Alisher/"]),
+]
+
+
+@pytest.mark.parametrize(("canonical", "variants"), CANONICAL_VARIANTS)
+def test_variants_of_one_page_give_one_url_and_one_hmac(
+    canonical: str, variants: list[str]
+) -> None:
+    assert imports.normalize_source_url(canonical) == canonical
+    for variant in variants:
+        assert imports.normalize_source_url(variant) == canonical, variant
+        assert imports.blocklist_hmac("source_url", variant) == imports.blocklist_hmac(
+            "source_url", canonical
+        )
+
+
+def test_path_case_is_kept_on_other_hosts() -> None:
+    assert imports.normalize_source_url("https://somon.tj/Alisher") == "https://somon.tj/Alisher"
+
+
+def test_a_local_number_and_e164_give_one_hmac() -> None:
+    e164 = imports.blocklist_hmac("phone", "+992901234567")
+    for raw in ("901234567", "00992901234567", "8 90 123 45 67", "+992 (0) 90 123 45 67"):
+        assert imports.blocklist_hmac("phone", raw) == e164, raw
 
 
 def test_blocklist_hmac_is_keyed_and_canonical() -> None:
@@ -307,10 +369,50 @@ def test_blocked_rows_keep_no_data(db: Session) -> None:
         # Blocked even when the rest of the row is wrong: the person was removed.
         line(phone=phone, city="Париж"),
         line(url=url + "/"),  # the same URL in another spelling
+        line(url=url.replace("https://", "http://")),  # http: checked as its https twin
+        line(url=url.replace("https://", "https://www.") + "?utm_source=x"),
+        line(phone="8" + phone[4:]),  # the old trunk form of the same number
+        line(phone="00" + phone[1:], name="А"),
     )
     batch = imports.preview(db, admin, "m.csv", body)
     rows = rows_of(db, batch)
-    assert [(r.status, r.error_code, r.data) for r in rows] == [("blocked", "blocklist", None)] * 4
+    assert [(r.status, r.error_code, r.data) for r in rows] == [("blocked", "blocklist", None)] * 8
+
+
+def test_a_phone_cell_too_long_is_an_error_not_cut(db: Session) -> None:
+    admin = admin_user(db)
+    phone = a_phone()
+    block(db, "phone", phone)
+    batch = imports.preview(
+        db, admin, "m.csv", csv_bytes(line(phone=phone + " " * imports.CELL_MAX))
+    )
+    assert statuses(db, batch) == [("error", "phone")]
+
+
+def test_imported_profiles_are_never_available_now(db: Session) -> None:
+    db.execute(text("DELETE FROM master_search"))
+    admin = admin_user(db)
+    batch = imports.preview(db, admin, "m.csv", csv_bytes(line(name="Импортный Мастер")))
+    imports.confirm(db, admin, batch.id)
+    [row] = [r for r in rows_of(db, batch) if r.master_id]
+    profile = db.get(MasterProfile, row.master_id)
+    assert profile is not None and profile.is_available is False
+    plain, _ = search.parse_query({"c": "dushanbe"})
+    available, _ = search.parse_query({"c": "dushanbe", "available": "1"})
+    assert profile.slug in {c.slug for c in search.search(db, plain, lang="ru").items}
+    assert profile.slug not in {c.slug for c in search.search(db, available, lang="ru").items}
+
+
+def test_confirm_names_the_district_when_an_area_went_inactive(db: Session) -> None:
+    from app.models import District
+
+    admin = admin_user(db)
+    batch = imports.preview(db, admin, "m.csv", csv_bytes(line(district="Сино")))
+    [district] = [d for d in db.scalars(select(District).where(District.slug == "sino"))]
+    district.is_active = False
+    db.flush()
+    imports.confirm(db, admin, batch.id)
+    assert statuses(db, batch) == [("error", "district")]
 
 
 def test_each_duplicate_rule(db: Session) -> None:
@@ -501,6 +603,8 @@ def test_search_page_shows_the_not_confirmed_label(db: Session, web: TestClient)
     html = web.get("/search?c=dushanbe").text
     assert "Импортный Мастер" in html
     assert html.count("Не подтверждено мастером") == 1
+    # No availability badge on an unclaimed card: nobody said they take orders (or not).
+    assert "Сейчас не принимает заказы" not in html
 
 
 def test_confirm_rechecks_blocklist_and_duplicates(db: Session) -> None:

@@ -37,7 +37,7 @@
   <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
     {% if m.area %}<span>{{ m.area }}</span>{% endif %}
     {% if m.rating is not none %}<span>{{ t('search.rating', rating='%.1f' % m.rating) }}</span>{% endif %}
-    <span>{{ t('profile.available') if m.is_available else t('profile.unavailable') }}</span>
+    {% if not m.unclaimed %}<span>{{ t('profile.available') if m.is_available else t('profile.unavailable') }}</span>{% endif %}
   </p>
 </article>
 {%- endmacro %}

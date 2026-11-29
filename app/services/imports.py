@@ -21,7 +21,7 @@ import secrets
 import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Literal
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import select, text, tuple_
 from sqlalchemy.exc import IntegrityError
@@ -86,21 +86,91 @@ class ImportResult:
 def normalize_tj_phone(raw: str) -> str | None:
     """A Tajik number in E.164 (`+992` and 9 digits), or None.
 
-    Takes `+992 90 123 45 67`, `992901234567` and a bare 9-digit local number."""
+    Takes `+992 90 123 45 67`, `992901234567`, `00992 90 123 45 67`, `+992 (0) 90 123 45 67`,
+    a bare 9-digit local number and the old trunk form `8 90 123 45 67`."""
     cleaned = raw.strip()
-    if not cleaned.startswith("+"):
-        digits = re.sub(r"[\s\-.()]", "", cleaned)
-        if len(digits) == 9 and digits.isascii() and digits.isdigit():
-            cleaned = "+992" + digits
-    phone = normalize_phone(cleaned)
+    if re.search(r"[^\d\s\-.()+]", cleaned):
+        return None
+    compact = re.sub(r"[\s\-.()]", "", cleaned)
+    if compact.startswith("00992"):
+        compact = "+" + compact[2:]
+    elif not compact.startswith("+"):
+        if len(compact) == 9:
+            compact = "+992" + compact
+        elif len(compact) == 10 and compact.startswith("8"):
+            compact = "+992" + compact[1:]
+    if len(compact) == 14 and compact.startswith("+9920"):  # "+992 (0) ..."
+        compact = "+992" + compact[5:]
+    phone = normalize_phone(compact)
     return phone if phone is not None and TJ_PHONE.fullmatch(phone) else None
+
+
+# Query parameters that only track the visitor; they never name a different page.
+TRACKING_PARAMS = frozenset({"fbclid", "gclid", "igshid", "si", "ref"})
+# Hosts whose profile paths ignore case (instagram.com/Alisher is instagram.com/alisher).
+CASELESS_HOSTS = frozenset({"instagram.com", "facebook.com", "t.me"})
+HOST_ALIASES = {"m.facebook.com": "facebook.com"}
+HOST_RE = re.compile(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*")
+# Characters kept as they are when the decoded path and query are encoded again.
+PATH_SAFE = "/-._~!$&'()*+,;=:@"
+QUERY_SAFE = "-._~!$'()*,:@/"
+
+
+def _canonical_host(raw_host: str) -> str | None:
+    host = raw_host.rstrip(".")
+    try:
+        host = host.encode("idna").decode("ascii").lower()
+    except UnicodeError:
+        return None
+    host = host.removeprefix("www.")
+    host = HOST_ALIASES.get(host, host)
+    return host if HOST_RE.fullmatch(host) else None
+
+
+def _canonical_path(raw_path: str, host: str) -> str | None:
+    """Percent-decoded, `//` collapsed, dot segments resolved, no trailing slash, encoded again
+    with upper-case hex; lower-cased on the case-insensitive hosts."""
+    try:
+        decoded = unquote(raw_path, errors="strict")
+    except UnicodeDecodeError:
+        return None
+    segments: list[str] = []
+    for segment in decoded.split("/"):
+        if segment in ("", "."):
+            continue
+        if segment == "..":
+            if segments:
+                segments.pop()
+            continue
+        segments.append(segment)
+    path = "/" + "/".join(segments) if segments else ""
+    if host in CASELESS_HOSTS:
+        path = path.lower()
+    return quote(path, safe=PATH_SAFE)
+
+
+def _canonical_query(raw_query: str) -> str | None:
+    try:
+        pairs = parse_qsl(raw_query, keep_blank_values=True, errors="strict")
+    except (UnicodeDecodeError, ValueError):
+        return None
+    kept = sorted(
+        (k, v)
+        for k, v in pairs
+        if k.lower() not in TRACKING_PARAMS and not k.lower().startswith("utm_")
+    )
+    return urlencode(kept, quote_via=quote, safe=QUERY_SAFE)
 
 
 def normalize_source_url(raw: str) -> str | None:
     """The canonical https URL used for duplicates and the blocklist, or None.
 
-    Lowercase host, no default port, no fragment, no trailing slash; credentials, other schemes,
-    whitespace and control characters are refused. Idempotent."""
+    Host: IDNA-encoded, lower case, no trailing dot, no `www.`, `m.facebook.com` → `facebook.com`,
+    no default port. Path: percent-decoded, `//` collapsed, dot segments resolved, re-encoded with
+    upper-case hex, no trailing slash, lower case on instagram.com, facebook.com and t.me. Query:
+    tracking parameters (`utm_*`, fbclid, gclid, igshid, si, ref) dropped, the rest sorted. No
+    fragment. Credentials, other schemes, whitespace and control characters are refused.
+    Idempotent, so the same page always gives the same duplicate and blocklist key."""
     value = raw.strip()
     if not value or len(value) > URL_MAX:
         return None
@@ -111,19 +181,32 @@ def normalize_source_url(raw: str) -> str | None:
         port = parts.port
     except ValueError:
         return None
-    host = parts.hostname or ""
     if parts.scheme.lower() != "https" or parts.username is not None or parts.password is not None:
         return None
-    if not host or ":" in host or host.startswith(".") or ".." in host:
+    host = _canonical_host(parts.hostname or "")
+    if host is None:
+        return None
+    path = _canonical_path(parts.path, host)
+    query = _canonical_query(parts.query)
+    if path is None or query is None:
         return None
     netloc = host if port in (None, 443) else f"{host}:{port}"
-    url = urlunsplit(("https", netloc, parts.path.rstrip("/"), parts.query, ""))
+    url = urlunsplit(("https", netloc, path, query, ""))
     return url if len(url) <= URL_MAX else None
+
+
+def _blocklist_url(raw: str) -> str | None:
+    """The canonical URL to check against the blocklist: an `http://` page is checked as its
+    `https://` twin, so a removed person is caught even when the row itself is an error."""
+    url = normalize_source_url(raw)
+    if url is None and raw.strip()[:7].lower() == "http://":
+        url = normalize_source_url("https://" + raw.strip()[7:])
+    return url
 
 
 def _canonical(kind: str, value: str) -> str:
     if kind == "phone":
-        found = normalize_phone(value)
+        found = normalize_tj_phone(value) or normalize_phone(value)
     elif kind == "source_url":
         found = normalize_source_url(value)
     else:
@@ -382,24 +465,27 @@ def preview(db: Session, admin: User, filename: str, raw_bytes: bytes) -> Import
     catalog = _catalog(db)
     parsed = []
     for line_no, cells in lines:
-        phone = any_phone = url = None
+        phone = any_phone = url = any_url = None
         if cells is not None:
-            raw_phone = cells["phone"][:CELL_MAX]
-            phone = normalize_tj_phone(raw_phone)
-            # A number that is not Tajik is an error, but is still checked against the blocklist.
-            any_phone = phone or normalize_phone(raw_phone)
+            raw_phone = cells["phone"]
+            if len(raw_phone) <= CELL_MAX:  # longer is the error `phone`, never cut
+                phone = normalize_tj_phone(raw_phone)
+                # A number that is not Tajik is an error, but is still checked against the
+                # blocklist; so is an http:// page, as its https:// twin.
+                any_phone = phone or normalize_phone(raw_phone)
             url = normalize_source_url(cells["source_url"])
-        parsed.append((line_no, cells, phone, any_phone, url))
-    known = _Known.load(db, {p for *_, p, _ in parsed if p}, {u for *_, u in parsed if u})
+            any_url = url or _blocklist_url(cells["source_url"])
+        parsed.append((line_no, cells, phone, any_phone, url, any_url))
+    known = _Known.load(db, {p[3] for p in parsed if p[3]}, {p[5] for p in parsed if p[5]})
 
     batch = ImportBatch(admin_id=admin.id, filename=_clean_filename(filename))
     db.add(batch)
     db.flush()
-    for line_no, cells, phone, any_phone, url in parsed:
+    for line_no, cells, phone, any_phone, url, any_url in parsed:
         row = ImportRow(batch_id=batch.id, line_no=line_no)
         if cells is None:
             row.status, row.error_code, row.data = "error", "columns", None
-        elif known.is_blocked(any_phone, url):
+        elif known.is_blocked(any_phone, any_url):
             # Checked before anything else, so a removed person's data is never stored again.
             row.status, row.error_code, row.data = "blocked", "blocklist", None
         else:
@@ -468,6 +554,8 @@ def _create_profile(db: Session, data: dict[str, Any]) -> MasterProfile:
             source_url=data["source_url"],
             source_phone=data["phone"],
             imported_at=utcnow(),
+            # Nobody has said they take orders: never in the "available now" filter (R-029).
+            is_available=False,
         )
         try:
             with db.begin_nested():
@@ -519,7 +607,11 @@ def confirm(db: Session, admin: User, batch_id: int) -> ImportResult:
             with db.begin_nested():
                 master = _create_profile(db, data)
         except masters.MasterError as exc:
-            row.status, row.error_code = "error", "specialty" if exc.code == "unknown" else "city"
+            if exc.code == "unknown":
+                row.status, row.error_code = "error", "specialty"
+            else:
+                place = "district" if data["district_id"] is not None else "city"
+                row.status, row.error_code = "error", place
             continue
         known.accept(data["phone"], data["source_url"])
         row.master_id = master.id
