@@ -12,7 +12,13 @@ from app.models.auth import (
 from app.models.catalog import Category, Specialty, SpecialtySynonym
 from app.models.chat import ChatMessage, ChatThread
 from app.models.complaint import Complaint
-from app.models.imports import DataRemovalRequest, ImportBlocklist, ProfileClaim
+from app.models.imports import (
+    DataRemovalRequest,
+    ImportBatch,
+    ImportBlocklist,
+    ImportRow,
+    ProfileClaim,
+)
 from app.models.jobs import Job, NotificationPref
 from app.models.master import MasterArea, MasterProfile, MasterSpecialty
 from app.models.place import City, District
@@ -36,7 +42,9 @@ __all__ = [
     "DataRemovalRequest",
     "District",
     "GoogleClaim",
+    "ImportBatch",
     "ImportBlocklist",
+    "ImportRow",
     "Job",
     "JobRequest",
     "JobResponse",

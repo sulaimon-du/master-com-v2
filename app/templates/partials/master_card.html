@@ -21,6 +21,7 @@
       <h2 class="text-xl"><a class="link" href="{{ url_for('master_profile', slug=m.slug).path }}">{{ hl(m.display_name) }}</a></h2>
       {% if m.headline %}<p class="text-muted">{{ hl(m.headline) }}</p>{% endif %}
       {% endif %}
+      {% if m.unclaimed %}<p class="text-sm text-muted">{{ t('profile.unconfirmed') }}</p>{% endif %}
     </div>
   </div>
   {% if specialties %}

@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**783 texts, 687 drafts to check.**
+**787 texts, 691 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -54,6 +54,8 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.action.auto_hide_removal_request` | Профиль скрыт автоматически: запрос на удаление данных | Профил худкор пинҳон шуд: дархости нест кардани маълумот | draft |
 | `admin.action.auto_hide_wrong_number` | Профиль скрыт автоматически: жалоба «чужой номер» | Профил худкор пинҳон шуд: шикояти «рақами бегона» | draft |
 | `admin.action.block_user` | Блокировка | Манъ кардан | draft |
+| `admin.action.confirm_import` | Импорт подтверждён | Воридот тасдиқ шуд | draft |
+| `admin.action.discard_import` | Импорт отменён | Воридот бекор карда шуд | draft |
 | `admin.action.dismiss_complaint` | Жалоба отклонена | Шикоят рад шуд | draft |
 | `admin.action.emergency_code` | Аварийный код входа | Рамзи фавқулоддаи воридшавӣ | draft |
 | `admin.action.grant` | Выданы права админа | Ҳуқуқи идоракунӣ дода шуд | draft |
@@ -61,6 +63,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.action.hide_profile` | Профиль скрыт | Профил пинҳон шуд | draft |
 | `admin.action.hide_request` | Заявка скрыта | Дархост пинҳон шуд | draft |
 | `admin.action.hide_review` | Отзыв скрыт | Шарҳ пинҳон шуд | draft |
+| `admin.action.preview_import` | Импорт загружен | Воридот бор карда шуд | draft |
 | `admin.action.resolve_complaint` | Жалоба решена | Шикоят ҳал шуд | draft |
 | `admin.action.revoke` | Сняты права админа | Ҳуқуқи идоракунӣ гирифта шуд | draft |
 | `admin.action.unblock_user` | Разблокировка | Аз манъ баровардан | draft |
@@ -513,6 +516,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `profile.since` | На сайте с {date} | Дар сомона аз {date} | draft |
 | `profile.specialties` | Специальности | Ихтисосҳо | draft |
 | `profile.unavailable` | Сейчас не принимает заказы | Ҳоло фармоиш қабул намекунад | draft |
+| `profile.unconfirmed` | Не подтверждено мастером | Аз ҷониби усто тасдиқ нашудааст | draft |
 | `profile.works` | Работы | Корҳо | draft |
 | `profile.works_empty` | Пока нет фото работ. | Ҳоло аксҳои корҳо нестанд. | draft |
 | `profile.works_owner_hint` | Добавьте первую коллекцию с фото работ в портфолио. | Аввалин коллексияро бо аксҳои корҳо ба портфолио илова кунед. | draft |

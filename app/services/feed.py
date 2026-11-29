@@ -1,8 +1,9 @@
 """The masters' feed (spec D3): open requests that match a visible master, newest first.
 
 Who: only a master who is visible in search right now (`master_search.is_visible` plus the
-owner-active and profile re-checks of `search._visible`), so an unpublished, hidden or blocked
-master gets nothing even if the index is stale.
+owner-active and profile re-checks of `search._visible_owned`), so an unpublished, hidden or
+blocked master gets nothing even if the index is stale. Unclaimed imported profiles have no owner
+and never match (R-016).
 What: the request's specialties overlap the master's, and its place is in the master's work area
 (district ∈ master districts, or the city is served whole, or the request has no district and
 the city is one of the master's). Never hidden, never the master's own, never from a client whose
@@ -51,7 +52,7 @@ class EligibleMaster:
 def eligible_master(db: Session, user: User) -> EligibleMaster | None:
     """The user's master profile if it is visible in search right now, else None."""
     row = db.execute(
-        search._visible(select(MasterProfile, MasterSearch).select_from(MasterSearch)).where(
+        search._visible_owned(select(MasterProfile, MasterSearch).select_from(MasterSearch)).where(
             MasterProfile.user_id == user.id
         )
     ).first()
@@ -118,7 +119,7 @@ def matching_masters_query(db: Session, request: JobRequest) -> Select[Any]:
     else:
         place.append(MasterSearch.district_ids.contains([request.district_id]))
     return (
-        search._visible(select(User).select_from(MasterSearch))
+        search._visible_owned(select(User).select_from(MasterSearch))
         .where(
             MasterSearch.specialty_ids.overlap(specialty_ids),
             or_(*place),

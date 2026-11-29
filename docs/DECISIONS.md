@@ -331,6 +331,13 @@ Design: `docs/superpowers/specs/2026-11-28-week-10-admin-reviews-chat-import-des
 **Chat (Task 7)**
 23. Chat: a hidden request or a moderation-hidden master profile makes the thread read-only; the address can be sent only to the chosen master (BRIEF §4.6).
 
+**CSV import (Task 9)**
+24. **Unclaimed imported profiles are public** (R-015): published without an owner once they have a specialty and an area, and shown in search, SEO pages, the sitemap and the home block with the label "Не подтверждено мастером"; never in the feed or anything that acts as the master (`search._visible_owned`). Moderation hides them like any profile.
+25. **File:** UTF-8 (a BOM is fine), at most 2 MB and 2000 rows, the six columns in any order, `,` or `;` as separator (Excel with a Russian locale saves `;`); NUL bytes are dropped; nothing is ever evaluated (a cell starting with `=`, `+`, `-`, `@` is plain text). Specialty, city and district by slug, name or synonym, then the closest name at the search hint threshold. Phone: Tajik numbers only (`+992` and 9 digits; a bare 9-digit number gets `+992`). `source_url`: https only, no credentials; stored canonical (lowercase host, no default port, fragment or trailing slash) so the same page is one duplicate and one blocklist entry.
+26. **Blocklist HMAC:** HMAC-SHA256 with `SECRET_KEY` over `blocklist:<kind>:<canonical value>`. Rotating `SECRET_KEY` would make every stored entry unmatchable (the values are not kept), so rotation needs a re-hash plan; a dedicated key can be split out later.
+27. **Privacy of the batch:** a row whose phone or URL is on the blocklist is stored as "blocked" with no data at all, even if the rest of the row is invalid; confirm and discard clear the data of every row, so a decided batch keeps only line numbers, statuses and the created profile ids. Confirms take one advisory lock (also for approving a removal, Task 10) so two of them never pass the same checks at once.
+28. **Imports send nothing:** no notifications to anyone (no "pending import" admin alert either: the admin who uploads the batch is the one who confirms it).
+
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); final name and domain still open.
 - Visual direction: tentative pick in R-014; final confirmation pending.

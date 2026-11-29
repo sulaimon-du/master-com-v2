@@ -6,8 +6,9 @@ the rest of the site (search index, sessions, rating) and logs one `admin_action
 change — all in the caller's transaction. Callers commit.
 
 Visibility needs no extra work here: search, SEO pages, the sitemap, the feed's master matching
-and the home block all go through `search._visible`, which checks `hidden_at` and the owner's
-`blocked_at` directly, on top of the `master_search.is_visible` flag refreshed below.
+and the home block all go through `search._visible` (the feed through `_visible_owned`), which
+checks `hidden_at` and the owner's `blocked_at` directly, on top of the `master_search.is_visible`
+flag refreshed below.
 
 R-026 #13 (spec): blocking a master or hiding their profile does not change `responses_count`
 of open requests; the client's list already leaves such responders out.
