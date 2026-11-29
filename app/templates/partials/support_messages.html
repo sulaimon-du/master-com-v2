@@ -1,0 +1,12 @@
+{# Support messages as list items, oldest first: the thread page renders them and the polling
+   fragment appends the new ones to #support-messages. The admin who answered is never named. #}
+{% for m in messages %}
+<li data-message-id="{{ m.id }}" class="grid gap-1 {{ 'justify-items-start' if m.from_support else 'justify-items-end' }}">
+  <div class="card grid max-w-[85%] gap-2 {{ 'bg-surface-2' if not m.from_support }}">
+    <p class="text-sm text-muted">
+      {%- if m.from_support %}{{ t('support.from_support') }}{% else %}{{ t('support.you') }}{% endif %}
+      · <time datetime="{{ m.created_at.isoformat() }}">{{ m.created_at|local_datetime }}</time></p>
+    <p class="whitespace-pre-line break-words">{{ m.text }}</p>
+  </div>
+</li>
+{% endfor %}

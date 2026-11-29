@@ -32,6 +32,8 @@ EVENTS = (
     "chat_message",
     # The decision on the user's claim of an imported profile (week 11).
     "claim_result",
+    # Support answered the user's question (week 11); a guest's answer goes by email instead.
+    "support_reply",
     # Admins only (new complaint, removal request, pending claim); not on the prefs page.
     "admin_alert",
 )
@@ -42,7 +44,9 @@ CHANNELS = ("telegram", "email")
 REQUEST_EXPIRY = "periodic:request_expiry"
 REQUEST_STALE = "periodic:request_stale"
 PURGE_AUTH = "periodic:purge_auth"
-PERIODIC_KINDS = (REQUEST_EXPIRY, REQUEST_STALE, PURGE_AUTH)
+# Support threads silent for 7 days are closed (week 11).
+SUPPORT_CLOSE = "periodic:support_close"
+PERIODIC_KINDS = (REQUEST_EXPIRY, REQUEST_STALE, PURGE_AUTH, SUPPORT_CLOSE)
 # One message to one user on one channel; the event jobs above decide who gets one (Task 8).
 NOTIFY = "notify"
 # The worker makes and sends an admin's sign-in code (week 10); the payload is the challenge id.

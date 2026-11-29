@@ -19,6 +19,7 @@ copyFileSync(nm("@alpinejs", "csp", "dist", "cdn.min.js"), out("js", "alpine-csp
 copyFileSync(join(root, "assets", "js", "gallery.js"), out("js", "gallery.js"));
 copyFileSync(join(root, "assets", "js", "admin.js"), out("js", "admin.js"));
 copyFileSync(join(root, "assets", "js", "chat-poll.js"), out("js", "chat-poll.js"));
+copyFileSync(join(root, "assets", "js", "support-poll.js"), out("js", "support-poll.js"));
 
 // Subsets we need: cyrillic-ext carries the Tajik letters ғ ӣ қ ӯ ҳ ҷ.
 const SUBSETS = ["cyrillic-ext", "cyrillic", "latin-ext", "latin"];

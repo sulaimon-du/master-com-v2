@@ -16,6 +16,7 @@ DONE_CODES = frozenset(
     {"blocked", "unblocked", "hidden", "unhidden", "resolved", "dismissed"}
     | {"imported", "discarded", "removal_approved", "removal_rejected"}
     | {"claim_approved", "claim_merged", "claim_rejected"}
+    | {"support_replied", "support_reply_not_sent"}
 )
 
 STATUS = {

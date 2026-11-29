@@ -34,6 +34,7 @@ from app.web import (
     search,
     seo,
     sitemap,
+    support,
     telegram,
 )
 from app.web.csrf import CSRFError
@@ -99,6 +100,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         chat,
         feed,
         complaints,
+        support,
     ):
         app.include_router(module.router, dependencies=gated)
     app.include_router(media.router)

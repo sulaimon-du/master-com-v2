@@ -10,7 +10,8 @@ it (review M5). Afterwards nothing personal of the user is left in any row:
 - `users`: name, email, password, phone, Telegram and Google ids are cleared and `deleted_at`
   is set; the row stays so reviews, chats and requests keep their links and show «Удалённый
   пользователь». Sessions (site and admin), one-time tokens, Google flows and claims, Telegram
-  sign-ins, notification switches, the user's «Это я» claims and support threads are deleted;
+  sign-ins, notification switches, the user's «Это я» claims and support threads (also those
+  asked as a guest with the account's email) are deleted;
   the admins' notes on those claims are blanked in the audit log, whose rows stay (R-030).
 - Master profile (answer 3): deleted with its portfolio, areas, specialties and search row if
   it has no responses, reviews, chat threads and was never chosen; otherwise anonymised —
@@ -297,6 +298,10 @@ def _forget_account(db: Session, user: User) -> None:
     # Builder answer 1: support correspondence is personal; it goes entirely.
     db.execute(delete(SupportMessage).where(SupportMessage.author_id == uid))
     db.execute(delete(SupportThread).where(SupportThread.user_id == uid))
+    # So are the questions they asked as a guest with this address (before it is cleared);
+    # their messages go with the threads (ON DELETE CASCADE).
+    if user.email:
+        db.execute(delete(SupportThread).where(SupportThread.guest_email == user.email.lower()))
     user.name = user.email = user.email_verified_at = user.password_hash = None
     user.google_sub = user.telegram_id = user.telegram_blocked_at = None
     user.phone = user.phone_verified_at = None

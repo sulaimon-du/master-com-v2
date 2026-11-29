@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**968 texts, 872 drafts to check.**
+**1029 texts, 933 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -97,6 +97,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.action.reject_removal` | Запрос на удаление отклонён | Дархости нест кардан рад карда шуд | draft |
 | `admin.action.resolve_complaint` | Жалоба решена | Шикоят ҳал шуд | draft |
 | `admin.action.revoke` | Сняты права админа | Ҳуқуқи идоракунӣ гирифта шуд | draft |
+| `admin.action.support_reply` | ответ в поддержке | ҷавоб дар дастгирӣ | draft |
 | `admin.action.unblock_user` | Разблокировка | Аз манъ баровардан | draft |
 | `admin.action.unhide_message` | Сообщение показано | Паём нишон дода шуд | draft |
 | `admin.action.unhide_profile` | Профиль показан | Профил нишон дода шуд | draft |
@@ -166,6 +167,8 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.done_removal_approved` | Анкета удалена, телефон и ссылка заблокированы для импорта. | Анкета нест карда шуд, телефон ва истинод барои воридот манъ шуданд. | draft |
 | `admin.done_removal_rejected` | Запрос отклонён. | Дархост рад карда шуд. | draft |
 | `admin.done_resolved` | Жалоба решена. | Шикоят ҳал шуд. | draft |
+| `admin.done_support_replied` | Ответ отправлен. | Ҷавоб фиристода шуд. | draft |
+| `admin.done_support_reply_not_sent` | Ответ сохранён, но уведомление не отправлено: по этому вопросу уже 10 уведомлений за сутки. Пользователь увидит ответ на сайте; гость его не получит. | Ҷавоб нигоҳ дошта шуд, вале огоҳинома фиристода нашуд: барои ин савол аллакай 10 огоҳинома дар як шабонарӯз. Корбар ҷавобро дар сайт мебинад; меҳмон онро намегирад. | draft |
 | `admin.done_unblocked` | Пользователь разблокирован. | Корбар аз манъ бароварда шуд. | draft |
 | `admin.done_unhidden` | Снова видно. | Боз намоён аст. | draft |
 | `admin.email` | Почта | Почта | draft |
@@ -284,6 +287,26 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.state_hidden` | скрыто | пинҳон | draft |
 | `admin.state_visible` | видно | намоён | draft |
 | `admin.status` | Статус | Ҳолат | draft |
+| `admin.support.answered` | отвечено | ҷавоб дода шуд | draft |
+| `admin.support.back` | ← Все вопросы | ← Ҳамаи саволҳо | draft |
+| `admin.support.err.closed` | Вопрос уже закрыт: ответить нельзя. | Савол аллакай пӯшида аст: ҷавоб додан мумкин нест. | draft |
+| `admin.support.err.text` | Напишите ответ — от 1 до 2000 символов. | Ҷавобро нависед — аз 1 то 2000 аломат. | draft |
+| `admin.support.from_asker` | Спрашивающий | Саволдиҳанда | draft |
+| `admin.support.from_support` | Поддержка | Дастгирӣ | draft |
+| `admin.support.guest` | Гость | Меҳмон | draft |
+| `admin.support.guest_hint` | ответ уйдёт письмом на этот адрес | ҷавоб ба ин суроға бо мактуб меравад | draft |
+| `admin.support.open` | Открыть | Кушодан | draft |
+| `admin.support.reply` | Ответить | Ҷавоб додан | draft |
+| `admin.support.reply_hint` | Ответ увидит только автор вопроса. Гостю он уйдёт письмом с текстом ответа. | Ҷавобро танҳо муаллифи савол мебинад. Ба меҳмон он бо матни ҷавоб тавассути мактуб меравад. | draft |
+| `admin.support.reply_label` | Ответ | Ҷавоб | draft |
+| `admin.support.status_closed` | Закрыт | Пӯшида | draft |
+| `admin.support.status_open` | Открыт | Кушода | draft |
+| `admin.support.user` | Пользователь | Корбар | draft |
+| `admin.support.waiting` | ждёт ответа | интизори ҷавоб | draft |
+| `admin.support_empty` | Открытых вопросов нет. | Саволи кушода нест. | draft |
+| `admin.support_intro` | Открытых вопросов: {count}. Сверху — с последней активностью. | Саволҳои кушода: {count}. Дар боло — бо фаъолияти охирин. | draft |
+| `admin.support_thread_title` | Вопрос | Савол | draft |
+| `admin.support_title` | Поддержка | Дастгирӣ | draft |
 | `admin.system` | Система | Система | draft |
 | `admin.target.chat_message` | Сообщение | Паём | draft |
 | `admin.target.complaint` | Жалоба | Шикоят | draft |
@@ -293,6 +316,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.target.removal_request` | Запрос на удаление | Дархости нест кардан | draft |
 | `admin.target.request` | Заявка | Дархост | draft |
 | `admin.target.review` | Отзыв | Шарҳ | draft |
+| `admin.target.support_thread` | Вопрос в поддержку | Савол ба дастгирӣ | draft |
 | `admin.target.user` | Пользователь | Корбар | draft |
 | `admin.title` | Админка | Идоракунӣ | draft |
 | `admin.unblock` | Разблокировать | Аз манъ баровардан | draft |
@@ -449,6 +473,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `feed.withdraw_hint` | Передумали? Отклик можно отозвать, пока клиент не выбрал мастера. | Фикратонро дигар кардед? То интихоби мизоҷ посухро бозпас гирифтан мумкин аст. | draft |
 | `feed.your_response` | Ваш отклик | Посухи шумо | draft |
 | `footer.lang` | Язык | Забон | approved |
+| `footer.support` | Задать вопрос | Савол додан | draft |
 | `forgot.sent_text` | Если аккаунт с этой почтой есть, мы отправили ссылку для смены пароля. Она действует один час. | Агар ҳисоб бо ин почта бошад, мо пайванди иваз кардани рамзро фиристодем. Он як соат эътибор дорад. | approved |
 | `forgot.sent_title` | Проверьте почту | Почтаи худро санҷед | approved |
 | `forgot.submit` | Отправить ссылку | Пайвандро фиристед | approved |
@@ -585,6 +610,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `notifications.event.new_response` | Новый отклик на мою заявку | Ҷавоби нав ба дархости ман | draft |
 | `notifications.event.request_cancelled` | Заявку, где меня выбрали, закрыли | Дархосте, ки дар он маро интихоб карданд, баста шуд | draft |
 | `notifications.event.review_prompt` | Работа завершена: оставить отзыв | Кор анҷом ёфт: шарҳ гузоштан | draft |
+| `notifications.event.support_reply` | Ответ поддержки | Ҷавоби дастгирӣ | draft |
 | `notifications.intro` | Выберите, о чём и куда вам сообщать: в Telegram-бот UstoiMan или на почту. | Интихоб кунед, ки дар бораи чӣ ва ба куҷо ба шумо хабар диҳем: ба боти Telegram-и UstoiMan ё ба почта. | draft |
 | `notifications.open` | Настроить уведомления | Танзими огоҳиномаҳо | draft |
 | `notifications.save` | Сохранить | Нигоҳ доштан | draft |
@@ -599,6 +625,8 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `notify.admin_alert.removal` | Новый запрос на удаление данных ждёт решения. Откройте список запросов в админке. | Дархости нави нест кардани маълумот интизори қарор аст. Рӯйхати дархостҳоро дар панели маъмур кушоед. | draft |
 | `notify.admin_alert.removal.subject` | Запрос на удаление данных на UstoiMan | Дархости нест кардани маълумот дар UstoiMan | draft |
 | `notify.admin_alert.subject` | Новая жалоба на UstoiMan | Шикояти нав дар UstoiMan | draft |
+| `notify.admin_alert.support` | Новый вопрос в поддержку ждёт ответа. Откройте раздел «Поддержка» в админке. | Саволи нав ба дастгирӣ интизори ҷавоб аст. Бахши «Дастгирӣ»-ро дар панели маъмур кушоед. | draft |
+| `notify.admin_alert.support.subject` | Вопрос в поддержку UstoiMan | Савол ба дастгирии UstoiMan | draft |
 | `notify.chat_message` | Новое сообщение по заявке «{summary}». | Паёми нав оид ба дархости «{summary}». | draft |
 | `notify.chat_message.subject` | Новое сообщение на UstoiMan | Паёми нав дар UstoiMan | draft |
 | `notify.chosen` | Клиент выбрал вас исполнителем по заявке: {summary}. Контактный телефон клиента — на странице заявки. | Мизоҷ шуморо иҷрокунандаи дархост интихоб кард: {summary}. Телефони мизоҷ дар саҳифаи дархост аст. | draft |
@@ -620,6 +648,9 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `notify.request_cancelled.subject` | Заявка закрыта | Дархост баста шуд | draft |
 | `notify.review_prompt` | Работа по заявке выполнена: {summary}. Спасибо! Оставьте отзыв о мастере на странице заявки. | Кор аз рӯи дархост иҷро шуд: {summary}. Ташаккур! Дар саҳифаи дархост дар бораи усто шарҳ гузоред. | draft |
 | `notify.review_prompt.subject` | Работа выполнена — оставьте отзыв | Кор иҷро шуд — шарҳ гузоред | draft |
+| `notify.support_reply` | Поддержка UstoiMan ответила на ваш вопрос. | Дастгирии UstoiMan ба саволи шумо ҷавоб дод. | draft |
+| `notify.support_reply.guest_footer` | Это ответ поддержки UstoiMan на ваш вопрос. Чтобы написать ещё, задайте вопрос на {link} с этим же адресом. | Ин ҷавоби дастгирии UstoiMan ба саволи шумост. Барои навиштани боз, дар {link} бо ҳамин суроға савол диҳед. | draft |
+| `notify.support_reply.subject` | Ответ поддержки UstoiMan | Ҷавоби дастгирии UstoiMan | draft |
 | `portfolio.back` | К портфолио | Ба портфолио | draft |
 | `portfolio.collection_desc` | Описание (по желанию) | Тавсиф (ихтиёрӣ) | draft |
 | `portfolio.collection_title` | Название | Ном | draft |
@@ -958,6 +989,36 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `signin.submit` | Войти | Ворид шудан | approved |
 | `signin.title` | Вход | Ворид шудан | approved |
 | `signin.wrong` | Неверная почта или пароль. Если вы только что зарегистрировались, сначала подтвердите почту по ссылке из письма. | Почта ё рамз нодуруст аст. Агар шумо нав сабти ном карда бошед, аввал почтаро бо пайванди мактуб тасдиқ кунед. | approved |
+| `support.answered` | есть ответ | ҷавоб ҳаст | draft |
+| `support.appends_hint` | У вас есть открытый вопрос — сообщение добавится к нему. | Шумо саволи кушода доред — паём ба он илова мешавад. | draft |
+| `support.ask_new` | Задать новый вопрос | Саволи нав додан | draft |
+| `support.back` | ← Все вопросы | ← Ҳамаи саволҳо | draft |
+| `support.closed_notice` | Вопрос закрыт: 7 дней не было сообщений. | Савол пӯшида шуд: 7 рӯз паём набуд. | draft |
+| `support.email_hint` | Сюда придёт ответ. Больше мы его ни для чего не используем. | Ҷавоб ба ин ҷо меояд. Мо онро барои чизи дигар истифода намебарем. | draft |
+| `support.email_label` | Ваш email | Email-и шумо | draft |
+| `support.err.closed` | Этот вопрос уже закрыт. Задайте новый вопрос. | Ин савол аллакай пӯшида аст. Саволи нав диҳед. | draft |
+| `support.err.email` | Проверьте email: похоже, в адресе ошибка. | Email-ро санҷед: шояд дар суроға хато бошад. | draft |
+| `support.err.not_found` | Вопрос не найден. | Савол ёфт нашуд. | draft |
+| `support.err.rate_limited` | Слишком много вопросов за сутки. Попробуйте завтра. | Дар як шабонарӯз саволҳо аз ҳад зиёданд. Пагоҳ кӯшиш кунед. | draft |
+| `support.err.text` | Напишите вопрос — от 1 до 2000 символов. | Саволро нависед — аз 1 то 2000 аломат. | draft |
+| `support.from_support` | Поддержка UstoiMan | Дастгирии UstoiMan | draft |
+| `support.guest_sent` | Вопрос отправлен. Ответ придёт на указанный email. | Савол фиристода шуд. Ҷавоб ба email-и нишондода меояд. | draft |
+| `support.intro_guest` | Оставьте email и вопрос — поддержка UstoiMan ответит письмом на этот адрес. Переписка с гостями идёт только по почте. | Email ва саволи худро гузоред — дастгирии UstoiMan ба ин суроға мактуб мефиристад. Мукотиба бо меҳмонон танҳо тавассути почта аст. | draft |
+| `support.intro_user` | Напишите вопрос — поддержка UstoiMan ответит здесь и пришлёт уведомление. | Саволи худро нависед — дастгирии UstoiMan дар ин ҷо ҷавоб медиҳад ва огоҳинома мефиристад. | draft |
+| `support.messages` | Сообщения | Паёмҳо | draft |
+| `support.more_label` | Дополнить вопрос | Саволро пурра кардан | draft |
+| `support.my_threads` | Мои вопросы | Саволҳои ман | draft |
+| `support.no_threads` | Вы ещё не задавали вопросов. | Шумо ҳоло савол надодаед. | draft |
+| `support.send` | Отправить | Фиристодан | draft |
+| `support.signin_hint` | Есть аккаунт? Войдите, чтобы видеть ответы на сайте. | Ҳисоб доред? Ворид шавед, то ҷавобҳоро дар сайт бинед. | draft |
+| `support.status_closed` | Закрыт | Пӯшида | draft |
+| `support.status_open` | Открыт | Кушода | draft |
+| `support.text_hint` | До {max} символов, без вложений. | То {max} аломат, бе замима. | draft |
+| `support.text_label` | Вопрос | Савол | draft |
+| `support.thread_n` | Вопрос №{n} | Саволи №{n} | draft |
+| `support.thread_title` | Вопрос в поддержку | Савол ба дастгирӣ | draft |
+| `support.title` | Задать вопрос | Савол додан | draft |
+| `support.you` | Вы | Шумо | draft |
 | `telegram.link_bad` | Ссылка устарела. Попросите новую в боте. | Истинод кӯҳна шудааст. Аз бот истиноди нав талаб кунед. | draft |
 | `telegram.signin_button` | Войти через Telegram | Ворид шудан бо Telegram | draft |
 | `telegram.signin_confirm` | Войти как {name}? | Ҳамчун {name} ворид шавед? | draft |

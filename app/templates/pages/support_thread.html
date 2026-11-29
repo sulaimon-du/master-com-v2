@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ t('support.thread_title') }} · {{ app_name }}{% endblock %}
+{% block meta %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='js/support-poll.js').path }}" defer></script>{% endblock %}
+{% block content %}
+{# One support thread, its owner only. Works without JavaScript (the form is a plain POST and
+   the page reloads); support-poll.js adds polling for the answer. #}
+<section class="mx-auto grid max-w-3xl gap-4">
+  <p><a class="link" href="{{ url_for('support_page').path }}">{{ t('support.back') }}</a></p>
+  <h1 class="text-3xl">{{ t('support.thread_title') }}</h1>
+  <p class="text-sm text-muted">{{ t('support.status_open') if view.is_open else t('support.status_closed') }}</p>
+
+  <ol id="support-messages" class="grid gap-3" aria-live="polite" aria-label="{{ t('support.messages') }}"
+      data-poll-url="{{ base }}/messages">
+    {% include "partials/support_messages.html" %}
+  </ol>
+  <span id="support-end"></span>
+
+  {% if error %}<p role="alert" class="notice notice-error">{{ t(error) }}</p>{% endif %}
+
+  {% if view.is_open %}
+  <form method="post" action="{{ base }}/send" class="card grid gap-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="support-text" class="text-sm font-semibold">{{ t('support.more_label') }}</label>
+    <textarea id="support-text" name="text" rows="3" maxlength="{{ text_max }}" required class="input" aria-describedby="support-text-hint">{{ typed }}</textarea>
+    <p id="support-text-hint" class="text-sm text-muted">{{ t('support.text_hint', max=text_max|string) }}</p>
+    <button class="btn btn-primary" type="submit">{{ t('support.send') }}</button>
+  </form>
+  {% else %}
+  <p role="status" class="notice">{{ t('support.closed_notice') }} <a class="link" href="{{ url_for('support_page').path }}">{{ t('support.ask_new') }}</a></p>
+  {% endif %}
+</section>
+{% endblock %}

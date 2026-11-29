@@ -240,7 +240,7 @@ def test_schedule_queues_each_timer_once_per_window(db: Session) -> None:
     stamp = [k for k in keys if k and "20200301T19" in k]
     assert sorted(stamp) == sorted(
         f"{kind}:20200301T{hm}"
-        for kind in (periodic.EXPIRY, periodic.STALE, periodic.PURGE)
+        for kind in (periodic.EXPIRY, periodic.STALE, periodic.PURGE, periodic.SUPPORT_CLOSE)
         for hm in ("1930", "1940")
     )
 

@@ -1,0 +1,31 @@
+{% extends "admin/panel.html" %}
+{% block title %}{{ t('admin.support_thread_title') }} #{{ view.id }} · {{ app_name }}{% endblock %}
+{% block panel %}
+<section class="grid gap-4">
+  <p><a class="link" href="{{ url_for('admin_support').path }}">{{ t('admin.support.back') }}</a></p>
+  <h1 class="text-3xl">{{ t('admin.support_thread_title') }} #{{ view.id }}</h1>
+  <p class="break-words">
+    {%- if view.guest_email %}{{ t('admin.support.guest') }}: {{ view.guest_email }} · {{ t('admin.support.guest_hint') }}
+    {%- elif view.user_id %}{{ t('admin.support.user') }}: <a class="link" href="{{ url_for('admin_user', user_id=view.user_id).path }}">{{ view.user_name or t('admin.deleted_user') }}</a>
+    {%- endif %}</p>
+  <p class="text-sm text-muted">{{ t('admin.support.status_open') if view.is_open else t('admin.support.status_closed') }}</p>
+  {% if error %}<p role="alert" class="notice notice-error">{{ t(error) }}</p>{% endif %}
+  <ol class="grid gap-3">
+    {% for m in view.messages %}
+    <li data-message-id="{{ m.id }}" class="card grid gap-1 {{ 'bg-surface-2' if m.from_support }}">
+      <p class="text-sm text-muted">{{ t('admin.support.from_support') if m.from_support else t('admin.support.from_asker') }} · {{ m.created_at.strftime('%Y-%m-%d %H:%M') }}</p>
+      <p class="whitespace-pre-line break-words">{{ m.text }}</p>
+    </li>
+    {% endfor %}
+  </ol>
+  {% if view.is_open %}
+  <form method="post" action="{{ url_for('admin_support_reply', thread_id=view.id).path }}" class="card grid gap-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="reply-text" class="text-sm font-semibold">{{ t('admin.support.reply_label') }}</label>
+    <textarea id="reply-text" name="text" rows="4" maxlength="{{ text_max }}" required class="input">{{ typed }}</textarea>
+    <p class="text-sm text-muted">{{ t('admin.support.reply_hint') }}</p>
+    <button class="btn btn-primary" type="submit">{{ t('admin.support.reply') }}</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}
