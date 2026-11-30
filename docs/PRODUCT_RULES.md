@@ -56,7 +56,7 @@ Each item has my proposed default. "Needed by" refers to the 12-week plan in `BR
 | # | Question | Proposal | Needed by |
 |---|---|---|---|
 | E1 | Lawyer consultation | One meeting covering scraping, privacy policy and terms of use | Week 9 |
-| E2 | Privacy policy and terms texts | Claude drafts, lawyer reviews | Week 11 |
+| E2 | Privacy policy and terms texts | Claude drafts, lawyer reviews | Week 11. **Status: Russian drafts at `/privacy` and `/terms` (R-030 #44–49); lawyer review and Tajik translation open** |
 | E3 | Registered business (sole proprietor etc.) | Ask the lawyer; required at the latest for payments | Before payments |
 | E4 | Support channel | A support Telegram account + email shown in the footer | Week 11 |
 | E5 | First masters without scraping | Personal network + surveys with Telegram consent; target 10+ before launch | Week 11 |

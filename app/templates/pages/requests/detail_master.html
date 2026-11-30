@@ -42,6 +42,9 @@
   {% if view.responded and view.master_id %}
   <p><a class="btn btn-primary no-underline" href="/requests/{{ view.id }}/chat/{{ view.master_id }}">{{ t('chat.open_with_client') }}</a></p>
   {% endif %}
+  {% if view.withdrawn_chat_master_id %}
+  <p><a class="btn btn-secondary no-underline" href="/requests/{{ view.id }}/chat/{{ view.withdrawn_chat_master_id }}">{{ t('chat.open_read_only') }}</a></p>
+  {% endif %}
 
   {% if view.responded %}
   <section class="card grid gap-2" aria-labelledby="mine-title">

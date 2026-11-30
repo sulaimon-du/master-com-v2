@@ -1,15 +1,14 @@
-{# The required "I accept the terms" box (sign-up and /terms/accept). `error` is a translation key or none. #}
+{# The required "I accept the terms" box (sign-up and /terms/accept). `error` is a translation key or none.
+   The label links both texts; the words around the links are separate keys, so each language
+   keeps its own word order. #}
+{% import "partials/legal_links.html" as legal with context %}
 {% macro agree(name, error=None) -%}
 <div class="grid gap-1.5">
   <label class="flex items-start gap-2">
     <input type="checkbox" name="{{ name }}" value="1" required
       {% if error %}aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}>
-    <span>{{ t('terms.agree') }}</span>
+    <span>{{ t('terms.agree.before') }} <a class="link" href="{{ legal.terms_href() }}">{{ t('terms.agree.terms') }}</a> {{ t('terms.agree.and') }} <a class="link" href="{{ legal.privacy_href() }}">{{ t('terms.agree.privacy') }}</a>{{ t('terms.agree.after') }}</span>
   </label>
-  <p class="text-sm text-muted">
-    <a class="link" href="{{ url_for('terms_page').path }}">{{ t('legal.terms.title') }}</a>
-    · <a class="link" href="{{ url_for('privacy_page').path }}">{{ t('legal.privacy.title') }}</a>
-  </p>
   {% if error %}<p id="{{ name }}-error" class="field-error text-sm">{{ t(error) }}</p>{% endif %}
 </div>
 {%- endmacro %}

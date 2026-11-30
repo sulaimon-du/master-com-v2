@@ -66,7 +66,12 @@
       <a href="{{ lang_href.ru }}" hreflang="ru" {% if lang == 'ru' %}aria-current="true" class="font-semibold text-ink"{% endif %} lang="ru">{{ t('lang.ru') }}</a>
       <a href="{{ lang_href.tg }}" hreflang="tg" {% if lang == 'tg' %}aria-current="true" class="font-semibold text-ink"{% endif %} lang="tg">{{ t('lang.tg') }}</a>
     </nav>
-    <a class="link text-sm" href="{{ url_for('support_page').path }}">{{ t('footer.support') }}</a>
+    <nav aria-label="{{ t('footer.info') }}" class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" id="footer-links">
+      <a class="link" href="{{ url_for('privacy_page_tg' if lang == 'tg' else 'privacy_page').path }}">{{ t('footer.privacy') }}</a>
+      <a class="link" href="{{ url_for('terms_page_tg' if lang == 'tg' else 'terms_page').path }}">{{ t('footer.terms') }}</a>
+      <a class="link" href="{{ url_for('support_page').path }}">{{ t('footer.support') }}</a>
+      <span class="text-muted">{{ t('footer.email') }}: <span class="break-all" id="footer-email">{{ contact_email }}</span></span>
+    </nav>
   </footer>
   {#- Page scripts that need htmx or Alpine: after them in document order (all `defer`). #}
   {% block scripts %}{% endblock %}

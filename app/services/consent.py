@@ -12,7 +12,8 @@ from app.models.user import User
 
 # The version of /terms and /privacy a user agrees to. Change it when either text changes
 # materially: every user then accepts again on their next request.
-TERMS_VERSION = "2026-11"
+# "2026-11": the placeholder pages of week 11 PR A; "2026-12": the first full drafts (Task 6).
+TERMS_VERSION = "2026-12"
 
 
 def needs_acceptance(user: User) -> bool:

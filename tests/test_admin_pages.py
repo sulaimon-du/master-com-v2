@@ -203,9 +203,10 @@ def test_unknown_ids_are_404(web: TestClient, admin: User) -> None:
     for path in POSTS:
         url = re.sub(r"\{\w+\}", str(2**62), path)
         assert web.post(url, data=form(status="resolved")).status_code == 404, url
-    # Ids that can never be a row: refused by the path check (the admin only; guests get 404).
-    assert web.get("/admin/users/0").status_code == 422
-    assert web.get(f"/admin/users/{2**63}").status_code == 422
+    # Ids that can never be a row: the path check answers the site's 404 page (week 11 polish;
+    # it was FastAPI's JSON 422, week 10 Task 3 M2). Guests get 404 before it.
+    assert web.get("/admin/users/0").status_code == 404
+    assert web.get(f"/admin/users/{2**63}").status_code == 404
     web.cookies.delete(ADMIN_COOKIE)
     assert web.get("/admin/users/0").status_code == 404
     assert web.post(f"/admin/users/{2**63}/block", data=form()).status_code == 404

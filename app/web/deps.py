@@ -56,6 +56,7 @@ class TermsNotAccepted(Exception):
 # terms must not trap anyone). Everything else on a gated router redirects to /terms/accept.
 TERMS_OPEN_ROUTES = frozenset(
     {"terms_accept_page", "terms_accept_submit", "terms_page", "privacy_page"}
+    | {"terms_page_tg", "privacy_page_tg"}
     | {"signout", "set_lang", "signin_page", "signin_submit", "confirm_page", "confirm_submit"}
     | {"forgot_page", "forgot_submit", "reset_page", "reset_submit"}
     | {"google_start", "google_callback", "telegram_signin_page", "telegram_signin_submit"}

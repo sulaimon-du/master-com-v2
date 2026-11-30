@@ -44,6 +44,7 @@
   </form>
   {% endif %}
   {% endif %}
+  <p class="text-sm text-muted"><a class="link" href="{{ url_for('privacy_page_tg' if lang == 'tg' else 'privacy_page').path }}">{{ t('claim.privacy') }}</a></p>
   {% if state != 'refused' %}
   <p><a class="link" href="{{ url_for('master_profile', slug=slug).path }}">{{ t('claim.back') }}</a></p>
   {% endif %}

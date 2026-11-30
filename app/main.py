@@ -1,14 +1,18 @@
 import logging
+from collections.abc import Iterator
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api import health
 from app.core.body_limit import BodyLimitMiddleware
 from app.core.config import R2_VARS, Settings, get_settings
+from app.core.db import get_db
 from app.core.monitoring import init_sentry
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.web import (
@@ -38,8 +42,9 @@ from app.web import (
     support,
     telegram,
 )
+from app.web._common import not_found_page
 from app.web.csrf import CSRFError
-from app.web.deps import TermsGate, TermsNotAccepted
+from app.web.deps import TermsGate, TermsNotAccepted, current_user
 from app.web.render import render
 
 log = logging.getLogger(__name__)
@@ -115,7 +120,40 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(seo.router, dependencies=gated)
     app.add_exception_handler(CSRFError, csrf_failed)
     app.add_exception_handler(TermsNotAccepted, consent.terms_required)  # type: ignore[arg-type]
+    app.add_exception_handler(RequestValidationError, invalid_input)  # type: ignore[arg-type]
     return app
+
+
+def _is_page(request: Request) -> bool:
+    """A browser loading a page or posting a form: not HTMX, not a client asking for JSON."""
+    if "hx-request" in request.headers:
+        return False
+    accept = request.headers.get("accept", "")
+    return "application/json" not in accept or "text/html" in accept
+
+
+def invalid_input(request: Request, exc: RequestValidationError) -> Response:
+    """A path id that cannot be a row (not a number, below 1, past the column's range) names a
+    page that does not exist: a page request gets the site's 404, not FastAPI's JSON 422. Bad
+    form or query values, HTMX and JSON clients keep the 422 (week 8-10 follow-up)."""
+    on_path = any(error.get("loc", ())[:1] == ("path",) for error in exc.errors())
+    if not on_path or not _is_page(request):
+        # FastAPI's own answer, unchanged.
+        return JSONResponse(status_code=422, content={"detail": jsonable_encoder(exc.errors())})
+    # The page header shows who is signed in; a failed lookup only costs that. The session comes
+    # from the same `get_db` provider the routes use (tests override it).
+    provider = request.app.dependency_overrides.get(get_db, get_db)
+    opened = provider()
+    sessions = opened if isinstance(opened, Iterator) else iter([opened])
+    try:
+        try:
+            user = current_user(request, next(sessions))
+        except Exception:  # the 404 page must render even without the database
+            user = None
+        return not_found_page(request, user)
+    finally:
+        if hasattr(sessions, "close"):
+            sessions.close()  # get_db's cleanup: the session closes without a commit
 
 
 def csrf_failed(request: Request, exc: CSRFError) -> HTMLResponse:

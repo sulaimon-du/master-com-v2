@@ -67,4 +67,7 @@ def local_datetime(value: datetime) -> str:
 templates.env.filters["local_date"] = local_date
 templates.env.filters["local_datetime"] = local_datetime
 templates.env.filters["local_month_year"] = local_month_year
+# The contact and privacy email (spec builder answer 5): the footer and the legal pages.
+CONTACT_EMAIL = "dushanbegreen@gmail.com"
+templates.env.globals["contact_email"] = CONTACT_EMAIL
 templates.env.globals["review_months"] = {m: f"reviews.month.{m}" for m in range(1, 13)}
