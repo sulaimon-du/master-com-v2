@@ -26,10 +26,11 @@ router = APIRouter(include_in_schema=False)
 THEME_COLOR = "#FFFFFF"
 BACKGROUND_COLOR = "#FFFFFF"
 CACHE_PREFIX = "ustoiman-"
-# What the SW stores on install: the offline page and the files every page loads. Only
-# `/offline` and `/static/` belong here (tests/test_pwa.py).
-PRECACHE = (
-    "/offline",
+OFFLINE = "/offline"
+# What the SW stores on install besides the offline page: the files every page loads. Only
+# `/offline` and `/static/` belong in the precache (tests/test_pwa.py). They are stored under
+# their versioned URLs (`static_url`), the same ones the pages load.
+PRECACHE_STATIC = (
     "/static/css/fonts.css",
     "/static/css/app.css",
     "/static/js/htmx.min.js",
@@ -46,9 +47,25 @@ REVALIDATE = {"Cache-Control": "no-cache"}
 
 
 def cache_version() -> str:
-    """The deploy commit (Render's RENDER_GIT_COMMIT, short), else the app version."""
-    commit = re.sub(r"[^0-9A-Za-z]", "", os.environ.get("RENDER_GIT_COMMIT", ""))[:7]
+    """The deploy commit, short: APP_COMMIT (set by the VPS image, week 12) or Render's
+    RENDER_GIT_COMMIT; else the app version. Only [0-9A-Za-z] gets through."""
+    raw = os.environ.get("APP_COMMIT") or os.environ.get("RENDER_GIT_COMMIT", "")
+    commit = re.sub(r"[^0-9A-Za-z]", "", raw)[:7]
     return commit or __version__
+
+
+def static_url(path: str, version: str | None = None) -> str:
+    """`/static/...` with `?v=<cache_version>`: a deploy changes the URL, so neither the SW's
+    stale-while-revalidate nor the browser cache can serve the previous CSS or JS (review I2)."""
+    return f"{path}?v={version or cache_version()}"
+
+
+def precache(version: str) -> list[str]:
+    return [OFFLINE, *(static_url(path, version) for path in PRECACHE_STATIC)]
+
+
+# Pages write `{{ url_for('static', path=...).path | versioned }}`.
+templates.env.filters["versioned"] = static_url
 
 
 @lru_cache
@@ -61,7 +78,7 @@ def service_worker_js(version: str) -> str:
     return (
         _sw_source()
         .replace("__CACHE_NAME__", json.dumps(CACHE_PREFIX + version))
-        .replace("__PRECACHE__", json.dumps(list(PRECACHE)))
+        .replace("__PRECACHE__", json.dumps(precache(version)))
     )
 
 
@@ -101,7 +118,7 @@ def service_worker() -> Response:
     )
 
 
-@router.get("/offline", name="offline")
+@router.get(OFFLINE, name="offline")
 def offline(request: Request) -> HTMLResponse:
     """Shown by the SW when a page cannot load. Static only, in both languages: the SW keeps one
     copy, fetched without cookies, whatever language the visitor picks later."""

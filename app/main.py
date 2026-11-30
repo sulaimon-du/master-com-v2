@@ -124,12 +124,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     return app
 
 
+ADMIN_PREFIX = "/admin"  # app.web.admin.deps.panel_router
+
+
 def _is_page(request: Request) -> bool:
     """A browser loading a page or posting a form: not HTMX, not a client asking for JSON."""
     if "hx-request" in request.headers:
         return False
     accept = request.headers.get("accept", "")
     return "application/json" not in accept or "text/html" in accept
+
+
+def _is_admin_path(request: Request) -> bool:
+    path = request.url.path
+    return path == ADMIN_PREFIX or path.startswith(ADMIN_PREFIX + "/")
 
 
 def invalid_input(request: Request, exc: RequestValidationError) -> Response:
@@ -140,6 +148,10 @@ def invalid_input(request: Request, exc: RequestValidationError) -> Response:
     if not on_path or not _is_page(request):
         # FastAPI's own answer, unchanged.
         return JSONResponse(status_code=422, content={"detail": jsonable_encoder(exc.errors())})
+    if _is_admin_path(request):
+        # The admin panel's own 404 (`admin.deps.not_found`), not the site's page with the site
+        # header and footer. `require_admin` has already run, so only an admin gets here.
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
     # The page header shows who is signed in; a failed lookup only costs that. The session comes
     # from the same `get_db` provider the routes use (tests override it).
     provider = request.app.dependency_overrides.get(get_db, get_db)

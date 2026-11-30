@@ -61,9 +61,20 @@ def test_manifest_has_the_installability_fields(nodb: TestClient) -> None:
 
 
 def test_manifest_follows_the_language_cookie(nodb: TestClient) -> None:
+    # Browsers send cookies with the manifest request only for a `use-credentials` link
+    # (review M2); TestClient always sends them, so the link is checked on its own below.
     nodb.cookies.set("mc_lang", "tg")
     m = nodb.get("/manifest.webmanifest").json()
     assert m["lang"] == "tg" and m["name"] == "UstoiMan"
+
+
+def test_the_manifest_link_sends_credentials(client: TestClient) -> None:
+    head = client.get("/").text.split("<body", 1)[0]
+    link = re.search(r'<link rel="manifest"[^>]*>', head)
+    assert link is not None
+    assert link.group(0) == (
+        '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">'
+    )
 
 
 def test_icons_have_their_sizes_and_the_maskable_one_is_full_bleed() -> None:
@@ -101,6 +112,7 @@ def test_sw_headers(nodb: TestClient) -> None:
 def test_sw_cache_name_carries_the_deploy_commit(
     nodb: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.delenv("APP_COMMIT", raising=False)
     monkeypatch.setenv("RENDER_GIT_COMMIT", "0123456789abcdef0123456789abcdef01234567")
     assert 'var CACHE = "ustoiman-0123456";' in nodb.get("/sw.js").text
     # Anything odd in the variable never reaches the script.
@@ -108,10 +120,22 @@ def test_sw_cache_name_carries_the_deploy_commit(
     assert 'var CACHE = "ustoiman-alert1";' in nodb.get("/sw.js").text
 
 
+def test_app_commit_wins_over_the_render_commit(
+    nodb: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The week 12 VPS image passes the commit as APP_COMMIT (no Render variable there).
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "0123456789abcdef")
+    monkeypatch.setenv("APP_COMMIT", "fedcba9876543210")
+    assert 'var CACHE = "ustoiman-fedcba9";' in nodb.get("/sw.js").text
+    monkeypatch.delenv("RENDER_GIT_COMMIT")
+    assert pwa.cache_version() == "fedcba9"
+
+
 def test_sw_cache_name_falls_back_to_the_app_version(
     nodb: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("RENDER_GIT_COMMIT", raising=False)
+    monkeypatch.delenv("APP_COMMIT", raising=False)
     assert f'var CACHE = "ustoiman-{app.__version__}";' in nodb.get("/sw.js").text
 
 
@@ -124,15 +148,20 @@ def _sw(client: TestClient) -> str:
     return client.get("/sw.js").text
 
 
-def test_sw_precaches_only_the_offline_page_and_static_files(nodb: TestClient) -> None:
+def test_sw_precaches_only_the_offline_page_and_static_files(
+    nodb: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("APP_COMMIT", "abc1234def")
     sw = _sw(nodb)
     match = re.search(r"var PRECACHE = (\[.*?\]);", sw)
     assert match
     precache = json.loads(match.group(1))
     assert "/offline" in precache
-    assert "/static/css/app.css" in precache and "/static/js/sw-register.js" in precache
+    # The same versioned URLs the pages load, so the precache is what they hit (review I2).
+    assert "/static/css/app.css?v=abc1234" in precache
+    assert "/static/js/sw-register.js?v=abc1234" in precache
     for url in precache:
-        assert url == "/offline" or url.startswith("/static/"), url
+        assert url == "/offline" or (url.startswith("/static/") and url.endswith("?v=abc1234")), url
     # Precache requests carry no cookies, so nothing in them can depend on who is signed in.
     assert 'credentials: "omit"' in sw
 
@@ -147,7 +176,9 @@ def test_sw_has_one_cache_put_behind_the_no_store_check(nodb: TestClient) -> Non
     assert store.index("if (!cacheable(response)) return") < store.index("cache.put(")
     check = sw[sw.index("function cacheable(") :]
     check = check[: check.index("\n}\n")]
-    assert "no-store" in check and "response.ok" in check and '"basic"' in check
+    assert "no-store" in check and '"basic"' in check
+    # A full 200 only: a 206 (Range) is `ok` too, and cache.put rejects it (review M1).
+    assert "response.status !== 200" in check and "response.ok" not in check
     # `store` is called from the precache and the /static/ handler only.
     callers = [m.start() for m in re.finditer(r"\bstore\(", sw)]
     assert len(callers) == 3  # the definition and two calls
@@ -156,6 +187,23 @@ def test_sw_has_one_cache_put_behind_the_no_store_check(nodb: TestClient) -> Non
     swr = sw[sw.index("function staleWhileRevalidate(") :]
     swr = swr[: swr.index("\n}\n")]
     assert "store(" in swr
+
+
+def test_a_failed_cache_write_does_not_fail_the_request(nodb: TestClient) -> None:
+    # cache.put rejects on a quota error; the network response must still be returned (M1).
+    sw = _sw(nodb)
+    store = sw[sw.index("function store(") :]
+    store = store[: store.index("\n}\n")]
+    put = store[store.index("cache.put(") :]
+    # `.then(onFulfilled, onRejected)`: both resolve, the rejection to `false`.
+    assert re.search(
+        r"cache\.put\([^)]*\)\)\.then\(\s*function \(\) \{\s*return true;\s*\},"
+        r"\s*function \(\) \{\s*return false;\s*\}\s*\);",
+        put,
+    ), put
+    # Range requests are left to the network, never answered from or written to the cache.
+    fetch = sw[sw.index('addEventListener("fetch"') :]
+    assert '!request.headers.has("Range")' in fetch
 
 
 def test_sw_fetch_rules(nodb: TestClient) -> None:
@@ -233,10 +281,11 @@ def test_pwa_routes_are_open_before_the_terms_are_accepted(client: TestClient, d
 def test_pages_link_the_manifest_and_register_the_sw(client: TestClient) -> None:
     r = client.get("/")
     head = r.text.split("<body", 1)[0]
-    assert '<link rel="manifest" href="/manifest.webmanifest">' in head
+    assert '<link rel="manifest" href="/manifest.webmanifest"' in head
     assert '<meta name="theme-color" content="#FFFFFF"' in head
     assert '<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">' in head
-    assert '<script src="/static/js/sw-register.js" defer></script>' in head
+    v = pwa.cache_version()
+    assert f'<script src="/static/js/sw-register.js?v={v}" defer></script>' in head
     # Every page stays out of every cache, the SW's included (its `store` refuses no-store).
     assert r.headers["cache-control"] == "no-store"
 
@@ -247,3 +296,36 @@ def test_register_script_is_built_from_assets() -> None:
     assert 'register("/sw.js", { scope: "/"' in source
     vendor = (ROOT / "scripts" / "vendor.mjs").read_text(encoding="utf-8")
     assert '"sw-register.js"' in vendor
+
+
+# --- versioned static URLs (review I2) ----------------------------------------------------------
+
+STATIC_REF = re.compile(r'(?:href|src)="(/static/(?:css|js)/[^"]+)"')
+
+
+def test_pages_load_css_and_js_under_the_deploy_version(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("APP_COMMIT", "1111111aaaa")
+    first = STATIC_REF.findall(client.get("/").text)
+    assert "/static/css/app.css?v=1111111" in first
+    assert first and all(url.endswith("?v=1111111") for url in first), first
+    # The next deploy changes every URL, so no cache can hand out the previous file.
+    monkeypatch.setenv("APP_COMMIT", "2222222bbbb")
+    second = STATIC_REF.findall(client.get("/").text)
+    assert all(url.endswith("?v=2222222") for url in second), second
+    # The offline page the SW keeps loads the same versioned files.
+    offline = STATIC_REF.findall(client.get("/offline").text)
+    assert offline and all(url.endswith("?v=2222222") for url in offline), offline
+
+
+def test_a_versioned_static_url_is_still_served_and_handled_by_the_sw(nodb: TestClient) -> None:
+    v = pwa.cache_version()
+    r = nodb.get(f"/static/css/app.css?v={v}")
+    assert r.status_code == 200
+    # The SW matches on the path, so the query string does not take a file out of its branch,
+    # and the cache key is the full request (query included).
+    sw = _sw(nodb)
+    fetch = sw[sw.index('addEventListener("fetch"') :]
+    assert 'url.pathname.indexOf("/static/") === 0' in fetch
+    assert "staleWhileRevalidate(event, request)" in fetch

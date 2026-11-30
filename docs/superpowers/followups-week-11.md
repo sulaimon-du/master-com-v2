@@ -22,6 +22,9 @@ Minor findings from the week 11 reviews, triaged "can wait", and work moved past
 ## PR C (Tasks 5–6, `week-11-pwa-legal`)
 - Tajik translation of the legal texts (`app/templates/pages/legal/privacy.html`, `terms.html`): the `/tg/` pages show the Russian text with a note until the owner or a lawyer provides it. A lawyer should also check the Russian drafts (PRODUCT_RULES E2).
 - When a business is registered, put its name or entity in `app/templates/pages/legal/facts.html` (operator), change the edition date there and bump `TERMS_VERSION`.
+- Review I1, **week 12 production move**: rewrite privacy §6–§7 (`app/templates/pages/legal/privacy.html`) to the real hosting: the Hetzner VPS (provider and location; §6 now says only «серверы и база данных в Евросоюзе (Германия)», so pick a German location or change it), Postgres on the VPS, nightly backups to R2 kept 14 days. Then change the edition date in `pages/legal/facts.html` and bump `TERMS_VERSION` (`app/services/consent.py`), and update R-030 #44.
+- Review I2, **week 12 VPS image**: pass the deploy commit into the container as `APP_COMMIT` (a build arg turned env in the `Dockerfile`, or set by the deploy script from `git rev-parse HEAD`). `pwa.cache_version()` reads `APP_COMMIT`, then `RENDER_GIT_COMMIT`, then falls back to the constant `app.__version__`; without it the SW cache name and the `?v=` static URLs never change across VPS deploys.
+- Review M4: guest support threads (`guest_email`, text) have no retention purge; they go only on request by email or with an account of that email (privacy §7 says so). Add a periodic purge (for example closed guest threads older than 12 months) and update §7.
 
 ## Carried to later weeks
 - Email provider (PRODUCT_RULES A4): until it exists, guest support replies and email notifications are only logged; staging stays log-only.

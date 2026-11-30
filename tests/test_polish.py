@@ -72,6 +72,34 @@ def test_a_form_post_with_an_impossible_id_is_a_404_page(web: TestClient, db: Se
     assert r.status_code == 404 and NOT_FOUND in r.text
 
 
+def test_the_404_page_renders_when_the_database_is_down(client: TestClient) -> None:
+    """`invalid_input` looks up the header user; a failing database only costs the header."""
+
+    def probe(n: int) -> str:  # a route that takes no database, so only the handler opens one
+        return str(n)
+
+    routes = client.app.router.routes  # type: ignore[attr-defined]
+    client.app.add_api_route("/__probe/{n}", probe)  # type: ignore[attr-defined]
+    routes.insert(0, routes.pop())  # ahead of the SEO catch-alls
+    opened: list[bool] = []
+
+    def broken_db() -> Iterator[Session]:  # a generator, as get_db
+        opened.append(True)
+        raise RuntimeError("database is down")
+        yield
+
+    client.app.dependency_overrides[get_db] = broken_db  # type: ignore[attr-defined]
+    client.cookies.set(SITE_COOKIE, "a-session-that-needs-the-database")
+    try:
+        r = client.get("/__probe/abc")
+    finally:
+        client.app.dependency_overrides.pop(get_db, None)  # type: ignore[attr-defined]
+    assert r.status_code == 404
+    assert r.headers["content-type"].startswith("text/html")
+    assert NOT_FOUND in r.text and 'href="/signin"' in r.text  # a guest header
+    assert opened == [True]  # the handler did reach for the database, and it failed
+
+
 def test_htmx_and_json_clients_keep_the_422(web: TestClient, db: Session) -> None:
     as_user(web, db, fs.user(db))
     r = web.get("/requests/99999999999", headers={"HX-Request": "true"})

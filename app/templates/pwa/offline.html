@@ -8,8 +8,8 @@
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex, nofollow">
   <title>{{ texts[0][1]('offline.title') }} · {{ app_name }}</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='css/fonts.css').path }}">
-  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css').path }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/fonts.css').path | versioned }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css').path | versioned }}">
 </head>
 <body class="min-h-dvh">
   <header class="border-b border-line bg-surface">

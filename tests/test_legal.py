@@ -106,14 +106,26 @@ def test_the_privacy_policy_covers_the_spec_sections(web: TestClient) -> None:
         "Cookie и сессии",
         "нет рекламных",
         "Sentry",
-        "Neon Postgres",
-        "Франкфурт",
+        "Серверы сайта и база данных находятся в Евросоюзе (Германия)",
         "Cloudflare R2",
-        "до 14 дней",
+        "Резервные копии базы хранятся не дольше 14 дней",
+        "Жалобы, которые вы отправили, и описания ваших заявок остаются",
+        "Вопрос, заданный без входа на сайт, хранится вместе с email",
         'href="/account/delete"',
         "попросим вас принять новую версию",
     ):
         assert needle in html, needle
+    # Facts that hold for staging and for the week 12 VPS alike (review I1): no provider names.
+    for gone in ("Neon", "Render", "Франкфурт"):
+        assert gone not in html, gone
+
+
+@pytest.mark.parametrize("path", ["/privacy", "/terms"])
+def test_removal_is_promised_only_if_the_check_confirms_it(web: TestClient, path: str) -> None:
+    # An admin can reject a "Remove my data" request and restore the profile (review M3).
+    html = web.get(path).text
+    assert "если проверка подтвердит запрос" in html
+    assert "после проверки удаляется" not in html and "после проверки будет удалена" not in html
 
 
 def test_the_terms_cover_the_spec_sections(web: TestClient) -> None:
@@ -166,6 +178,31 @@ def test_the_sign_up_box_links_both_texts_in_its_label(web: TestClient) -> None:
     assert " ".join(text) == (
         "Я принимаю условия использования и политику конфиденциальности UstoiMan"
     )
+
+
+def _label(html: str) -> str:
+    match = re.search(r'<label class="flex items-start gap-2">(.*?)</label>', html, re.S)
+    assert match is not None
+    return match.group(1)
+
+
+def test_the_tajik_sign_up_box_links_the_tajik_texts(web: TestClient) -> None:
+    web.cookies.set(LANG_COOKIE, "tg")
+    links = hrefs(_label(web.get("/register").text))
+    assert {"/tg/terms", "/tg/privacy"} <= links
+    assert not {"/terms", "/privacy"} & links
+
+
+@pytest.mark.terms_unaccepted
+def test_the_tajik_accept_box_links_the_tajik_texts(web: TestClient, db: Session) -> None:
+    user = fs.user(db)
+    as_user(web, db, user)
+    web.cookies.set(LANG_COOKIE, "tg")
+    r = web.get("/terms/accept")
+    assert r.status_code == 200
+    links = hrefs(_label(r.text))
+    assert {"/tg/terms", "/tg/privacy"} <= links
+    assert not {"/terms", "/privacy"} & links
 
 
 def test_the_claim_page_links_the_privacy_policy(web: TestClient, db: Session) -> None:

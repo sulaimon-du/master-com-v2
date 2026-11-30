@@ -4,10 +4,12 @@
 //
 // - Install: precache the offline page and the core CSS/JS, fetched without cookies.
 // - Fetch, GET only, same origin only:
-//   /static/ files: stale-while-revalidate within this version's cache;
+//   /static/ files: stale-while-revalidate within this version's cache, keyed by the full URL
+//   (pages load them as /static/...?v=<version>, so a deploy changes the URL);
 //   page navigations: the network, and the cached /offline page only when the network fails;
 //   everything else (pages' HTML, HTMX fragments, /media/, forms): the network, never cached.
-// - A response is stored only when it is OK, same-origin and has no `Cache-Control: no-store`.
+// - A response is stored only when it is a full 200, same-origin and has no
+//   `Cache-Control: no-store`. A failed cache write (quota, for example) never fails the request.
 // - Activate: delete this app's caches of other versions.
 "use strict";
 
@@ -17,7 +19,7 @@ var OFFLINE = "/offline";
 var PRECACHE = __PRECACHE__;
 
 function cacheable(response) {
-  if (!response || !response.ok || response.type !== "basic") return false;
+  if (!response || response.status !== 200 || response.type !== "basic") return false;
   var control = (response.headers.get("Cache-Control") || "").toLowerCase();
   return control.indexOf("no-store") === -1;
 }
@@ -25,9 +27,14 @@ function cacheable(response) {
 // The only place anything is written to the cache.
 function store(cache, request, response) {
   if (!cacheable(response)) return Promise.resolve(false);
-  return cache.put(request, response.clone()).then(function () {
-    return true;
-  });
+  return cache.put(request, response.clone()).then(
+    function () {
+      return true;
+    },
+    function () {
+      return false;
+    }
+  );
 }
 
 function staleWhileRevalidate(event, request) {
@@ -105,7 +112,7 @@ self.addEventListener("fetch", function (event) {
     );
     return;
   }
-  if (url.pathname.indexOf("/static/") === 0) {
+  if (url.pathname.indexOf("/static/") === 0 && !request.headers.has("Range")) {
     event.respondWith(staleWhileRevalidate(event, request));
   }
   // Anything else is not answered here, so the browser goes to the network as without a SW.
