@@ -22,5 +22,6 @@
     </div>
     <button class="btn btn-primary w-full sm:w-auto" type="submit">{{ t('removal.submit') }}</button>
   </form>
+  <p class="text-sm text-muted"><a class="link" href="{{ url_for('privacy_page_tg' if lang == 'tg' else 'privacy_page').path }}">{{ t('removal.privacy') }}</a></p>
 </section>
 {% endblock %}

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block head %}
-<script src="{{ url_for('static', path='js/gallery.js').path }}" defer></script>
+<script src="{{ url_for('static', path='js/gallery.js').path | versioned }}" defer></script>
 {% endblock %}
 {% block content %}
 <article class="mx-auto grid max-w-3xl gap-6">

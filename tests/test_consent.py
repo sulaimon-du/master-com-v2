@@ -36,9 +36,11 @@ ADMIN_COOKIE = "admin"
 CSRF_COOKIE = "mc_csrf"
 TOKEN = "csrf-token-for-consent-tests"
 ACCEPT = "/terms/accept"
-# Not on the gate: the admin panel (its own session), the health checks, uploaded images.
-# Exact paths or slash-bounded prefixes, so `/administration` or `/healthz` would be checked.
-UNGATED_EXACT = frozenset({"/admin", "/health"})
+# Not on the gate: the admin panel (its own session), the health checks, uploaded images and the
+# PWA files a browser fetches on its own (manifest, service worker, offline page; week 11 Task 5,
+# no dependencies at all). Exact paths or slash-bounded prefixes, so `/administration` or
+# `/healthz` would be checked.
+UNGATED_EXACT = frozenset({"/admin", "/health", "/manifest.webmanifest", "/sw.js", "/offline"})
 UNGATED_PREFIXES = ("/admin/", "/health/", "/media/")
 
 pytestmark = pytest.mark.terms_unaccepted

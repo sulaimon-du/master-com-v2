@@ -31,5 +31,24 @@
   {% else %}
   <p class="text-muted">{{ t('responses.mine_empty') }}</p>
   {% endif %}
+  {% if withdrawn %}
+  <section class="grid gap-3" aria-labelledby="withdrawn-title" id="withdrawn-chats">
+    <h2 id="withdrawn-title" class="text-2xl">{{ t('responses.withdrawn_title') }}</h2>
+    <p class="text-sm text-muted">{{ t('responses.withdrawn_hint') }}</p>
+    <ul class="grid gap-3">
+      {% for w in withdrawn %}
+      <li class="card grid gap-1">
+        {% if w.unavailable %}
+        <strong>{{ t('feed.unavailable_title') }}</strong>
+        {% else %}
+        <strong>{{ w.specialties | join(', ') }}</strong>
+        <span class="text-sm text-muted">{{ w.place }}</span>
+        {% endif %}
+        <a class="link" href="/requests/{{ w.request_id }}/chat/{{ w.master_id }}">{{ t('chat.open_read_only') }}</a>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
 </section>
 {% endblock %}

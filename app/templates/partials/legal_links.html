@@ -1,0 +1,3 @@
+{#- Links to the legal texts in the page's language: /terms and /privacy, or /tg/... #}
+{% macro terms_href() -%}{{ url_for('terms_page_tg' if lang == 'tg' else 'terms_page').path }}{%- endmacro %}
+{% macro privacy_href() -%}{{ url_for('privacy_page_tg' if lang == 'tg' else 'privacy_page').path }}{%- endmacro %}

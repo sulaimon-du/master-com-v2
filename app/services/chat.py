@@ -22,6 +22,7 @@ Message content never goes into a job payload, a log or an error.
 
 import contextlib
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Literal
 
 from sqlalchemy import exists, func, select, true, update
@@ -299,11 +300,33 @@ def messages_since(db: Session, user: User, thread_id: int, after_id: int = 0) -
     return [_message_view(m, user, scene) for m in rows]
 
 
-def mark_read(db: Session, user: User, thread_id: int) -> None:
-    """The user has seen the thread now (unread marks, the notification throttle)."""
+# A poll every 5 s would otherwise write the thread row every 5 s: the marker is moved only when
+# it is this old, or when a message came after it (week 10 review M3, week 11 polish).
+READ_MARK_EVERY = timedelta(seconds=30)
+
+
+def mark_read(db: Session, user: User, thread_id: int, *, now: datetime | None = None) -> bool:
+    """The user has seen the thread now (unread marks, the notification throttle).
+
+    Writes only when the stored marker is missing, at least 30 s old, or older than the thread's
+    last message, so unread marks and the "read in the last 2 minutes" check stay exact while an
+    idle open tab costs no writes. Returns whether it wrote.
+    """
     thread, scene = _readable(db, user, thread_id)
-    column = "client_read_at" if scene.is_client else "master_read_at"
-    db.execute(update(ChatThread).where(ChatThread.id == thread.id).values({column: utcnow()}))
+    column = ChatThread.client_read_at if scene.is_client else ChatThread.master_read_at
+    now = now or utcnow()
+    result = db.execute(
+        update(ChatThread)
+        .where(
+            ChatThread.id == thread.id,
+            column.is_(None)
+            | (column <= now - READ_MARK_EVERY)
+            | (ChatThread.last_message_at > column),
+        )
+        .values({column.key: now})
+        .execution_options(synchronize_session=False)
+    )
+    return bool(result.rowcount)  # type: ignore[attr-defined]
 
 
 def threads_for_request(db: Session, client: User, request_id: int) -> list[ThreadCard]:

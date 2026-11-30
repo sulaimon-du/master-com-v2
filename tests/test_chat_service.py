@@ -3,6 +3,7 @@
 import io
 import re
 import threading
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -514,6 +515,81 @@ def test_mark_read_and_the_clients_thread_list(db: Session, scene: Scene) -> Non
     chat.mark_read(db, scene.a, a.id)
     db.refresh(row)
     assert row.master_read_at is not None
+
+
+def _markers(db: Session, thread_id: int) -> tuple:  # type: ignore[type-arg]
+    row = db.get(ChatThread, thread_id)
+    db.refresh(row)
+    return row.client_read_at, row.master_read_at
+
+
+def test_mark_read_writes_at_most_every_30_seconds(db: Session, scene: Scene) -> None:
+    thread = scene.thread(db, scene.client, scene.a_profile)
+    t0 = utcnow()
+    assert chat.mark_read(db, scene.client, thread.id, now=t0)  # no marker yet
+    assert _markers(db, thread.id)[0] == t0
+    # An idle open tab polling every few seconds: no write until the marker is 30 s old.
+    for later in (t0 + timedelta(seconds=5), t0 + timedelta(seconds=29, microseconds=999_999)):
+        assert not chat.mark_read(db, scene.client, thread.id, now=later)
+        assert _markers(db, thread.id)[0] == t0
+    edge = t0 + chat.READ_MARK_EVERY
+    assert chat.mark_read(db, scene.client, thread.id, now=edge)
+    assert _markers(db, thread.id)[0] == edge
+    # Each side has its own marker: the master's first read writes at once.
+    assert chat.mark_read(db, scene.a, thread.id, now=edge + timedelta(seconds=1))
+    assert _markers(db, thread.id) == (edge, edge + timedelta(seconds=1))
+
+
+def test_mark_read_writes_at_once_after_a_new_message(db: Session, scene: Scene) -> None:
+    thread = scene.thread(db, scene.client, scene.a_profile)
+    start = utcnow() - timedelta(seconds=10)
+    assert chat.mark_read(db, scene.client, thread.id, now=start)
+    chat.send_text(db, scene.a, thread.id, "Новое сообщение")
+    soon = utcnow()  # well within 30 s of the marker, but the message came after it
+    assert chat.mark_read(db, scene.client, thread.id, now=soon)
+    assert _markers(db, thread.id)[0] == soon
+    cards = {c.master_id: c for c in chat.threads_for_request(db, scene.client, scene.request.id)}
+    assert not cards[scene.a_profile.id].unread
+    # Nothing new since: the next poll writes nothing.
+    assert not chat.mark_read(db, scene.client, thread.id, now=soon + timedelta(seconds=5))
+
+
+def test_mark_read_still_checks_access(db: Session, scene: Scene) -> None:
+    thread = scene.thread(db, scene.client, scene.a_profile)
+    assert _code(chat.mark_read, db, scene.b, thread.id) == "not_found"
+    assert _markers(db, thread.id) == (None, None)
+
+
+# --- a withdrawn master's way back to the thread ----------------------------------------------
+
+
+def test_withdrawn_threads_list_only_threads_with_messages(db: Session, scene: Scene) -> None:
+    a_thread = scene.thread(db, scene.a, scene.a_profile)
+    scene.thread(db, scene.b, scene.b_profile)  # opened, never written in
+    chat.send_text(db, scene.client, a_thread.id, "Когда сможете?")
+    assert responses.withdrawn_threads(db, scene.a) == []  # still an active response
+    responses.withdraw(db, scene.a, scene.request.id)
+    responses.withdraw(db, scene.b, scene.request.id)
+    cards = responses.withdrawn_threads(db, scene.a)
+    assert [(c.request_id, c.master_id, c.unavailable) for c in cards] == [
+        (scene.request.id, scene.a_profile.id, False)
+    ]
+    assert cards[0].specialties and cards[0].place
+    assert responses.withdrawn_threads(db, scene.b) == []  # its thread is empty
+    assert responses.withdrawn_threads(db, scene.client) == []  # not a master
+    # Coming back makes it an active response again: off the withdrawn list.
+    responses.respond(db, scene.a, scene.request.id, ResponseInput())
+    assert responses.withdrawn_threads(db, scene.a) == []
+
+
+def test_withdrawn_thread_of_a_hidden_request_shows_no_details(db: Session, scene: Scene) -> None:
+    thread = scene.thread(db, scene.a, scene.a_profile)
+    chat.send_text(db, scene.a, thread.id, "Готов")
+    responses.withdraw(db, scene.a, scene.request.id)
+    scene.request.hidden_at = utcnow()
+    db.flush()
+    (card,) = responses.withdrawn_threads(db, scene.a)
+    assert card.unavailable and card.specialties == [] and card.place is None
 
 
 # --- races: two real sessions -----------------------------------------------------------------

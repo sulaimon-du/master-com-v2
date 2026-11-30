@@ -344,21 +344,73 @@ Design: `docs/superpowers/specs/2026-11-28-week-10-admin-reviews-chat-import-des
 31. **"Удалить мои данные"** (`/m/<slug>/remove-my-data`, `noindex` in the header and the page): open to guests (the person may have no account); contact (one line, up to 254 characters) and message (up to 1000, cleaned like review text: CRLF to LF, NUL dropped, other control characters refused, zero-width and bidi control characters removed) are optional; 5 valid requests a day per IP address. The profile is hidden at once (`auto_hide_removal_request`, a system action) and stays reachable for further requests while hidden (the form then shows no name); a second pending request merges into the first (contact kept or filled, messages joined up to 4000 characters, one alert).
 32. **Approve** adds the HMACs of the profile's `source_phone` and `source_url` to the blocklist, deletes the profile with its complaints, claims and work data (R-018), clears the request's contact and message, and logs `approve_removal` (the request) plus `delete_profile` (the profile id); a profile claimed meanwhile is refused (`claimed`, 409). **Reject** (with an optional note) logs `reject_removal`. Filing, approving and rejecting all take the import lock (#27) first, so a guest's request racing an admin's decision waits for it instead of deadlocking.
 33. **Lifting an automatic hide:** after a rejected removal or a dismissed `wrong_number` complaint the profile is shown again when its latest hide was any automatic one (a second automatic reason finds the profile hidden already and logs nothing), no `wrong_number` complaint about it is open and no removal request is pending. A hide by an admin always wins.
-## R-030 (draft, week 11 — owner to confirm)
-- approve as duplicate blocklists the import's source URL and phone
-- claim notes blanked on deletion
-- support (PR B): at most one `admin_alert` per support thread in 10 minutes (as chat), so a talkative thread does not flood the admins' Telegram
-- support: the "10 reply emails a day per thread" limit covers every reply notice, to a user or a guest, on any channel; over it the reply is stored and shown to a signed-in user, nobody is told, and the admin sees a notice
-- support: an admin cannot reply to a closed thread (409; closed is final); a guest question nobody answered in 7 days closes unanswered and the guest asks again
-- support: a signed-in user's reply notice is a link without the text (as chat); only the guest email carries the reply text
-- support: a guest's reply email is in the page language at the time of the question (`support_threads.guest_locale`)
-- support: the guest always sees the same "sent" answer, so the page never tells whether that email already had a thread
-- support: a guest opening a thread URL is sent to sign-in (as chat); another signed-in user gets 404
-- support: the admin thread page also opens closed threads, read-only (for the audit links); the list shows only open ones
-- support: polling slows from 10 s to 60 s after 2 idle minutes (as chat) and does not run on a closed thread
-- support: deleting an account also deletes guest threads asked with its email (the deleting person controls that mailbox)
-- support: the guest form limit is 10 a day per IP (Tajik carriers put many people behind one IPv4 address, CGNAT) and 3 a day per email (NFKC-normalised, trimmed, lowercased); owner's call on review M5, overriding the spec's 3 per IP
-- support: until an email provider exists (PRODUCT_RULES A4) a reply to a guest is stored, the admin sees «письмо не отправлено (почта не настроена)», and nothing reaches the guest
+## R-030 Claim, account deletion, consent, support, PWA and legal pages (week 11, 2026-11-30; Claude's calls, owner to confirm)
+Week 11 (spec `docs/superpowers/specs/2026-11-29-week-11-claim-support-pwa-legal-design.md`, its builder-check answers 1–11). Answer by number.
+
+**Claim «Это я» (Task 1, PR A fixes)**
+1. **A draft is deleted only on an actual transfer** (the automatic match, or an admin approve), never when a claim is only filed as pending, so a waiting user keeps their draft. Admin "approve" refuses (`has_profile`) when the user's own profile is not a disposable draft; the admin then uses "approve as duplicate".
+2. **"Never published" reads as `published_at IS NULL`** plus no activity at all (no portfolio, reviews, responses, chats, complaints, never chosen): there is no column that records "was published once".
+3. **An admin cannot approve while the profile is hidden**, in either the normal or the duplicate path: a hide usually comes from a pending removal request, and approving must not bypass the removal blocklist.
+4. **Pending claims are limited to 5 a day per user** (429), because each one alerts every admin; only claims actually filed count.
+5. **A repeat click changes nothing:** a pending claim answers "pending", a profile already the user's answers "approved"; no second row or alert.
+6. **An admin approve does not need the import to be public**; the user's own path does.
+7. **Claim notices carry no admin note**; notes stay internal.
+8. **Removal pending blocks a claim:** while a "Remove my data" request on the profile waits, the claim, the admin approve and the duplicate approve all refuse (409), even after an admin unhid the profile.
+9. **An admin approve refuses a claimant whose phone is no longer verified** (409, with a warning on the admin card).
+10. **Approve as duplicate blocklists the import's `source_url` and `source_phone`** (HMAC, as removal does) and fails closed without `BLOCKLIST_SECRET` (503). This overrides builder answer 2 ("blocklists nothing"): the merged import must never come back with the next scrape.
+11. **A transfer rotates the session** (keeping the sign-in time), as any privilege change does (R-011).
+
+**Account deletion (Task 2, PR A fixes)**
+12. **Migration 0013** relaxes `ck_requests_client_phone_when_chosen` to "a `master_chosen` request has a phone": completed requests must be able to lose `client_phone` (answer 3). The spec expected no or a small migration; this is the small one. Its downgrade refuses when a completed request has no phone.
+13. **The deleted client's address chat messages are deleted** (they repeat the cleared address); all other messages and chat photos stay. Complaints filed on those address messages go with them (cascade).
+14. **An anonymised master profile** also loses its slug (it may spell the name), specialties and areas; a claimed import becomes `origin='self'` without source fields. Its stored `display_name` is empty and every page shows `t('chat.deleted_user')` («Удалённый пользователь»), so a Tajik page shows the Tajik words.
+15. **All of the user's claims are deleted** (they hold the phone), with no notice; the admin notes on those claims' audit rows are blanked, the rows kept.
+16. **The blocklist on deletion uses only the verified phone and the claimed import's `source_url`** (answer 4); a URL that no longer canonicalises is blocklisted as stored. The profile's contact phone and WhatsApp are not added (follow-up).
+17. **Kept as others' history or moderation records:** reviews (anonymous), chat text, request descriptions, complaints the user filed (with their text). Cleared: an anonymised master's response messages, removal-request contacts and messages.
+18. **Re-sign-in "comes back" to `/account/delete` only via the password form** (it carries `next`); Telegram and Google sign-in land on `/account`, where the user clicks «Удалить аккаунт» again (their session is fresh, so it works). The 15-minute window counts from the real sign-in: session rotations (new master profile, Google link, claim) keep the original time.
+19. **A deleted master chosen on an open request:** the client already sees the chosen master as unavailable and can close the request; nobody tells them (review M5). Likewise a hidden `master_chosen` request is cancelled without a notice to the chosen master (M10).
+20. **Files are deleted best effort after the commit, inline in the request** (answer 11); failures are logged by kind only. The weekly orphan sweep is a follow-up.
+21. **A deletion refused for a missing `BLOCKLIST_SECRET`** alerts the admins once a day per user, naming nobody.
+22. **Deletion and concurrent writes are serialised:** deletion locks import lock → profile → the client's requests → user; creating a request, a master profile or a support question takes the user row FOR SHARE and refuses a deleted account.
+
+**Terms acceptance (Task 3)**
+23. **The gate is a dependency on every site router**, not app-level or a middleware: the admin panel keeps `require_admin` first and is not gated (own session), nor are `/health`, `/media` and the PWA files. A route-table test fails for any site route without it.
+24. **The allowlist is by route name:** the acceptance page, `/terms`, `/privacy` and their `/tg/` pages, sign-out, the language switch, every sign-in step (password, email confirm, forgot/reset, Telegram, Google) and account deletion. Sign-in routes only open a session; the gate checks it on the next request.
+25. **`robots.txt` and `sitemap.xml` are gated** (the stricter choice; harmless for crawlers, who are never signed in).
+26. **A takeover forgets the old consent:** a Google takeover of an unproven sign-up and a password reset of an unconfirmed account clear `terms_*`, so the real owner accepts for themselves. Linking Google needs the current terms.
+27. **Tests:** accounts made in tests accept the current terms by default; the gate's own tests opt out with the `terms_unaccepted` mark.
+
+**Support «Задать вопрос» (Task 4, PR B fixes)**
+28. At most one `admin_alert` per support thread in 10 minutes (as chat), so a talkative thread does not flood the admins' Telegram.
+29. The "10 reply emails a day per thread" limit covers every reply notice, to a user or a guest, on any channel; over it the reply is stored and shown to a signed-in user, nobody is told, and the admin sees a notice.
+30. An admin cannot reply to a closed thread (409; closed is final); a guest question nobody answered in 7 days closes unanswered and the guest asks again.
+31. A signed-in user's reply notice is a link without the text (as chat); only the guest email carries the reply text.
+32. A guest's reply email is in the page language at the time of the question (`support_threads.guest_locale`).
+33. The guest always sees the same "sent" answer, so the page never tells whether that email already had a thread.
+34. A guest opening a thread URL is sent to sign-in (as chat); another signed-in user gets 404.
+35. The admin thread page also opens closed threads, read-only (for the audit links); the list shows only open ones.
+36. Polling slows from 10 s to 60 s after 2 idle minutes (as chat) and does not run on a closed thread.
+37. Deleting an account also deletes guest threads asked with its email (the deleting person controls that mailbox).
+38. **The guest form limit is 10 a day per IP** (Tajik carriers put many people behind one IPv4 address, CGNAT) **and 3 a day per email** (NFKC-normalised, trimmed, lowercased); owner's call on review M5, overriding the spec's 3 per IP.
+39. Until an email provider exists (PRODUCT_RULES A4) a reply to a guest is stored, the admin sees «письмо не отправлено (почта не настроена)», and nothing reaches the guest.
+40. Migration 0014: the `support_reply` event, the `support_thread` audit target, `guest_locale` and partial unique indexes (one open thread per user and per guest email).
+
+**PWA (Task 5)**
+41. The PWA routes (`/manifest.webmanifest`, `/sw.js`, `/offline`) have no dependencies at all: no gate, no database, nothing user-specific.
+42. Manifest: name and short name "UstoiMan", `start_url` `/?source=pwa`, standalone, theme and background `#FFFFFF` (variant 11), `theme-color` `#151515` in dark mode; the link has `crossorigin="use-credentials"` so the language cookie reaches it; icons 192, 512 and 512 maskable, a yellow «U» on `#111111` drawn by `scripts/make_icons.py` (Pillow) and committed in `app/static/icons/`.
+43. Service worker: cache `ustoiman-<first 7 of APP_COMMIT or RENDER_GIT_COMMIT>` (fallback `app.__version__`); pages load CSS/JS as `/static/...?v=<same version>` (the `versioned` filter), so a deploy changes the URLs; precaches `/offline` and the core CSS/JS under those URLs; `/static/` stale-while-revalidate, storing full 200s only (a failed cache write never fails the request); page navigations go to the network and fall back to the cached `/offline`; nothing else is handled or cached, never a non-GET or `no-store` response; old caches are deleted on activate.
+
+**Legal pages and polish (Task 6)**
+44. **The legal texts are Claude's Russian drafts**, each page marked «Черновик. Текст будет проверен юристом.» (E2): operator «владелец сервиса UstoiMan (физическое лицо), г. Душанбе» until a business is registered (then the name or entity goes in); contact and privacy email `dushanbegreen@gmail.com`, also shown in the footer. Hosting worded so it holds for staging and the week 12 VPS: servers and database in the EU (Germany), Cloudflare R2 for photos, Sentry without personal data, backups kept no longer than 14 days (the production policy); the exact providers go in at the week 12 move (follow-up). A removal request deletes the profile only if the check confirms it; after account deletion the complaints filed and request descriptions stay without name or contacts; guest support questions are kept until deleted on request or with the account. **For the lawyer to check**, including the reference to Law No. 1537 of 3 August 2018.
+45. **The privacy policy lists every technical cookie** (session, form protection, language, a 10-minute Google sign-in cookie) rather than "session cookie only" as the brief put it: that is what the site actually sets. No ad or analytics trackers.
+46. **Tajik legal pages are `/tg/terms` and `/tg/privacy`** (as the SEO pages): the URL names the language and the cookie follows it; they show the Russian text (marked `lang="ru"`) under a Tajik note that the translation is coming. Footer and sign-up links point at the pages in the current language. The Tajik translation is a follow-up (owner or lawyer).
+47. **The terms' content rules are the complaint reasons** (C7 plus `wrong_number`); review rules are C6; no payments pass through the site.
+48. **`TERMS_VERSION` is `2026-12`:** everyone who accepted the placeholder pages under `2026-11` is asked again on their next request, now that the real texts exist. The edition date on both pages changes with it.
+49. **The sign-up box's label links both texts** («Я принимаю условия использования и политику конфиденциальности UstoiMan»), the words around the links as separate keys so each language keeps its word order. The claim and "remove my data" pages link the privacy policy.
+50. **An impossible path id is the site's 404 page** (not a number, below 1, past the column's range) for a page load or a form post; HTMX and JSON clients and bad form or query values keep FastAPI's 422.
+51. **Rate-limit counters are purged after 30 days** (window start) by the periodic purge; the longest window in use is one day.
+52. **Chat mark-read writes only when the marker is at least 30 s old or a message came after it**, so an idle open tab polling every 5 s costs no writes; unread marks and the notification throttle stay exact.
+53. **A withdrawn master keeps a link to their read-only chat:** "My responses" lists withdrawn responses whose thread has messages (without request details when the request is no longer available), and the request page links the thread while the request is still open in their feed.
 
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); final name and domain still open.

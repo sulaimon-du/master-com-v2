@@ -149,6 +149,19 @@ class MyResponseCard(BaseModel):
     thumb_url: str | None = None
 
 
+class WithdrawnThreadCard(BaseModel):
+    """A withdrawn response whose chat has messages: the master may still read that thread.
+
+    `unavailable` as on `MyResponseCard`: no request details at all.
+    """
+
+    request_id: int
+    master_id: int
+    unavailable: bool = False
+    specialties: list[str] = Field(default_factory=list)
+    place: str | None = None
+
+
 # --- lifecycle: choosing a master (spec D4, D10.1, D10.5) --------------------------------------
 
 
@@ -219,5 +232,7 @@ class MasterRequestView(BaseModel):
     responded_at: datetime | None = None
     contact: ClientContactView | None = None
     master_id: int | None = None  # the master's own profile, for the chat link (responded only)
+    # A withdrawn response with a chat that has messages: the read-only thread is linked.
+    withdrawn_chat_master_id: int | None = None
     can_respond: bool = False
     can_withdraw: bool = False

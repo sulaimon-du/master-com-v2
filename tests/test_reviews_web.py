@@ -311,6 +311,7 @@ def test_review_markup_leaks_no_contacts(web: TestClient, db: Session) -> None:
     db.flush()
     as_user(web, db, None)
     block = web.get(f"/m/{profile.slug}").text.split('id="reviews"', 1)[1]
+    block = block.split("<footer", 1)[0]  # the footer shows the support email
     assert client.email not in block and "+992900000001" not in block
     assert "@" not in re.sub(r"<[^>]*>", "", block).replace("@click", "")
 

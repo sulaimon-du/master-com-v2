@@ -123,6 +123,11 @@
   .pill { border: 1px solid var(--mc-border-strong); border-radius: 999px; padding: .25rem .75rem; background: var(--mc-surface); color: var(--mc-muted); }
   .pill-current { background: var(--mc-accent); border-color: var(--mc-accent); color: var(--mc-on-accent); font-weight: 600; }
   .link { color: var(--mc-text); text-decoration: underline; text-underline-offset: 3px; }
+  /* The legal texts (/terms, /privacy): long static prose. */
+  .legal-text section { display: grid; gap: .75rem; }
+  .legal-text h2 { font-size: 1.5rem; line-height: 1.25; }
+  .legal-text ul { list-style: disc; padding-left: 1.25rem; display: grid; gap: .375rem; }
+  .legal-text a { color: var(--mc-text); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 }
 
 @media (prefers-reduced-motion: reduce) {

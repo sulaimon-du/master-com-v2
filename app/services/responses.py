@@ -12,12 +12,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.time import utcnow
-from app.models import JobRequest, JobResponse, MasterProfile, User
+from app.models import ChatThread, JobRequest, JobResponse, MasterProfile, User
 from app.schemas.requests import (
     MasterRequestView,
     MyResponseCard,
     MyResponseStatus,
     ResponseInput,
+    WithdrawnThreadCard,
 )
 from app.services import feed, jobs
 from app.services import requests as request_svc
@@ -197,6 +198,67 @@ def my_responses(db: Session, user: User, *, lang: str = "ru") -> list[MyRespons
     return cards
 
 
+def withdrawn_threads(db: Session, user: User, *, lang: str = "ru") -> list[WithdrawnThreadCard]:
+    """The master's withdrawn responses whose chat thread has messages, latest message first.
+
+    A withdrawn master keeps reading their thread (read-only, `app.services.chat`), but the
+    request leaves "My responses" and its page, so this list is the way back to it.
+    """
+    if not is_active(user):
+        return []
+    profile = master_for_user(db, user)
+    if profile is None:
+        return []
+    rows = db.execute(
+        select(JobRequest, User)
+        .join(JobResponse, JobResponse.request_id == JobRequest.id)
+        .join(User, User.id == JobRequest.client_id)
+        .join(
+            ChatThread,
+            (ChatThread.request_id == JobRequest.id) & (ChatThread.master_id == profile.id),
+        )
+        .where(
+            JobResponse.master_id == profile.id,
+            JobResponse.withdrawn_at.is_not(None),
+            ChatThread.last_message_at.is_not(None),
+        )
+        .order_by(ChatThread.last_message_at.desc(), JobRequest.id.desc())
+    ).all()
+    shown = [r.id for r, client in rows if _status(r, client, profile) != "unavailable"]
+    specialties = request_svc._specialties(db, shown)
+    cards: list[WithdrawnThreadCard] = []
+    for request, client in rows:
+        card = WithdrawnThreadCard(request_id=request.id, master_id=profile.id)
+        if _status(request, client, profile) == "unavailable":
+            card.unavailable = True
+        else:
+            card.specialties = [request_svc._pick(lang, s) for s in specialties[request.id]]
+            card.place = request_svc._place(db, request, lang)
+        cards.append(card)
+    return cards
+
+
+def _withdrawn_chat(db: Session, profile: MasterProfile, request_id: int) -> bool:
+    """The master withdrew from this request and its thread with them has messages."""
+    return (
+        db.scalar(
+            select(ChatThread.id)
+            .join(
+                JobResponse,
+                (JobResponse.request_id == ChatThread.request_id)
+                & (JobResponse.master_id == ChatThread.master_id),
+            )
+            .where(
+                ChatThread.request_id == request_id,
+                ChatThread.master_id == profile.id,
+                ChatThread.last_message_at.is_not(None),
+                JobResponse.withdrawn_at.is_not(None),
+            )
+        )
+        is not None
+    )
+
+
 # --- one request, as this master may see it (spec D10.9) --------------------------------------
 
 
@@ -251,6 +313,8 @@ def request_for_master(
         return None
     view = _master_view(db, request, "open", lang)
     view.can_respond = True
+    if _withdrawn_chat(db, master.profile, request.id):
+        view.withdrawn_chat_master_id = master.profile.id
     return view
 
 

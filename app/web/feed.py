@@ -153,9 +153,16 @@ def feed_page(
 def responses_mine(request: Request, db: DbSession, user: CurrentUser) -> Response:
     if user is None:
         return signin_redirect(MY_RESPONSES)
-    cards = responses.my_responses(db, user, lang=current_lang(request))
+    lang = current_lang(request)
+    cards = responses.my_responses(db, user, lang=lang)
+    withdrawn = responses.withdrawn_threads(db, user, lang=lang)
     return render(
-        request, "pages/requests/my_responses.html", user=user, cards=cards, done=_done(request)
+        request,
+        "pages/requests/my_responses.html",
+        user=user,
+        cards=cards,
+        withdrawn=withdrawn,
+        done=_done(request),
     )
 
 

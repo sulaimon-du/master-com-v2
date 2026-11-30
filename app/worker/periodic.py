@@ -1,6 +1,7 @@
 """The worker's timers (spec D6, PRODUCT_RULES C4/C5), the purge of expired sign-in rows,
-of finished timer jobs older than a week and of CSV import previews nobody decided in a week,
-and the close of support threads silent for 7 days (week 11, spec Part 2).
+of finished timer jobs older than a week, of CSV import previews nobody decided in a week and of
+rate-limit counters whose window started 30 days ago, and the close of support threads silent
+for 7 days (week 11, spec Part 2).
 
 `schedule` queues one job per timer and 10-minute window (dedupe key per window), so several
 workers, restarts or a CLI run never repeat a window. Each job's handler does the work in the
@@ -20,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.core.time import utcnow
 from app.models.admin import AdminLoginChallenge
-from app.models.auth import AuthSession, AuthToken, OAuthFlow, TelegramSignin
+from app.models.auth import AuthSession, AuthToken, OAuthFlow, RateLimit, TelegramSignin
 from app.models.jobs import (
     PERIODIC_KINDS,
     PURGE_AUTH,
@@ -42,6 +43,9 @@ DONE_ASK_AFTER = timedelta(days=14)
 STALE_CLOSE_AFTER = timedelta(days=30)
 # Finished timer jobs (one per kind every 10 minutes) are kept this long, then deleted.
 TIMER_JOBS_KEPT = timedelta(days=7)
+# Rate-limit counters (hashed scope + email, phone, IP...) older than this are deleted. The longest
+# window in use is one day, so a 30-day-old row never counts any more.
+RATE_LIMITS_KEPT = timedelta(days=30)
 
 EXPIRY, STALE, PURGE = REQUEST_EXPIRY, REQUEST_STALE, PURGE_AUTH
 
@@ -175,6 +179,12 @@ def purge_timer_jobs(db: Session, now: datetime) -> int:
     return result.rowcount  # type: ignore[attr-defined, no-any-return]
 
 
+def purge_rate_limits(db: Session, now: datetime) -> int:
+    """Delete rate-limit counters whose window started 30 days ago or earlier."""
+    result = db.execute(delete(RateLimit).where(RateLimit.window_start <= now - RATE_LIMITS_KEPT))
+    return result.rowcount  # type: ignore[attr-defined, no-any-return]
+
+
 def purge_import_previews(db: Session, now: datetime) -> int:
     """Delete import previews older than a week: they hold people's data from the file."""
     return imports.purge_previews(db, now)
@@ -202,6 +212,7 @@ def _run_purge(db: Session, payload: dict[str, Any]) -> None:
     purge_auth(db, now)
     purge_timer_jobs(db, now)
     purge_import_previews(db, now)
+    purge_rate_limits(db, now)
 
 
 def install() -> None:

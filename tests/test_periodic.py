@@ -16,7 +16,7 @@ from app.core.security import hash_token
 from app.core.time import utcnow
 from app.models import JobRequest, User
 from app.models.admin import AdminLoginChallenge
-from app.models.auth import AuthSession, AuthToken, OAuthFlow, TelegramSignin
+from app.models.auth import AuthSession, AuthToken, OAuthFlow, RateLimit, TelegramSignin
 from app.models.jobs import Job
 from app.schemas.requests import ResponseInput
 from app.services import requests as request_svc
@@ -334,6 +334,36 @@ def test_finished_timer_jobs_older_than_a_week_are_purged(db: Session) -> None:
     db.expire_all()
     assert [db.get(Job, i) for i in gone_ids] == [None, None]
     assert all(db.get(Job, i) is not None for i in kept_ids)
+
+
+# --- rate-limit counters (week 11 polish) ---------------------------------------------------
+
+
+def test_rate_limit_counters_older_than_30_days_are_purged(db: Session) -> None:
+    now = utcnow()
+    edge = now - periodic.RATE_LIMITS_KEPT
+
+    def counter(started: datetime) -> str:
+        key = hash_token(f"test:{uuid.uuid4().hex}")
+        db.add(RateLimit(key_hash=key, window_start=started, hits=1))
+        return key
+
+    gone = [counter(edge), counter(edge - SECOND), counter(now - 365 * DAY)]
+    kept = [counter(edge + SECOND), counter(now - DAY), counter(now)]
+    db.flush()
+    assert periodic.purge_rate_limits(db, now) >= len(gone)
+    db.expire_all()
+    assert [db.get(RateLimit, k) for k in gone] == [None, None, None]
+    assert all(db.get(RateLimit, k) is not None for k in kept)
+
+
+def test_the_purge_job_also_purges_rate_limit_counters(db: Session) -> None:
+    key = hash_token(f"test:{uuid.uuid4().hex}")
+    db.add(RateLimit(key_hash=key, window_start=utcnow() - 31 * DAY, hits=3))
+    db.flush()
+    periodic._run_purge(db, {})
+    db.expire_all()
+    assert db.get(RateLimit, key) is None
 
 
 # --- import previews never decided ----------------------------------------------------------

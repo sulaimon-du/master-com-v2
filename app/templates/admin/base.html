@@ -7,11 +7,11 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "selfRequestsOnly": true}'>
   <title>{% block title %}{{ t('admin.title') }} · {{ app_name }}{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='css/fonts.css').path }}">
-  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css').path }}">
-  <script src="{{ url_for('static', path='js/htmx.min.js').path }}" defer></script>
-  <script src="{{ url_for('static', path='js/alpine-csp.min.js').path }}" defer></script>
-  <script src="{{ url_for('static', path='js/admin.js').path }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/fonts.css').path | versioned }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css').path | versioned }}">
+  <script src="{{ url_for('static', path='js/htmx.min.js').path | versioned }}" defer></script>
+  <script src="{{ url_for('static', path='js/alpine-csp.min.js').path | versioned }}" defer></script>
+  <script src="{{ url_for('static', path='js/admin.js').path | versioned }}" defer></script>
 </head>
 <body class="min-h-dvh" hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'>
   <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 btn btn-secondary">{{ t('nav.skip') }}</a>

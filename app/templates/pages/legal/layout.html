@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% import "pages/legal/facts.html" as facts %}
+{#- The frame of a legal page (app/web/legal.py). The text itself is a Russian draft in
+    `terms.html` / `privacy.html`: static template text, no user data. A Tajik page shows the
+    same Russian text, marked lang="ru", under a note that the translation is coming. #}
+{% block title %}{{ t(title_key) }} · {{ app_name }}{% endblock %}
+{% block content %}
+<article class="mx-auto grid max-w-2xl gap-6" id="legal-{{ doc }}">
+  <header class="grid gap-3">
+    <h1 class="text-4xl">{{ t(title_key) }}</h1>
+    <p role="note" class="notice" id="legal-draft" lang="ru">{{ t('legal.draft') }}</p>
+    {% if lang == 'tg' %}<p role="note" class="notice" id="legal-tg-note">{{ t('legal.tg_note') }}</p>{% endif %}
+    <p class="text-sm text-muted" lang="ru">Редакция от {{ facts.edition() }}</p>
+  </header>
+  <div class="legal-text grid gap-6" lang="ru">
+    {% block legal_text %}{% endblock %}
+  </div>
+</article>
+{% endblock %}
