@@ -39,7 +39,7 @@ main() {
   step "git pull"
   git pull --ff-only || die "git pull --ff-only failed (local changes or a diverged branch). Nothing was changed."
 
-  # The backup script comes with week 12 Task 4; without it the deploy never runs unprotected.
+  # Without the backup script the deploy never runs unprotected.
   [ -f deploy/backup.sh ] || die "deploy/backup.sh is missing, so the pre-deploy backup cannot run. Nothing was changed."
 
   APP_COMMIT="$(git rev-parse --short HEAD)"
@@ -52,7 +52,8 @@ main() {
   db_running="$("${compose[@]}" ps --status running --quiet db)" \
     || die "could not check whether the database runs, so the backup was not taken. Nothing was changed."
   if [ -n "$db_running" ]; then
-    bash deploy/backup.sh || die "the pre-deploy backup failed. Nothing was changed; the old containers keep serving."
+    # In the freshly built backup image (compose service `backup`), next to the running database.
+    "${compose[@]}" run --rm --no-deps backup backup.sh || die "the pre-deploy backup failed. Nothing was changed; the old containers keep serving."
   else
     echo "deploy: the database is not running yet (first deploy): no backup to take"
   fi

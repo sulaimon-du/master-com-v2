@@ -1,0 +1,76 @@
+# Local restore test (docs/LAUNCH-restore-test.md): the real deploy/backup.sh and
+# deploy/restore.sh against MinIO as an S3 stand-in for R2, a seeded source database and an
+# empty target database. Nothing here touches the development or production volumes: the
+# databases and MinIO live in tmpfs and vanish with `down`. The credentials below are throwaway
+# values for this local test only; the age key pair is generated per run in a temp directory.
+#   AGE_RECIPIENT=age1... AGE_KEY_DIR=/path docker compose -f compose.restore-test.yml up -d
+#   ... docker compose -f compose.restore-test.yml run --rm backup backup.sh
+#   docker compose -f compose.restore-test.yml --profile tools down -v && docker rmi ustoiman-backup:restore-test
+name: ustoiman-restore-test
+
+x-test-db: &test-db
+  image: postgres:16-alpine
+  environment:
+    POSTGRES_USER: restoretest
+    POSTGRES_PASSWORD: restoretest
+    POSTGRES_DB: ustoiman
+  tmpfs:
+    - /var/lib/postgresql/data
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U restoretest -d ustoiman"]
+    interval: 2s
+    timeout: 3s
+    retries: 30
+
+services:
+  # MinIO no longer publishes images on Docker Hub; this is Chainguard's MinIO build
+  # (RELEASE.2026-11-23), pinned by digest. It has no shell tools for a healthcheck, so the
+  # bucket step of the test (docs/LAUNCH-restore-test.md) retries until MinIO answers.
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:8cde9032435b9e5c99e2b19a72307e42ee733c8f7e00c918752a146564acae0e
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: restoretest
+      MINIO_ROOT_PASSWORD: restoretest-only
+    tmpfs:
+      - /data
+
+  # Seeded by the host (alembic + app.seed + a few rows) on 127.0.0.1:55432.
+  db-source:
+    <<: *test-db
+    ports:
+      - "127.0.0.1:55432:5432"
+
+  # Restored into; starts empty. 127.0.0.1:55433 for `alembic current` from the host.
+  db-target:
+    <<: *test-db
+    ports:
+      - "127.0.0.1:55433:5432"
+
+  # The production backup image with the production scripts, pointed at MinIO.
+  backup:
+    build:
+      context: ./deploy
+      dockerfile: backup/Dockerfile
+    image: ustoiman-backup:restore-test
+    profiles: [tools]
+    environment:
+      PGHOST: db-source
+      PGUSER: restoretest
+      PGPASSWORD: restoretest
+      PGDATABASE: ustoiman
+      AGE_RECIPIENT: ${AGE_RECIPIENT:-}
+      AGE_IDENTITY_FILE: /keys/identity.txt
+      BACKUP_S3_ENDPOINT: http://minio:9000
+      BACKUP_BUCKET: ustoiman-backups
+      BACKUP_ACCESS_KEY_ID: restoretest
+      BACKUP_SECRET_ACCESS_KEY: restoretest-only
+    volumes:
+      - ${AGE_KEY_DIR:-./.restore-test-keys}:/keys:ro
+    depends_on:
+      minio:
+        condition: service_started
+      db-source:
+        condition: service_healthy
+      db-target:
+        condition: service_healthy

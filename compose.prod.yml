@@ -162,7 +162,43 @@ services:
       timeout: 3s
       retries: 10
 
-  # backup: added by week 12 Task 4 (nightly encrypted pg_dump to R2, deploy/backup.sh).
+  # Nightly encrypted database backup at 03:00 Asia/Dushanbe (deploy/backup-loop.sh), and the
+  # image deploy.sh uses for the pre-deploy backup (`run --rm backup backup.sh`). pg_dump -Fc is
+  # encrypted with the age public key and sent to the R2 backup bucket (EU); 14 days are kept.
+  # Only the database login and the backup settings, never .env.prod's app secrets. The private
+  # age key never comes to the server (docs/LAUNCH.md).
+  backup:
+    build:
+      context: ./deploy
+      dockerfile: backup/Dockerfile
+    image: ustoiman-backup:latest
+    pull_policy: never
+    restart: unless-stopped
+    # tini as PID 1 reaps the sleeps; the loop traps SIGTERM, so `stop` takes under a second.
+    init: true
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      AGE_RECIPIENT: ${AGE_RECIPIENT:?set AGE_RECIPIENT (age public key) in .env.prod}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:?set BACKUP_S3_ENDPOINT in .env.prod}
+      BACKUP_BUCKET: ${BACKUP_BUCKET:?set BACKUP_BUCKET in .env.prod}
+      BACKUP_ACCESS_KEY_ID: ${BACKUP_ACCESS_KEY_ID:?set BACKUP_ACCESS_KEY_ID in .env.prod}
+      BACKUP_SECRET_ACCESS_KEY: ${BACKUP_SECRET_ACCESS_KEY:?set BACKUP_SECRET_ACCESS_KEY in .env.prod}
+      BACKUP_KEEP_DAYS: "14"
+    networks: [internal]
+    logging: *logging
+    depends_on:
+      db:
+        condition: service_healthy
+    # Unhealthy after a failed night, until the next good one (deploy/backup-loop.sh).
+    healthcheck:
+      test: ["CMD-SHELL", "! grep -q '^failed' /tmp/backup-status"]
+      interval: 5m
+      timeout: 5s
+      retries: 1
 
 networks:
   internal:

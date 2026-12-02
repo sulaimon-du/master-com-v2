@@ -147,8 +147,9 @@ def test_healthchecks(compose: dict) -> None:
     assert services["web"]["depends_on"]["db"]["condition"] == "service_healthy"
 
 
-def test_backup_service_placeholder_is_marked() -> None:
-    assert "Task 4" in COMPOSE.read_text()
+def test_backup_service_is_defined(compose: dict) -> None:
+    """Task 4 filled the placeholder: tests/test_backup_scripts.py checks the service."""
+    assert "backup" in compose["services"]
 
 
 # ---- deploy/Caddyfile ---------------------------------------------------------------------------
@@ -355,7 +356,7 @@ def test_missing_backup_script_fails_clearly(tmp_path: Path) -> None:
 def test_first_deploy_without_a_database_skips_the_backup(tmp_path: Path) -> None:
     result, calls = _deploy(tmp_path, db_running=False)
     assert result.returncode == 0, result.stderr
-    assert "backup.sh" not in calls
+    assert not any("backup.sh" in line for line in calls)
     assert _index(calls, "alembic upgrade head") < _index(calls, " up -d")
 
 
