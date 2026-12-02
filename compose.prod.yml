@@ -1,0 +1,180 @@
+# Production on one VPS (docs/LAUNCH.md). Deploy with deploy/deploy.sh: it builds, backs up, runs
+# the migrations as a one-off and only then restarts the services. Any manual command needs both
+# flags, because the domain and the database password come from .env.prod:
+#   docker compose -f compose.prod.yml --env-file .env.prod ps
+# Only Caddy publishes ports (80, 443). Postgres, the site, the bot and the worker are reachable
+# only on the internal network.
+name: ustoiman
+
+# Docker's `local` log driver, rotated: at most 5 x 10 MB per container. The site writes no
+# access log (deploy/entrypoint.sh), so these hold app messages only, never tokens or addresses.
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+# Settings every app process gets on top of .env.prod. The domain lives in one place: SITE_DOMAIN.
+x-app-env: &app-env
+  APP_ENV: production
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?set POSTGRES_USER in .env.prod}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}@db:5432/${POSTGRES_DB:?set POSTGRES_DB in .env.prod}
+  SITE_URL: https://${SITE_DOMAIN:?set SITE_DOMAIN in .env.prod}
+  ALLOWED_HOSTS: '["${SITE_DOMAIN}"]'
+  # Visitors reach Caddy directly (DNS only, no Cloudflare proxy; R-019), so no client-IP header
+  # is trusted: the address comes from Caddy's X-Forwarded-For via FORWARDED_ALLOW_IPS (web).
+  CLIENT_IP_HEADER: ""
+  # The worker is its own service here: no worker thread in the bot, no wake-up ping.
+  RUN_WORKER: ""
+  WORKER_WAKE_URL: ""
+
+# Least privilege for the bot and the worker (R-021): no image storage, no blocklist key, no
+# Google secret. They send Telegram messages and email; they never touch photos or imports.
+x-no-site-secrets: &no-site-secrets
+  BLOCKLIST_SECRET: ""
+  GOOGLE_CLIENT_SECRET: ""
+  UPLOADS_ENABLED: "false"
+  R2_ENDPOINT: ""
+  R2_ACCESS_KEY_ID: ""
+  R2_SECRET_ACCESS_KEY: ""
+  R2_BUCKET: ""
+  R2_PUBLIC_URL: ""
+
+# One image for the site, the bot and the worker, built once by `web` from this checkout.
+x-app: &app
+  image: ustoiman-app:latest
+  # Never pulled from a registry: deploy.sh builds it on the server.
+  pull_policy: never
+  env_file: .env.prod
+  restart: unless-stopped
+  networks: [internal]
+  logging: *logging
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [internal]
+    logging: *logging
+    # Caddy's admin API answers only inside the container: alive and config loaded.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    depends_on:
+      web:
+        condition: service_started
+      bot:
+        condition: service_started
+
+  web:
+    <<: *app
+    build:
+      context: .
+      args:
+        # deploy.sh exports `git rev-parse --short HEAD`; it versions the static URLs.
+        APP_COMMIT: ${APP_COMMIT:-}
+    environment:
+      <<: *app-env
+      # Migrations, the reference seed and the search rebuild run in deploy.sh before the switch.
+      RUN_MIGRATIONS: "0"
+      RUN_SEED: "0"
+      SITE_DOMAIN: ${SITE_DOMAIN}
+      # Trust X-Forwarded-For only from the internal network, i.e. from Caddy (Review Focus 5).
+      # Keep equal to the subnets under networks.internal below.
+      FORWARDED_ALLOW_IPS: 172.30.0.0/24,fd00:30::/64
+      # The site never gets the bot token or the webhook secret (R-021).
+      TELEGRAM_BOT_TOKEN: ""
+      TELEGRAM_WEBHOOK_SECRET: ""
+    # The site refuses unknown Host headers, so the check sends the real domain. Liveness only
+    # (no database), so a slow database never marks the site unhealthy; deploy.sh checks
+    # /health/ready.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8000/health', headers={'Host': os.environ['SITE_DOMAIN']}), timeout=2)"
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  # Telegram bot in webhook mode: Caddy sends https://SITE_DOMAIN/telegram/webhook here.
+  bot:
+    <<: *app
+    command: ["python", "-m", "app.bot"]
+    environment:
+      <<: [*app-env, *no-site-secrets]
+      TELEGRAM_WEBHOOK_URL: https://${SITE_DOMAIN}/telegram/webhook
+      PORT: "8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=2)"
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  # Background jobs and timers, its own process (spec D7).
+  worker:
+    <<: *app
+    command: ["python", "-m", "app.worker"]
+    environment:
+      <<: [*app-env, *no-site-secrets]
+    # The worker serves no HTTP.
+    healthcheck:
+      disable: true
+    # A job in progress finishes within 10 seconds on shutdown.
+    stop_grace_period: 30s
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    # Only its own three variables, never the app's .env.prod.
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks: [internal]
+    logging: *logging
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # backup: added by week 12 Task 4 (nightly encrypted pg_dump to R2, deploy/backup.sh).
+
+networks:
+  internal:
+    # IPv6 on, so Docker forwards visitors' IPv6 connections to Caddy with their real address
+    # (without it they would all arrive from the network gateway and share one rate limit).
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+        - subnet: fd00:30::/64
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,70 @@
+# Production reverse proxy (compose.prod.yml). The site address is SITE_DOMAIN from .env.prod;
+# Caddy gets and renews the HTTPS certificate itself and redirects http to https. Only this one
+# site block exists, so a request for any other host never reaches the app.
+#
+# No trusted_proxies: visitors connect straight to Caddy (DNS only, no Cloudflare proxy; R-019),
+# so an X-Forwarded-For sent from the internet is dropped and replaced with the real address.
+# The site trusts that header only from the internal network (FORWARDED_ALLOW_IPS).
+# No access log: it would hold visitors' addresses and sign-in links.
+
+{
+	servers {
+		# Slow clients cannot hold connections open: headers within 10 s, idle keep-alive 2 min.
+		# A body may take 5 min: ten phone photos over a slow mobile link.
+		timeouts {
+			read_header 10s
+			read_body 5m
+			idle 2m
+		}
+	}
+}
+
+{$SITE_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		# Deferred, so it replaces the site's own copy instead of doubling it.
+		>Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	# Outer body caps; the site's per-route caps (app/core/body_limit.py) are the exact limits.
+	# Routes that take photos or the CSV import get room for the biggest form (the portfolio:
+	# 10 photos of 10 MB plus fields); everything else, the Telegram webhook included, 1 MB.
+	@small_body {
+		not path /master/* /requests/* /admin/imports /admin/imports/*
+	}
+	request_body @small_body {
+		max_size 1MB
+	}
+	request_body {
+		max_size 110MB
+	}
+
+	# Telegram updates go to the bot container (R-003). Only this path: the bot's /health and
+	# anything else stay internal.
+	handle /telegram/webhook {
+		reverse_proxy bot:8000 {
+			transport http {
+				keepalive 30s
+			}
+		}
+	}
+
+	# Static URLs carry ?v=<commit> (app/web/pwa.py), so a deploy changes them: cache for a year.
+	@static_versioned {
+		path /static/*
+		query v=*
+	}
+	header @static_versioned Cache-Control "public, max-age=31536000, immutable"
+
+	handle {
+		# Caddy closes an idle upstream connection (30 s) before uvicorn does (65 s), so a
+		# reused connection never races uvicorn's close into a 502.
+		reverse_proxy web:8000 {
+			transport http {
+				keepalive 30s
+			}
+		}
+	}
+}

@@ -13,6 +13,7 @@ media/
 # Local settings for other environments (e.g. `.env.staging` for `app.cli demo seed`)
 .env.*
 !.env.example
+!.env.prod.example
 # Downloaded demo photos (R-027) and other local caches
 .cache/
 # Demo account sign-in details (R-027): never commit

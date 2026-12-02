@@ -28,6 +28,11 @@ COPY migrations ./migrations
 COPY app ./app
 COPY --from=assets /src/app/static ./app/static
 COPY deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
+# The deploy commit (deploy/deploy.sh passes `git rev-parse --short HEAD`): versions the static URLs
+# and the service worker cache (app/web/pwa.py). Late in the file, so a new commit rebuilds only
+# the layers below it.
+ARG APP_COMMIT=""
+ENV APP_COMMIT=$APP_COMMIT
 USER app
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \

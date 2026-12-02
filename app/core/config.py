@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     # (Cloudflare in front). Unset: the connection address is used. Set it only when every
     # request passes through that proxy, or visitors could forge it (R-019).
     client_ip_header: str | None = None
+    # Production refuses CLIENT_IP_HEADER unless this is set too (audit a1 M3): the VPS has no
+    # proxy that overwrites such a header, so a copied staging value would let visitors pick
+    # their own address and skip every per-IP limit.
+    trust_client_ip_header: bool = False
     # Google sign-in (BRIEF §4.1). Both must be set to show the Google button.
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None
@@ -141,7 +145,7 @@ class Settings(BaseSettings):
         # The endpoint is the account's S3 address: a host only. The public URL may have a path.
         return _clean_https(value, name, allow_path=name == "R2_PUBLIC_URL")
 
-    @field_validator("run_worker", mode="before")
+    @field_validator("run_worker", "trust_client_ip_header", mode="before")
     @classmethod
     def _blank_is_off(cls, value: object) -> object:
         return False if isinstance(value, str) and not value.strip() else value
@@ -185,6 +189,11 @@ class Settings(BaseSettings):
                 "0.0.0.0",  # noqa: S104
             }:
                 raise ValueError("SITE_URL must be a public https:// URL in production")
+            if (self.client_ip_header or "").strip() and not self.trust_client_ip_header:
+                raise ValueError(
+                    "CLIENT_IP_HEADER is set in production: leave it empty behind Caddy, or set "
+                    "TRUST_CLIENT_IP_HEADER=1 only if a proxy in front overwrites that header"
+                )
         return self
 
     def limit(self, name: str, plan: str = "free") -> int:
