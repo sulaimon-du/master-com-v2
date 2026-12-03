@@ -271,6 +271,7 @@ def test_more_than_ten_files_is_refused_with_a_friendly_error(client: TestClient
 
 def test_body_over_multi_cap_is_413_and_cap_is_per_route(client: TestClient) -> None:
     assert MULTI_UPLOAD_REQUEST_CAP > UPLOAD_REQUEST_CAP
+    _signed_in(client)  # without a live session every body over 64 KB is refused (A4)
     big = b"x" * (MULTI_UPLOAD_REQUEST_CAP + 1)
     for path in ("/master/portfolio/collections/1/photos", "/master/onboarding/collection"):
         assert client.post(path, content=big).status_code == 413

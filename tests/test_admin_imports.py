@@ -616,9 +616,10 @@ def test_the_body_cap_is_raised_on_the_upload_path_only() -> None:
     from app.core import body_limit
 
     assert body_limit.IMPORT_CSV_BYTES == imports.MAX_BYTES
-    assert body_limit.request_cap("/admin/imports") > 2 * imports.MAX_BYTES
-    assert body_limit.request_cap("/admin/imports/1/confirm") == body_limit.DEFAULT_CAP
-    assert body_limit.request_cap("/admin/importsx") == body_limit.DEFAULT_CAP
+    admin = {"admin": "x"}
+    assert body_limit.request_cap("/admin/imports", admin) > 2 * imports.MAX_BYTES
+    assert body_limit.request_cap("/admin/imports/1/confirm", admin) == body_limit.DEFAULT_CAP
+    assert body_limit.request_cap("/admin/importsx", admin) == body_limit.DEFAULT_CAP
 
 
 def test_a_missing_file_field_is_a_friendly_error(web: TestClient, admin: User) -> None:

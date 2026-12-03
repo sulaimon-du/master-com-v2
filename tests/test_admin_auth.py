@@ -20,7 +20,7 @@ from app.models import Job
 from app.models.admin import AdminAction, AdminLoginChallenge
 from app.models.auth import AuthSession
 from app.models.user import User
-from app.services import admin_auth, auth, jobs, notifications, telegram_send
+from app.services import admin_auth, auth, jobs, notifications, rate_limit, telegram_send
 from app.web.robots import robots_txt
 from tests.support import PASSWORD, csrf_token, make_user, post, sign_in
 
@@ -756,6 +756,39 @@ def test_lockout_by_a_stranger_is_recovered_with_unlock(
     with get_sessionmaker()() as db:
         actions = db.scalars(select(AdminAction.action).order_by(AdminAction.id)).all()
     assert actions == ["unlock", "emergency_code"]
+
+
+def test_unlock_with_ip_also_clears_the_address_counter(capsys) -> None:  # type: ignore[no-untyped-def]
+    """audit-1 I1: five wrong passwords from the owner's address lock that address too; the
+    owner's unlock clears it, keyed like the limiter (an IPv6 /64, week 12 A6)."""
+    from app import cli
+
+    make_admin()
+    with get_sessionmaker()() as db:
+        for n in range(6):
+            with contextlib.suppress(admin_auth.AdminRateLimited):
+                ip = rate_limit.ip_key(f"2001:db8::{n}")  # as `client_ip` gives it
+                admin_auth.start(db, ip=ip, email=f"x{n}@example.com", password="no")
+        db.commit()
+
+    def try_start(ip: str) -> bool:
+        with get_sessionmaker()() as db:
+            try:
+                admin_auth.start(db, ip=ip, email=ADMIN_EMAIL, password=PASSWORD)
+            except admin_auth.AdminRateLimited:
+                return False
+            finally:
+                db.rollback()
+        return True
+
+    assert not try_start(rate_limit.ip_key("2001:db8::77"))
+    # Without --ip only the email counter is cleared.
+    assert cli.main(["admin", "unlock", ADMIN_EMAIL]) == 0
+    assert not try_start(rate_limit.ip_key("2001:db8::77"))
+    # Any address of the same /64 names the counter.
+    assert cli.main(["admin", "unlock", ADMIN_EMAIL, "--ip", "2001:db8::abcd"]) == 0
+    assert capsys.readouterr().out.strip().splitlines()[-1] == "unlocked"
+    assert try_start(rate_limit.ip_key("2001:db8::77"))
 
 
 def test_unlock_refuses_unknown_and_non_admin_accounts(capsys) -> None:  # type: ignore[no-untyped-def]

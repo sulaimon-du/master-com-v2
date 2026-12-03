@@ -22,7 +22,14 @@ from sqlalchemy.orm import Session
 
 from app.core.time import utcnow
 from app.models.admin import AdminLoginChallenge
-from app.models.auth import AuthSession, AuthToken, OAuthFlow, RateLimit, TelegramSignin
+from app.models.auth import (
+    AuthSession,
+    AuthToken,
+    OAuthFlow,
+    RateLimit,
+    TelegramLinkConfirm,
+    TelegramSignin,
+)
 from app.models.jobs import (
     PERIODIC_KINDS,
     PURGE_AUTH,
@@ -161,6 +168,7 @@ def purge_auth(db: Session, now: datetime) -> int:
         delete(AuthToken).where(AuthToken.expires_at <= now),
         delete(OAuthFlow).where(OAuthFlow.expires_at <= now),
         delete(TelegramSignin).where(TelegramSignin.expires_at <= now),
+        delete(TelegramLinkConfirm).where(TelegramLinkConfirm.expires_at <= now),
         delete(AdminLoginChallenge).where(AdminLoginChallenge.expires_at <= now),
     )
     return sum(db.execute(s).rowcount for s in statements)  # type: ignore[attr-defined]

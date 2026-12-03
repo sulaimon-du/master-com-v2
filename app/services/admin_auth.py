@@ -365,15 +365,21 @@ def emergency_code(db: Session, email: str) -> str:
     return code
 
 
-def unlock(db: Session, email: str) -> User:
+def unlock(db: Session, email: str, ip: str | None = None) -> User:
     """Clear the per-email sign-in limiter of an admin (a stranger can keep it full with five
-    wrong passwords every 15 minutes). The per-address limiter is keyed by IP only and stays.
+    wrong passwords every 15 minutes). With `ip`, also clear the per-address sign-in and code
+    limiters of that address, keyed as the limiters key it (an IPv6 address by its /64): the
+    owner's own address, or the proxy's when every visitor shares one (audit-1 I1).
     Logged in the audit log."""
     user = _user_by_email(db, email)
     if not user.is_admin:
         raise AdminAuthError("not_admin")
     assert user.email is not None  # noqa: S101  (found by email)
     rate_limit.forget(db, "admin_signin_email", user.email)
+    if ip:
+        key = rate_limit.ip_key(ip)
+        rate_limit.forget(db, "admin_signin_ip", key)
+        rate_limit.forget(db, "admin_code_ip", key)
     _log(db, user, "unlock")
     db.flush()
     return user

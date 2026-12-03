@@ -67,10 +67,18 @@ def _api_routes(routes) -> list[APIRoute]:  # type: ignore[no-untyped-def]
     return found
 
 
-def test_every_post_route_checks_csrf() -> None:
-    # A new POST route without the check fails here, before it reaches review.
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def _writes(route: APIRoute) -> bool:
+    return bool(route.methods - SAFE_METHODS)
+
+
+def test_every_write_route_checks_csrf() -> None:
+    # A new POST, PUT, PATCH or DELETE route without the check fails here, before review
+    # (audit-1 M9: the walk used to look at POST only).
     app = create_app(get_settings())
-    posts = [route for route in _api_routes(app.routes) if "POST" in route.methods]
+    posts = [route for route in _api_routes(app.routes) if _writes(route)]
     assert len(posts) >= 9, "expected the nine auth POST routes"
     # The admin catch-alls take every method only to answer 404 (never 405, never a CSRF 403
     # that would reveal the area); they read no input and change nothing.
@@ -80,6 +88,30 @@ def test_every_post_route_checks_csrf() -> None:
             continue
         checks = [d.call for d in route.dependant.dependencies]
         assert verify_csrf in checks, f"{route.path} has no CSRF check"
+
+
+def test_the_walk_sees_non_post_write_routes() -> None:
+    from fastapi import FastAPI
+
+    app = FastAPI()
+
+    @app.delete("/x")
+    def x() -> None: ...
+
+    @app.put("/y")
+    def y() -> None: ...
+
+    @app.patch("/z")
+    def z() -> None: ...
+
+    @app.get("/r")
+    def r() -> None: ...
+
+    assert sorted(route.path for route in _api_routes(app.routes) if _writes(route)) == [
+        "/x",
+        "/y",
+        "/z",
+    ]
 
 
 @pytest.mark.parametrize("path", ["/register", "/password/forgot", "/confirm/resend"])

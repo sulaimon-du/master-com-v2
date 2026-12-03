@@ -27,6 +27,9 @@ from app.services.storage import get_storage
 from tests import feed_support as fs
 from tests.test_chat_service import ADDRESS, Scene
 
+# A session cookie: the body cap is big only for signed-in requests (A4).
+SIGNED_IN = {"mc_session": "x"}
+
 SITE_COOKIE = "mc_session"
 CSRF_COOKIE = "mc_csrf"
 TOKEN = "csrf-token-for-chat-tests"
@@ -456,9 +459,9 @@ def test_uploads_off_hides_the_form_and_the_post_is_404(
 
 
 def test_the_chat_photo_path_takes_four_photos() -> None:
-    assert request_cap("/requests/12/chat/7/photos") == REQUEST_UPLOAD_REQUEST_CAP
-    assert request_cap("/requests/12/chat/7/send") < REQUEST_UPLOAD_REQUEST_CAP
-    assert request_cap("/requests/12/chat/x/photos") < REQUEST_UPLOAD_REQUEST_CAP
+    assert request_cap("/requests/12/chat/7/photos", SIGNED_IN) == REQUEST_UPLOAD_REQUEST_CAP
+    assert request_cap("/requests/12/chat/7/send", SIGNED_IN) < REQUEST_UPLOAD_REQUEST_CAP
+    assert request_cap("/requests/12/chat/x/photos", SIGNED_IN) < REQUEST_UPLOAD_REQUEST_CAP
 
 
 # --- links from the request pages -------------------------------------------------------------

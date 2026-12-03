@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ t('telegram.confirm_title') }} · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="mx-auto grid max-w-md gap-6">
+  <h1 class="text-4xl">{{ t('telegram.linked_title') if linked else t('telegram.confirm_title') }}</h1>
+  {% if linked %}
+    {% if user.phone_verified %}
+    <p class="text-muted">{{ t('telegram.linked_done') }}</p>
+    <p><a class="btn btn-primary no-underline" href="/account">{{ t('nav.account') }}</a></p>
+    {% else %}
+    <p class="text-muted">{{ t('telegram.linked_phone_next') }}</p>
+    {% if telegram_phone_url %}<p><a class="btn btn-primary no-underline" href="{{ telegram_phone_url }}">{{ t('account.phone_verify') }}</a></p>{% endif %}
+    <p><a href="/account">{{ t('nav.account') }}</a></p>
+    {% endif %}
+  {% elif wrong_account %}
+  <p class="text-muted">{{ t('telegram.confirm_wrong_account') }}</p>
+  <p><a class="btn btn-secondary no-underline" href="/account">{{ t('nav.account') }}</a></p>
+  {% else %}
+  {# A form, not a link: previews and scanners that open links must not link anything. #}
+  <p>{{ t('telegram.confirm_text', name=telegram_name) }}</p>
+  <p class="text-muted">{{ t('telegram.confirm_account', account=user.email or user.name or '—') }}</p>
+  <p class="text-sm text-muted">{{ t('telegram.confirm_warning') }}</p>
+  <form method="post" action="{{ url_for('telegram_link_confirm').path }}" class="grid gap-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="t" value="{{ token }}">
+    <button class="btn btn-primary" type="submit">{{ t('telegram.confirm_submit') }}</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

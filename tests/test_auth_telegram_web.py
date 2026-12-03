@@ -174,3 +174,149 @@ def test_account_shows_telegram_and_phone_state(client: TestClient, tg) -> None:
     assert "+992900000001" in page
     assert f"{BOT}?start=phone" not in page
     assert csrf_token(client)
+
+
+# --- Finishing a Telegram link on the site (A7, audit-1 I2 / audit-3 M4) -------------------
+
+CONFIRM = "/account/telegram/confirm"
+
+
+def _bot_yes(client: TestClient, telegram_id: int = 777, name: str = "@ana_tg") -> str:
+    """The signed-in user presses "Link Telegram"; Telegram user `telegram_id` taps "Yes"."""
+    location = post(client, "/account/telegram/link").headers["location"]
+    raw = location.removeprefix(f"{BOT}?start=link_")
+    with get_sessionmaker()() as db:
+        preview = telegram.link_preview(db, raw)
+        assert preview is not None
+        _, confirm = telegram.issue_link_confirm(
+            db, token_id=preview.token_id, telegram_id=telegram_id, telegram_name=name
+        )
+        db.commit()
+    assert confirm is not None
+    return confirm
+
+
+def _telegram_ids() -> dict[str, int | None]:
+    with get_sessionmaker()() as db:
+        rows = db.execute(text("SELECT email, telegram_id FROM users")).all()
+    return {email: tid for email, tid in rows}
+
+
+def test_link_confirm_happy_path(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    make_user()
+    sign_in(client)
+    confirm = _bot_yes(client)
+    old_session = client.cookies.get("mc_session")
+    page = client.get(f"{CONFIRM}?t={confirm}")
+    assert page.status_code == 200
+    assert "@ana_tg" in page.text
+    assert "ana@example.com" in page.text  # the account it will be linked to
+    assert page.headers["cache-control"] == "no-store"
+    assert _telegram_ids() == {"ana@example.com": None}  # GET changes nothing
+    r = post(client, CONFIRM, {"t": confirm})
+    assert r.status_code == 303
+    assert r.headers["location"] == "/account/telegram/linked"
+    assert _telegram_ids() == {"ana@example.com": 777}
+    # Linking is a privilege change: the session is rotated (R-011).
+    assert client.cookies.get("mc_session") not in (None, old_session)
+    # The phone comes next, as its own step in the bot.
+    page = client.get("/account/telegram/linked")
+    assert page.status_code == 200
+    assert f"{BOT}?start=phone" in page.text
+    assert client.get("/account").status_code == 200
+
+
+def test_link_confirm_in_the_victims_session_links_nothing(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    """Attacker's link, victim's Telegram, victim's browser: nothing is linked."""
+    make_user("attacker@example.com")
+    make_user("victim@example.com")
+    sign_in(client, "attacker@example.com")
+    confirm = _bot_yes(client, telegram_id=777)  # the victim tapped "Yes" in the bot
+    client.cookies.clear()
+    sign_in(client, "victim@example.com")
+    page = client.get(f"{CONFIRM}?t={confirm}")
+    assert page.status_code == 403
+    assert 'name="t"' not in page.text  # no form to submit
+    r = post(client, CONFIRM, {"t": confirm})
+    assert r.status_code == 403
+    assert _telegram_ids() == {"attacker@example.com": None, "victim@example.com": None}
+    # Burned: the attacker cannot use it either.
+    client.cookies.clear()
+    sign_in(client, "attacker@example.com")
+    assert post(client, CONFIRM, {"t": confirm}).status_code == 400
+    assert _telegram_ids()["attacker@example.com"] is None
+
+
+def test_link_confirm_needs_a_signed_in_user(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    make_user()
+    sign_in(client)
+    confirm = _bot_yes(client)
+    client.cookies.clear()
+    r = client.get(f"{CONFIRM}?t={confirm}")
+    assert r.status_code == 303
+    assert r.headers["location"].startswith("/signin?next=")
+    r = post(client, CONFIRM, {"t": confirm})
+    assert r.status_code == 303 and r.headers["location"].startswith("/signin")
+    assert _telegram_ids() == {"ana@example.com": None}
+    # After signing in (as the owner) the same link still works.
+    sign_in(client)
+    assert post(client, CONFIRM, {"t": confirm}).status_code == 303
+    assert _telegram_ids() == {"ana@example.com": 777}
+
+
+def test_link_confirm_expired(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    make_user()
+    sign_in(client)
+    confirm = _bot_yes(client)
+    with get_sessionmaker()() as db:
+        db.execute(text("UPDATE telegram_link_confirms SET expires_at = now() - interval '1 s'"))
+        db.commit()
+    page = client.get(f"{CONFIRM}?t={confirm}")
+    assert page.status_code == 400
+    assert post(client, CONFIRM, {"t": confirm}).status_code == 400
+    assert _telegram_ids() == {"ana@example.com": None}
+
+
+def test_link_confirm_replayed(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    make_user()
+    sign_in(client)
+    confirm = _bot_yes(client)
+    assert post(client, CONFIRM, {"t": confirm}).status_code == 303
+    assert post(client, CONFIRM, {"t": confirm}).status_code == 400
+    assert client.get(f"{CONFIRM}?t={confirm}").status_code == 400
+
+
+def test_link_confirm_needs_csrf(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    make_user()
+    sign_in(client)
+    confirm = _bot_yes(client)
+    assert client.post(CONFIRM, data={"t": confirm}).status_code == 403
+    assert client.post(CONFIRM, data={"t": confirm, "csrf_token": "forged"}).status_code == 403
+    assert _telegram_ids() == {"ana@example.com": None}
+    assert post(client, CONFIRM, {"t": confirm}).status_code == 303
+
+
+def test_link_confirm_telegram_taken_meanwhile(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    make_user()
+    other = make_user("other@example.com")
+    sign_in(client)
+    confirm = _bot_yes(client)
+    with get_sessionmaker()() as db:
+        db.execute(text("UPDATE users SET telegram_id = 777 WHERE id = :i"), {"i": other})
+        db.commit()
+    r = post(client, CONFIRM, {"t": confirm})
+    assert r.status_code == 409
+    assert _telegram_ids()["ana@example.com"] is None
+
+
+def test_linked_page_without_telegram_goes_to_account(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    make_user()
+    sign_in(client)
+    r = client.get("/account/telegram/linked")
+    assert r.status_code == 303 and r.headers["location"] == "/account"
+
+
+def test_link_confirm_is_404_when_not_configured(client: TestClient) -> None:
+    assert client.get(f"{CONFIRM}?t=x").status_code == 404
+    assert client.get("/account/telegram/linked").status_code == 404
+    assert post(client, CONFIRM, {"t": "x"}).status_code == 404

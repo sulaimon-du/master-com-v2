@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "selfRequestsOnly": true}'>
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "selfRequestsOnly": true, "historyCacheSize": 0, "refreshOnHistoryMiss": true}'>
   <title>{% block title %}{{ meta.title if meta else app_name }}{% endblock %}</title>
   {#- Description, robots, canonical, hreflang and Open Graph: the only place a page sets them,
       so a page never has two robots tags. Pages pass `meta` (services.seo.PageMeta) or override. #}

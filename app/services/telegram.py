@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass
 from datetime import timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import Select, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -17,13 +17,15 @@ from app.core.config import get_settings
 from app.core.i18n import LANGS, normalize_lang
 from app.core.security import hash_token, new_token
 from app.core.time import utcnow
-from app.models.auth import AuthToken, TelegramSignin
+from app.models.auth import AuthToken, TelegramLinkConfirm, TelegramSignin
 from app.models.common import PHONE_RE
 from app.models.user import User
 from app.services import auth, rate_limit
 
 SIGNIN_TTL = timedelta(minutes=10)
 LINK_TTL = timedelta(minutes=30)
+# The site URL the bot sends after "Yes" (A7); never outlives its link token.
+LINK_CONFIRM_TTL = timedelta(minutes=10)
 
 
 def normalize_phone(raw: str) -> str | None:
@@ -204,7 +206,8 @@ def allow_link_start(db: Session, *, user_id: int, ip: str) -> bool:
 
 
 def issue_link(db: Session, user: User) -> str:
-    """One-time token that binds a Telegram user to `user` once they confirm in the bot."""
+    """One-time token for `t.me/<bot>?start=link_<token>`. The bot's "Yes" turns it into a
+    site confirmation; only `user`, signed in on the site, can finish the link (A7)."""
     return auth._issue_token(db, user, "tg_link", LINK_TTL)
 
 
@@ -256,52 +259,164 @@ def _telegram_taken(db: Session, telegram_id: int) -> bool:
     return db.scalar(select(User.id).where(User.telegram_id == telegram_id)) is not None
 
 
-def confirm_link(
-    db: Session, *, token_id: int, telegram_id: int
-) -> tuple[auth.Outcome, User | None]:
-    """Bind `telegram_id` to the account the link token belongs to. The token works once."""
-    if not rate_limit.allow(db, "tg_action", str(telegram_id), limit=20, window=auth.HOUR):
-        return auth.Outcome.RATE_LIMITED, None
-    # Lock the user before the token row, as `auth._consume_token` does. The first read is
-    # unlocked: it only finds out whose token this is.
-    owner = db.scalar(
-        select(AuthToken.user_id).where(AuthToken.id == token_id, AuthToken.purpose == "tg_link")
-    )
-    if owner is None:
-        return auth.Outcome.BAD_LINK, None
-    user = db.scalar(
+def _lock_account(db: Session, user_id: int) -> User | None:
+    """Lock the account row before any token row, as `auth._consume_token` does, so two
+    flows cannot deadlock. Reloaded under the lock: a block committed meanwhile is seen."""
+    return db.scalar(
         select(User)
-        .where(User.id == owner)
+        .where(User.id == user_id)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    row = db.execute(
+
+
+def _spend_link_token(db: Session, token_id: int) -> None:
+    db.execute(
         update(AuthToken)
-        .where(
+        .where(AuthToken.id == token_id, AuthToken.used_at.is_(None))
+        .values(used_at=utcnow())
+    )
+
+
+def issue_link_confirm(
+    db: Session, *, token_id: int, telegram_id: int, telegram_name: str
+) -> tuple[auth.Outcome, str | None]:
+    """The bot's "Yes": store who tapped and return a one-time token for the site URL.
+
+    Links nothing (week 12, A7). The link token is spent only by the site step, which needs the
+    signed-in owner of the token, so a forwarded `link_` URL cannot bind a stranger's Telegram.
+    Refusals known already here (this Telegram or this account linked elsewhere) spend the link
+    token, as before (R-021). `ALREADY`: this very Telegram is linked to this account already.
+    """
+    if not rate_limit.allow(db, "tg_action", str(telegram_id), limit=20, window=auth.HOUR):
+        return auth.Outcome.RATE_LIMITED, None
+    token = db.scalar(
+        select(AuthToken).where(
             AuthToken.id == token_id,
             AuthToken.purpose == "tg_link",
             AuthToken.used_at.is_(None),
             AuthToken.expires_at > utcnow(),
         )
-        .values(used_at=utcnow())
-        .returning(AuthToken.user_id)
-    ).first()
-    if row is None or user is None or not auth.is_active(user):
+    )
+    if token is None:
+        return auth.Outcome.BAD_LINK, None
+    user = db.get(User, token.user_id)
+    if user is None or not auth.is_active(user):
         return auth.Outcome.BAD_LINK, None
     if user.telegram_id == telegram_id:
-        return auth.Outcome.OK, user
+        return auth.Outcome.ALREADY, None
+    refused = None
     if user.telegram_id is not None:
-        return auth.Outcome.TELEGRAM_OTHER_LINKED, None
+        refused = auth.Outcome.TELEGRAM_OTHER_LINKED
+    elif _telegram_taken(db, telegram_id):
+        refused = auth.Outcome.TELEGRAM_TAKEN
+    if refused is not None:
+        _spend_link_token(db, token.id)
+        return refused, None
+    now = utcnow()
+    # Only the newest "Yes" for a link token works.
+    db.execute(
+        update(TelegramLinkConfirm)
+        .where(TelegramLinkConfirm.link_token_id == token.id, TelegramLinkConfirm.used_at.is_(None))
+        .values(used_at=now)
+    )
+    raw = new_token()
+    db.add(
+        TelegramLinkConfirm(
+            token_hash=hash_token(raw),
+            link_token_id=token.id,
+            telegram_id=telegram_id,
+            telegram_name=telegram_name.strip()[:80] or "—",
+            created_at=now,
+            expires_at=min(now + LINK_CONFIRM_TTL, token.expires_at),
+        )
+    )
+    db.flush()
+    return auth.Outcome.OK, raw
+
+
+@dataclass(frozen=True)
+class LinkConfirmPreview:
+    telegram_name: str
+    own: bool  # the signed-in user started this link
+
+
+def _live_confirm(raw: str) -> Select[tuple[str, int]]:
+    now = utcnow()
+    return (
+        select(TelegramLinkConfirm.telegram_name, AuthToken.user_id)
+        .join(AuthToken, AuthToken.id == TelegramLinkConfirm.link_token_id)
+        .where(
+            TelegramLinkConfirm.token_hash == hash_token(raw),
+            TelegramLinkConfirm.used_at.is_(None),
+            TelegramLinkConfirm.expires_at > now,
+            AuthToken.purpose == "tg_link",
+            AuthToken.used_at.is_(None),
+            AuthToken.expires_at > now,
+        )
+    )
+
+
+def link_confirm_preview(db: Session, raw: str, user: User) -> LinkConfirmPreview | None:
+    """Which Telegram the site link is for, without using it. None when unknown, used or
+    expired (the confirmation or its link token)."""
+    row = db.execute(_live_confirm(raw)).first()
+    if row is None:
+        return None
+    return LinkConfirmPreview(telegram_name=row[0], own=row[1] == user.id)
+
+
+def finish_link(db: Session, *, user: User, raw: str) -> auth.Outcome:
+    """Bind the Telegram that tapped "Yes" to `user`, the signed-in account.
+
+    Only the owner of the original link token may finish (A7). Any POST with a live
+    confirmation burns it, so a confirmation opened in the wrong account is gone for good.
+    The caller rotates the session.
+    """
+    account = _lock_account(db, user.id)
+    if account is None or not auth.is_active(account):
+        return auth.Outcome.BAD_LINK
+    now = utcnow()
+    confirm = db.execute(
+        update(TelegramLinkConfirm)
+        .where(
+            TelegramLinkConfirm.token_hash == hash_token(raw),
+            TelegramLinkConfirm.used_at.is_(None),
+            TelegramLinkConfirm.expires_at > now,
+        )
+        .values(used_at=now)
+        .returning(TelegramLinkConfirm.link_token_id, TelegramLinkConfirm.telegram_id)
+    ).first()
+    if confirm is None:
+        return auth.Outcome.BAD_LINK
+    link_token_id, telegram_id = confirm
+    token = db.execute(
+        select(AuthToken.user_id).where(
+            AuthToken.id == link_token_id,
+            AuthToken.purpose == "tg_link",
+            AuthToken.used_at.is_(None),
+            AuthToken.expires_at > now,
+        )
+    ).first()
+    if token is None:
+        return auth.Outcome.BAD_LINK
+    if token[0] != account.id:
+        return auth.Outcome.WRONG_ACCOUNT
+    _spend_link_token(db, link_token_id)
+    if account.telegram_id == telegram_id:
+        return auth.Outcome.OK
+    if account.telegram_id is not None:
+        return auth.Outcome.TELEGRAM_OTHER_LINKED
     if _telegram_taken(db, telegram_id):
-        return auth.Outcome.TELEGRAM_TAKEN, None
+        return auth.Outcome.TELEGRAM_TAKEN
     try:
         with db.begin_nested():
-            user.telegram_id = telegram_id
+            account.telegram_id = telegram_id
             db.flush()
     except IntegrityError:
-        db.refresh(user)
-        return auth.Outcome.TELEGRAM_TAKEN, None
-    return auth.Outcome.OK, user
+        db.refresh(account)
+        return auth.Outcome.TELEGRAM_TAKEN
+    return auth.Outcome.OK
 
 
 # --- Phone verification through the bot's contact button ----------------------------------

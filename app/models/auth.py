@@ -136,3 +136,25 @@ class TelegramSignin(IdPk, CreatedAt, Base):
     language_code: Mapped[str | None] = mapped_column(String(8))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TelegramLinkConfirm(IdPk, CreatedAt, Base):
+    """A Telegram user tapped "Yes" in the bot for a link token; the site finishes the link.
+
+    The bot never links (week 12, A7): it stores who tapped and sends a one-time site URL
+    (token hashed here). The site's POST links only for the signed-in owner of the link token,
+    so a link token forwarded to someone else links nothing. Short-lived, single use, and
+    deleted with its link token.
+    """
+
+    __tablename__ = "telegram_link_confirms"
+
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    link_token_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("auth_tokens.id", ondelete="CASCADE"), index=True
+    )
+    telegram_id: Mapped[int] = mapped_column(BigInteger)
+    # "@username", else the first name: shown on the site's confirm page.
+    telegram_name: Mapped[str] = mapped_column(String(80))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

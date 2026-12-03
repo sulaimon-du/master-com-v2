@@ -106,7 +106,12 @@ def _tg_user(message_or_query: Message | CallbackQuery) -> TgUser | None:
     user = message_or_query.from_user
     if user is None or user.is_bot:
         return None
-    return TgUser(id=user.id, first_name=user.first_name, language_code=user.language_code)
+    return TgUser(
+        id=user.id,
+        first_name=user.first_name,
+        language_code=user.language_code,
+        username=user.username,
+    )
 
 
 def _start_kind(payload: str) -> str:

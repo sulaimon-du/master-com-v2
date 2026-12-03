@@ -5,6 +5,8 @@ to user-facing text; the exception messages never contain user data.
 """
 
 import io
+import math
+import threading
 import warnings
 from dataclasses import dataclass
 from typing import BinaryIO, Literal
@@ -12,7 +14,8 @@ from typing import BinaryIO, Literal
 from PIL import Image, ImageOps
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
-MAX_PIXELS = 40_000_000
+# 24 MP (6000 x 4000) covers phone cameras; about 72 MB once decoded to RGB (week 12, A5).
+MAX_PIXELS = 24_000_000
 PORTFOLIO_LONG_SIDE = 1600
 THUMB_LONG_SIDE = 400
 AVATAR_SIZE = 400
@@ -24,6 +27,10 @@ Image.MAX_IMAGE_PIXELS = MAX_PIXELS
 ErrorCode = Literal["type", "size", "pixels", "unreadable"]
 
 _CHUNK = 64 * 1024
+
+# At most two images decode at once in this process, whatever the threadpool size: a decoded
+# image is tens of MB and the web container is small (week 12, A5 / audit-3 I3).
+_SLOTS = threading.BoundedSemaphore(2)
 
 
 class ImageError(Exception):
@@ -59,6 +66,8 @@ def _sniff(data: bytes) -> bool:
 
 def _to_rgb(img: Image.Image) -> Image.Image:
     """Flatten any mode (alpha, palette, 16-bit, CMYK) to RGB on a white ground."""
+    if img.mode == "RGB":
+        return img  # no copy
     if img.mode in ("I;16", "I;16L", "I;16B", "I"):
         img = img.point(lambda v: v / 256).convert("L")
     if img.mode in ("RGBA", "LA", "PA") or (img.mode == "P" and "transparency" in img.info):
@@ -75,8 +84,13 @@ def _encode(img: Image.Image) -> ProcessedImage:
     return ProcessedImage(buf.getvalue(), img.width, img.height)
 
 
-def _decode(data: bytes) -> Image.Image:
-    """Validate and decode to an upright RGB image with no metadata."""
+def _decode(data: bytes, side: int, *, cover: bool = False) -> Image.Image:
+    """Validate and decode to an upright RGB image with no metadata.
+
+    The output needs a long side of `side` (or, with `cover`, a short side of `side`). A JPEG is
+    decoded at the smallest DCT scale (1/2, 1/4, 1/8) that still gives that much, so the result
+    looks the same but the decoded image takes up to 64 times less memory.
+    """
     if not _sniff(data):
         raise ImageError("type")
     try:
@@ -85,8 +99,11 @@ def _decode(data: bytes) -> Image.Image:
             img = Image.open(io.BytesIO(data))
             if img.width * img.height > MAX_PIXELS:
                 raise ImageError("pixels")
+            ratio = side / (min(img.size) if cover else max(img.size))
+            if ratio < 1:  # JPEG only; a no-op for the other formats
+                img.draft(None, (math.ceil(img.width * ratio), math.ceil(img.height * ratio)))
             img.load()
-            img = ImageOps.exif_transpose(img)
+            ImageOps.exif_transpose(img, in_place=True)
             return _to_rgb(img)
     except ImageError:
         raise
@@ -106,16 +123,17 @@ def _guard(fn, data: bytes):
 
 
 def _portfolio(data: bytes) -> tuple[ProcessedImage, ProcessedImage]:
-    img = _decode(data)
-    full = img.copy()
+    # Resized in place, then the thumbnail comes from the (small) full size: no second
+    # full-resolution copy.
+    full = _decode(data, PORTFOLIO_LONG_SIDE)
     full.thumbnail((PORTFOLIO_LONG_SIDE, PORTFOLIO_LONG_SIDE), Image.Resampling.LANCZOS)
-    thumb = img.copy()
+    thumb = full.copy()
     thumb.thumbnail((THUMB_LONG_SIDE, THUMB_LONG_SIDE), Image.Resampling.LANCZOS)
     return _encode(full), _encode(thumb)
 
 
 def _avatar(data: bytes) -> ProcessedImage:
-    img = _decode(data)
+    img = _decode(data, AVATAR_SIZE, cover=True)
     square = ImageOps.fit(
         img, (AVATAR_SIZE, AVATAR_SIZE), Image.Resampling.LANCZOS, centering=(0.5, 0.5)
     )
@@ -124,9 +142,11 @@ def _avatar(data: bytes) -> ProcessedImage:
 
 def process_portfolio(data: bytes) -> tuple[ProcessedImage, ProcessedImage]:
     """Return (full, thumbnail): long side 1600 / 400, never upscaled."""
-    return _guard(_portfolio, data)
+    with _SLOTS:
+        return _guard(_portfolio, data)
 
 
 def process_avatar(data: bytes) -> ProcessedImage:
     """Return a 400x400 centre-cropped WebP."""
-    return _guard(_avatar, data)
+    with _SLOTS:
+        return _guard(_avatar, data)

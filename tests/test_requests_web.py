@@ -28,6 +28,9 @@ from app.services.images import MAX_UPLOAD_BYTES
 from app.services.storage import get_storage
 from tests.support import csrf_token, make_user, sign_in
 
+# A session cookie: the body cap is big only for signed-in requests (A4).
+SIGNED_IN = {"mc_session": "x"}
+
 pytestmark = pytest.mark.usefixtures("clean_auth")
 
 ADDRESS = "ул. Секретная 42, кв. 7"
@@ -654,19 +657,19 @@ def test_lifecycle_by_someone_else_is_404(client: TestClient, action: str) -> No
 
 def test_request_photo_path_has_a_four_file_cap() -> None:
     assert REQUEST_UPLOAD_REQUEST_CAP == 4 * MAX_UPLOAD_BYTES + 64 * 1024
-    assert request_cap("/requests/12/photos") == REQUEST_UPLOAD_REQUEST_CAP
-    assert request_cap("/requests/12/photos/") == DEFAULT_CAP
-    assert request_cap("/requests/abc/photos") == DEFAULT_CAP
-    assert request_cap("/requests/12/photos/3/delete") == DEFAULT_CAP
-    assert request_cap("/requests/new") == DEFAULT_CAP
-    assert request_cap("/requests/12/edit") == DEFAULT_CAP
-    assert request_cap("/master/avatar") == UPLOAD_REQUEST_CAP
+    assert request_cap("/requests/12/photos", SIGNED_IN) == REQUEST_UPLOAD_REQUEST_CAP
+    assert request_cap("/requests/12/photos/", SIGNED_IN) == DEFAULT_CAP
+    assert request_cap("/requests/abc/photos", SIGNED_IN) == DEFAULT_CAP
+    assert request_cap("/requests/12/photos/3/delete", SIGNED_IN) == DEFAULT_CAP
+    assert request_cap("/requests/new", SIGNED_IN) == DEFAULT_CAP
+    assert request_cap("/requests/12/edit", SIGNED_IN) == DEFAULT_CAP
+    assert request_cap("/master/avatar", SIGNED_IN) == UPLOAD_REQUEST_CAP
 
 
 def test_request_photo_cap_is_default_when_uploads_are_off(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.setenv("UPLOADS_ENABLED", "false")
     get_settings.cache_clear()
-    assert request_cap("/requests/12/photos") == DEFAULT_CAP
+    assert request_cap("/requests/12/photos", SIGNED_IN) == DEFAULT_CAP
 
 
 def test_oversized_request_photo_body_is_413(client: TestClient) -> None:
