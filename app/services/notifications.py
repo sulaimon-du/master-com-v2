@@ -38,6 +38,7 @@ never an address, a phone or an email of the other side.
 """
 
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
@@ -344,13 +345,17 @@ def fan_out_new_request(
 # --- admin alerts -----------------------------------------------------------------------------
 
 
-def _alert_subject(db: Session, payload: dict[str, Any]) -> tuple[str, int] | None:
+def _alert_subject(db: Session, payload: dict[str, Any]) -> tuple[str, int | str] | None:
     """("complaint" | "removal" | "claim" | "deletion", id) while what the alert is about still
     waits for an admin: an open complaint, a pending "Remove my data" request, a pending claim,
     or an account deletion refused because BLOCKLIST_SECRET is not set."""
     complaint_id, removal_id = payload.get("complaint_id"), payload.get("removal_id")
     claim_id, deletion_user_id = payload.get("claim_id"), payload.get("deletion_user_id")
     support_message_id = payload.get("support_message_id")
+    cap_day = payload.get("auto_hide_cap_day")
+    if isinstance(cap_day, str) and DAY_RE.fullmatch(cap_day):
+        # The daily cap of automatic hides was reached (audit week 12 A6): told once that day.
+        return ("auto_hide_cap", cap_day)
     if complaint_id is not None:
         return ("complaint", complaint_id) if _open_complaint(db, complaint_id) else None
     if isinstance(removal_id, int):
@@ -381,7 +386,9 @@ ALERT_KINDS = {
     "claim": ("claim_id", "/admin/claims", "notify.admin_alert.claim"),
     "deletion": ("deletion_user_id", "/admin", "notify.admin_alert.deletion"),
     "support": ("support_message_id", "/admin/support", "notify.admin_alert.support"),
+    "auto_hide_cap": ("auto_hide_cap_day", "/admin", "notify.admin_alert.auto_hide_cap"),
 }
+DAY_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 def fan_out_admin_alert(db: Session, payload: dict[str, Any]) -> None:

@@ -11,6 +11,7 @@ from PIL import Image
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.db import get_sessionmaker
 from app.core.time import utcnow
 from app.models import (
@@ -705,3 +706,33 @@ def test_a_choice_waits_for_a_send_in_flight(committed) -> None:  # type: ignore
         assert s.get(ChatMessage, message_id) is not None
         b = s.get(User, ids["b"])
         assert _code(chat.send_text, s, b, ids["thread"], "Ещё") == "read_only"
+
+
+# --- an admin hiding a photo message removes its files (audit week 12 A3) ---------------------
+
+
+def test_hide_message_removes_photo_files(db: Session, scene: Scene) -> None:
+    root = LocalDiskStorage(get_settings().media_root).root
+    thread = scene.thread(db, scene.client, scene.a_profile)
+    hidden = chat.send_photos(db, get_storage(), scene.client, thread.id, [_png(), _png()])
+    kept = chat.send_photos(db, get_storage(), scene.client, thread.id, [_png()])
+    keys, kept_keys = chat.photo_files(hidden), chat.photo_files(kept)
+    assert len(keys) == 4
+    moderation.hide_message(db, admin_user(db), hidden.id)
+    assert all((root / k).exists() for k in keys)  # only after the commit
+    db.commit()
+    assert not any((root / k).exists() for k in keys)
+    assert all((root / k).exists() for k in kept_keys)
+
+
+def test_a_failed_hide_keeps_the_photo_files(db: Session, scene: Scene) -> None:
+    root = LocalDiskStorage(get_settings().media_root).root
+    thread = scene.thread(db, scene.client, scene.a_profile)
+    message = chat.send_photos(db, get_storage(), scene.client, thread.id, [_png()])
+    keys = chat.photo_files(message)
+    db.commit()
+    moderation.hide_message(db, admin_user(db), message.id)
+    db.rollback()
+    db.commit()
+    assert db.get(ChatMessage, message.id).hidden_at is None
+    assert all((root / k).exists() for k in keys)

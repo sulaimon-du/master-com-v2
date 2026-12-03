@@ -353,3 +353,11 @@ def test_production_refuses_a_local_or_non_https_site_url(monkeypatch, value) ->
 def test_production_accepts_an_https_site_url_and_development_any(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     assert _settings(monkeypatch, APP_ENV="production", SITE_URL="https://ustoi.example")
     assert _settings(monkeypatch, APP_ENV="development", SITE_URL="http://localhost:8000")
+
+
+def test_chat_and_request_photos_are_cached_for_a_day(s3) -> None:  # type: ignore[no-untyped-def]
+    storage = R2Storage(s3, BUCKET, PUBLIC)
+    for kind in ("c", "r"):
+        key = new_key(kind)  # type: ignore[arg-type]
+        storage.put(key, IMAGE, "image/webp")
+        assert s3.get_object(Bucket=BUCKET, Key=key)["CacheControl"] == "public, max-age=86400"

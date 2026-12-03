@@ -11,7 +11,7 @@ from datetime import timedelta
 from decimal import Decimal
 from typing import Any, Literal
 
-from sqlalchemy import Select, and_, delete, or_, select, update
+from sqlalchemy import Select, and_, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.time import local_today, utcnow
@@ -37,7 +37,7 @@ from app.schemas.requests import (
     RequestInput,
     RequestView,
 )
-from app.services import jobs
+from app.services import jobs, rate_limit
 from app.services.auth import is_active
 from app.services.images import ImageError, ProcessedImage, process_portfolio
 from app.services.storage import Storage, get_storage, new_key
@@ -58,6 +58,8 @@ RequestCode = Literal[
     "inactive",
     "phone",  # the contact phone given when choosing a master is missing or not a phone
     "withdrawn",  # the chosen response was withdrawn meanwhile
+    "rate_limited",  # more than DAILY_LIMIT new requests a day (or IP_DAILY_LIMIT per address)
+    "too_many_open",  # MAX_OPEN requests are open already
 ]
 
 MAX_SPECIALTIES = 3
@@ -65,6 +67,13 @@ DESCRIPTION_RANGE = (20, 2000)
 MAX_ADDRESS = 300
 MAX_TIMING_DAYS = 180
 MAX_BUDGET = Decimal("9999999999.99")  # Numeric(12, 2)
+# Audit week 12 A2: each new request can notify up to 200 masters (who get 20 such notices a
+# day), so one account must not be able to post dozens. Only requests that pass every check
+# count (a refusal is rolled back by the caller).
+DAILY_LIMIT = 5  # new requests per client per day
+IP_DAILY_LIMIT = 10  # new requests per IP address (an IPv6 /64) per day, across accounts
+MAX_OPEN = 10  # open requests per client at a time
+LIMIT_WINDOW = timedelta(days=1)
 
 
 class RequestError(Exception):
@@ -205,7 +214,16 @@ def _apply(request: JobRequest, data: RequestInput, description: str, address: s
 # --- create and edit --------------------------------------------------------------------------
 
 
-def create_request(db: Session, user: User, data: RequestInput) -> JobRequest:
+def create_request(
+    db: Session, user: User, data: RequestInput, *, ip: str | None = None
+) -> JobRequest:
+    """Post a request. `ip` is the rate-limit key of the client's address (`deps.client_ip`);
+    the site always passes it, only the demo seed and tests leave it out.
+
+    Limits (checked after validation, so a typo never uses them up): at most MAX_OPEN open
+    requests (`too_many_open`), DAILY_LIMIT a day per client and IP_DAILY_LIMIT a day per
+    address (`rate_limited`). The caller rolls back on any error, so a refusal counts nothing
+    and queues nothing."""
     _require_active(user)
     # FOR SHARE: an account deletion (which locks the user FOR UPDATE) either waits for this
     # request and then cancels and clears it, or has committed and this one is refused.
@@ -213,6 +231,21 @@ def create_request(db: Session, user: User, data: RequestInput) -> JobRequest:
     if locked is None or not is_active(locked):
         raise RequestError("inactive")
     specialty_ids, description, address = _clean(db, data)
+    open_now = db.scalar(
+        select(func.count())
+        .select_from(JobRequest)
+        .where(JobRequest.client_id == user.id, JobRequest.status == "open")
+    )
+    if (open_now or 0) >= MAX_OPEN:
+        raise RequestError("too_many_open")
+    if not rate_limit.allow(
+        db, "request_create", str(user.id), limit=DAILY_LIMIT, window=LIMIT_WINDOW
+    ):
+        raise RequestError("rate_limited")
+    if ip is not None and not rate_limit.allow(
+        db, "request_create_ip", ip, limit=IP_DAILY_LIMIT, window=LIMIT_WINDOW
+    ):
+        raise RequestError("rate_limited")
     request = JobRequest(client_id=user.id)
     _apply(request, data, description, address)
     db.add(request)
@@ -622,7 +655,8 @@ def client_contact_for_master(db: Session, user: User, request_id: int) -> Clien
     """The client's name and contact phone, for the chosen master only; else None.
 
     Only while the job is on (master_chosen) or done (completed); not after a close or cancel,
-    not when the request is hidden, and not when either account is blocked or deleted.
+    not when the request or the master's profile is hidden (moderation, audit week 12 A9), and
+    not when either account is blocked or deleted.
     """
     if not is_active(user):
         return None
@@ -635,6 +669,7 @@ def client_contact_for_master(db: Session, user: User, request_id: int) -> Clien
             MasterProfile.user_id == user.id,
             JobRequest.status.in_(("master_chosen", "completed")),
             JobRequest.hidden_at.is_(None),
+            MasterProfile.hidden_at.is_(None),
             User.blocked_at.is_(None),
             User.deleted_at.is_(None),
         )

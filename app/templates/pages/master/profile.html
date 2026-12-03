@@ -64,8 +64,8 @@
       {#- R-016: the source phone behind "Позвонить", signed-in visitors only; never in this GET. #}
       {% if user is none %}
       <p><a class="btn btn-primary no-underline" href="{{ signin_next }}">{{ t('profile.contacts_signin') }}</a></p>
-      {% elif revealed_phone %}
-      {% with phone = revealed_phone %}{% include "partials/call_reveal.html" %}{% endwith %}
+      {% elif revealed_phone or call_limited %}
+      {% with phone = revealed_phone, limited = call_limited %}{% include "partials/call_reveal.html" %}{% endwith %}
       {% else %}
       {% set call_url = url_for('imported_call', slug=profile.slug).path %}
       <form id="call-box" method="post" action="{{ call_url }}" hx-post="{{ call_url }}" hx-target="#call-box" hx-swap="outerHTML">

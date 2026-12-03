@@ -4,6 +4,9 @@ The author is the client of a `completed` request: one review per request, ratin
 text 10-2000, editable for 14 days. The master replies once (≤ 1000), editable for 24 hours.
 Nobody deletes a review; only an admin hides it (moderation).
 
+The rating counts one review per (author, master): the author's newest visible one (R-031,
+`counted_reviews`); older ones stay on the profile but no longer weigh.
+
 Every change recomputes the master's numbers in the same transaction (`recompute`), so the
 profile, the search row and the rating sort agree at commit. Callers commit.
 
@@ -17,7 +20,8 @@ from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
-from sqlalchemy import func, select, update
+from sqlalchemy import Select, func, select, update
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -216,9 +220,24 @@ def _round(value: Decimal, places: str) -> Decimal:
     return value.quantize(Decimal(places), rounding=ROUND_HALF_UP)
 
 
+def counted_reviews(master_id: int) -> Select[tuple[int, int]]:
+    """The reviews that count for the rating (R-031): the newest visible review of each author.
+
+    One client's many completed requests with the same master (a second account farming stars,
+    or a competitor posting fake jobs to leave ones) weigh as one opinion: the latest. Older
+    reviews stay on the profile; they just no longer count. Newest = latest `created_at`, then
+    the highest id (one transaction gives equal timestamps)."""
+    return (
+        select(Review.id, Review.rating)
+        .where(Review.master_id == master_id, Review.hidden_at.is_(None))
+        .ext(distinct_on(Review.author_id))
+        .order_by(Review.author_id, Review.created_at.desc(), Review.id.desc())
+    )
+
+
 def recompute(db: Session, master_id: int) -> None:
-    """Count, average and Bayesian score of the master's visible reviews, on the profile and
-    in its search row. No visible review: count 0, average and score NULL.
+    """Count, average and Bayesian score of the master's counted reviews (`counted_reviews`),
+    on the profile and in its search row. No counted review: count 0, average and score NULL.
 
     The profile row is locked first, so two reviews of one master landing at once cannot both
     compute from a state that misses the other.
@@ -231,10 +250,9 @@ def recompute(db: Session, master_id: int) -> None:
     )
     if profile is None:
         return
+    counted = counted_reviews(master_id).subquery()
     count, total = db.execute(
-        select(func.count(Review.id), func.coalesce(func.sum(Review.rating), 0)).where(
-            Review.master_id == master_id, Review.hidden_at.is_(None)
-        )
+        select(func.count(counted.c.id), func.coalesce(func.sum(counted.c.rating), 0))
     ).one()
     profile.reviews_count = count
     if count:

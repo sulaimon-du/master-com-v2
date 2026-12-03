@@ -775,3 +775,25 @@ def test_created_at_is_shown_in_local_time(client: TestClient) -> None:
     _update(rid, created_at=datetime(2026, 1, 1, 20, 0, tzinfo=UTC))
     assert "02.01.2026" in client.get(f"/requests/{rid}").text
     assert "02.01.2026" in client.get("/requests/mine").text
+
+
+# --- creation limits (audit week 12 A2) -------------------------------------------------------
+
+
+def test_sixth_request_in_a_day_is_a_friendly_429_and_queues_nothing(client: TestClient) -> None:
+    from app.models import Job
+    from app.services.requests import DAILY_LIMIT
+
+    _signed_in(client)
+    for _ in range(DAILY_LIMIT):
+        _create(client)
+    r = _post(client, "/requests/new", _form(description="Шестая заявка за сегодня, очень нужно"))
+    assert r.status_code == 429
+    assert 'role="alert"' in r.text and "Попробуйте завтра" in r.text
+    assert "Шестая заявка" in r.text  # what was typed is kept
+    with get_sessionmaker()() as db:
+        assert len(db.scalars(select(JobRequest)).all()) == DAILY_LIMIT
+        kinds = [j.kind for j in db.scalars(select(Job))]
+        assert kinds.count("new_request") == DAILY_LIMIT
+    # Another client is not affected (the test client's address allows 10 a day).
+    assert _post(_other(client), "/requests/new", _form()).status_code == 303

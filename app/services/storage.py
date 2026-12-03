@@ -22,6 +22,16 @@ from app.core.config import Settings, get_settings
 # ASCII digits only: `\d` would also accept other scripts' digits.
 KEY_RE = re.compile(r"^(a|[cpr]/[0-9]{4}/[0-9]{2})/[0-9a-f]{32}(-t)?\.webp$")
 CACHE_CONTROL = "public, max-age=31536000, immutable"  # keys are random and never rewritten
+# Chat (`c/`) and request (`r/`) photos can be deleted while they still matter (an admin hides a
+# chat photo, a client removes a request photo); deleting from the bucket does not purge an edge
+# cache, so those are cached for a day at most (audit week 12 A3). Avatars and portfolio photos
+# keep the long, immutable lifetime.
+SHORT_CACHE_CONTROL = "public, max-age=86400"
+
+
+def cache_control(key: str) -> str:
+    """The Cache-Control an object is stored and served with, by the kind of its key."""
+    return SHORT_CACHE_CONTROL if key.startswith(("c/", "r/")) else CACHE_CONTROL
 
 
 class StorageError(Exception):
@@ -90,7 +100,7 @@ class R2Storage:
                 Key=key,
                 Body=data,
                 ContentType=content_type,
-                CacheControl=CACHE_CONTROL,
+                CacheControl=cache_control(key),
             )
         except (BotoCoreError, ClientError) as exc:
             raise StorageError("storage put failed") from exc

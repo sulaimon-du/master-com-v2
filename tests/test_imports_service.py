@@ -181,6 +181,41 @@ def test_variants_of_one_page_give_one_url_and_one_hmac(
         )
 
 
+# Audit week 12 A11: a removed person must not come back through a share link or a mobile host.
+MORE_VARIANTS = [
+    (
+        "https://instagram.com/alisher",
+        [
+            "https://instagram.com/alisher?igsh=MWx0dHZ5",
+            "https://www.instagram.com/alisher/?hl=ru",
+            "https://m.instagram.com/alisher",
+            "https://instagr.am/alisher",
+            "https://instagram.com/alisher?igsh=a&utm_source=qr&hl=tg",
+        ],
+    ),
+    (
+        "https://facebook.com/alisher",
+        [
+            "https://fb.com/alisher",
+            "https://www.fb.com/Alisher",
+            "https://mobile.facebook.com/alisher",
+            "https://web.facebook.com/alisher",
+            "https://facebook.com/alisher?mibextid=ZbWKwL",
+            "https://m.facebook.com/alisher?rdid=xyz&fbclid=1",
+        ],
+    ),
+    ("https://facebook.com/profile.php?id=42", ["https://fb.com/profile.php?id=42&mibextid=a"]),
+    ("https://t.me/alisher", ["https://telegram.me/alisher", "https://www.telegram.me/Alisher"]),
+]
+
+
+@pytest.mark.parametrize(("canonical", "variants"), MORE_VARIANTS)
+def test_share_links_and_mobile_hosts_give_one_url(canonical: str, variants: list[str]) -> None:
+    assert imports.normalize_source_url(canonical) == canonical
+    for variant in variants:
+        assert imports.normalize_source_url(variant) == canonical, variant
+
+
 def test_path_case_is_kept_on_other_hosts() -> None:
     assert imports.normalize_source_url("https://somon.tj/Alisher") == "https://somon.tj/Alisher"
 

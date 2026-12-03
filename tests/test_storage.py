@@ -99,3 +99,24 @@ def test_plan_limit_lookup(settings: Settings) -> None:
     assert settings.limit("photos_per_collection") == 60
     assert settings.limit("collections", "free") == 30
     assert get_settings().plan_limits["free"]["areas"] == 20
+
+
+@pytest.mark.parametrize(
+    ("kind", "cache"),
+    [
+        ("p", "public, max-age=31536000, immutable"),
+        ("a", "public, max-age=31536000, immutable"),
+        # Chat and request photos can be deleted (a hidden message, a removed request photo):
+        # edge caches keep them for a day at most (audit week 12 A3).
+        ("c", "public, max-age=86400"),
+        ("r", "public, max-age=86400"),
+    ],
+)
+def test_cache_lifetime_depends_on_the_kind(client: TestClient, kind: str, cache: str) -> None:
+    from app.services.storage import cache_control
+
+    key = new_key(kind)  # type: ignore[arg-type]
+    assert cache_control(key) == cache
+    assert cache_control(new_key(kind, thumb_of=key)) == cache  # type: ignore[arg-type]
+    get_storage().put(key, IMAGE, "image/webp")
+    assert client.get(f"/media/{key}").headers["cache-control"] == cache
