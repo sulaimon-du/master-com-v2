@@ -36,6 +36,7 @@ from app.seed import demo, demo_photos
 from app.services import chat, masters
 from app.services import requests as requests_svc
 from app.services.storage import LocalDiskStorage, get_storage
+from tests.support import production_env
 
 SEED_JSON = Path(demo_photos.MANIFEST).parent / "categories.json"
 
@@ -624,9 +625,7 @@ def test_other_commands_do_not_import_demo_code() -> None:
 
 
 def test_production_refuses(monkeypatch, capsys) -> None:
-    monkeypatch.setenv("APP_ENV", "production")
-    monkeypatch.setenv("SITE_URL", "https://ustoiman.example")
-    get_settings.cache_clear()
+    production_env(monkeypatch, site="https://ustoiman.example")
     assert cli.main(["demo", "seed"]) == 2
     assert cli.main(["demo", "remove"]) == 2
     assert "production" in capsys.readouterr().err

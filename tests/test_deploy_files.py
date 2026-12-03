@@ -381,6 +381,7 @@ def _prod_settings(monkeypatch: pytest.MonkeyPatch, **env: str):  # type: ignore
 
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("SITE_URL", "https://ustoi.example")
+    monkeypatch.setenv("ALLOWED_HOSTS", '["ustoi.example"]')
     monkeypatch.delenv("CLIENT_IP_HEADER", raising=False)
     monkeypatch.delenv("TRUST_CLIENT_IP_HEADER", raising=False)
     for name, value in env.items():

@@ -6,10 +6,11 @@ Routes parse input, call a service and render. Rules live in app/services/auth.p
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
+from starlette.datastructures import URL
 
 from app.core.config import Settings, get_settings
 from app.core.db import DbSession
@@ -18,7 +19,7 @@ from app.core.security import new_token, tokens_match
 from app.models.user import User
 from app.schemas.auth import EmailForm, NewPasswordForm, RegisterForm, SignInForm
 from app.services import auth, consent, google_oidc
-from app.services.email import EmailSender, get_email_sender
+from app.services.email import EmailSender, OutgoingEmail, get_email_sender
 from app.web.cookies import (
     CSRF,
     CSRF_MAX_AGE,
@@ -60,11 +61,44 @@ def safe_next(value: str | None, default: str = "/account") -> str:
     return default
 
 
+def site_url_for(request: Request, name: str, **params: str) -> str:
+    """Absolute URL of a route under SITE_URL, never the request's Host or scheme (a1 M2, a3 M2):
+    a forged Host header cannot put another site into a reset link or Google's redirect_uri."""
+    base = get_settings().site_url.rstrip("/")
+    url = URL(base + request.app.url_path_for(name))
+    return str(url.include_query_params(**params)) if params else str(url)
+
+
 def url_builder(request: Request) -> auth.UrlFor:
     def build(name: str, params: dict[str, str]) -> str:
-        return str(request.url_for(name).include_query_params(**params))
+        return site_url_for(request, name, **params)
 
     return build
+
+
+class AfterResponseSender:
+    """Hands each email to the real sender only after the page has been answered.
+
+    Review Focus 2: an SMTP conversation takes from a fraction of a second to the 10-second
+    timeout, and only some answers send one (a reset for a known address, not for an unknown
+    one). Done inside the request, that time would show whether an account exists, and a slow
+    server would hang the page. Not a job: the message carries a one-time sign-in link, which
+    must not sit in the jobs table (kept for weeks, and in the backups). Lost on a crash, which
+    the user fixes with "send again".
+    """
+
+    def __init__(self, tasks: BackgroundTasks, inner: EmailSender) -> None:
+        self.tasks = tasks
+        self.inner = inner
+
+    def send(self, message: OutgoingEmail) -> None:
+        self.tasks.add_task(self.inner.send, message)
+
+
+def page_email_sender(
+    tasks: BackgroundTasks, sender: Annotated[EmailSender, Depends(get_email_sender)]
+) -> EmailSender:
+    return AfterResponseSender(tasks, sender)
 
 
 def form_errors(error: ValidationError) -> dict[str, str]:
@@ -145,7 +179,7 @@ def signin_page(request: Request, next: str | None = None, notice: str = "") -> 
 def signin_submit(
     request: Request,
     db: DbSession,
-    sender: Annotated[EmailSender, Depends(get_email_sender)],
+    sender: Annotated[EmailSender, Depends(page_email_sender)],
     email: Annotated[str, Form()] = "",
     password: Annotated[str, Form()] = "",
     next: Annotated[str, Form()] = "/account",
@@ -213,7 +247,7 @@ def register_page(request: Request) -> HTMLResponse:
 def register_submit(
     request: Request,
     db: DbSession,
-    sender: Annotated[EmailSender, Depends(get_email_sender)],
+    sender: Annotated[EmailSender, Depends(page_email_sender)],
     name: Annotated[str, Form()] = "",
     email: Annotated[str, Form()] = "",
     password: Annotated[str, Form()] = "",
@@ -328,7 +362,7 @@ def resend_page(request: Request) -> HTMLResponse:
 def resend_submit(
     request: Request,
     db: DbSession,
-    sender: Annotated[EmailSender, Depends(get_email_sender)],
+    sender: Annotated[EmailSender, Depends(page_email_sender)],
     email: Annotated[str, Form()] = "",
 ) -> HTMLResponse:
     try:
@@ -369,7 +403,7 @@ def forgot_page(request: Request) -> HTMLResponse:
 def forgot_submit(
     request: Request,
     db: DbSession,
-    sender: Annotated[EmailSender, Depends(get_email_sender)],
+    sender: Annotated[EmailSender, Depends(page_email_sender)],
     email: Annotated[str, Form()] = "",
 ) -> HTMLResponse:
     try:
@@ -441,7 +475,7 @@ def google_redirect(request: Request, db: Session, user_id: int | None) -> Redir
     settings = get_settings()
     state, url = google_oidc.begin_flow(
         db,
-        redirect_uri=str(request.url_for("google_callback")),
+        redirect_uri=site_url_for(request, "google_callback"),
         client_id=settings.google_client_id or "",
         user_id=user_id,
     )
@@ -499,7 +533,7 @@ def google_callback(
             client_secret=settings.google_client_secret.get_secret_value()
             if settings.google_client_secret
             else "",
-            redirect_uri=str(request.url_for("google_callback")),
+            redirect_uri=site_url_for(request, "google_callback"),
         )
         identity = google_oidc.verify_id_token(
             id_token, client_id=settings.google_client_id or "", nonce=flow.nonce

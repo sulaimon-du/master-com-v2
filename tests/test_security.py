@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings, get_settings
+from tests.support import production_env
 
 
 def test_security_headers_on_pages(client: TestClient) -> None:
@@ -37,8 +38,7 @@ def test_short_secret_key_is_refused(monkeypatch) -> None:
 def test_api_docs_hidden_in_production(monkeypatch) -> None:
     from app.main import create_app
 
-    monkeypatch.setenv("APP_ENV", "production")
-    monkeypatch.setenv("SITE_URL", "https://ustoi.example")
+    production_env(monkeypatch)
     s = Settings()  # type: ignore[call-arg]
     c = TestClient(create_app(s))
     assert c.get("/docs").status_code == 404

@@ -73,17 +73,16 @@ def test_resend_after_sign_in_does_not_reveal_an_existing_address(client: TestCl
     assert _main(answers[0]) == _main(answers[1])
 
 
-def test_production_without_mail_provider_answers_normally(monkeypatch, caplog) -> None:
-    # Production has no provider yet: pages must behave as usual (no 500 that would reveal an
-    # unconfirmed account), and the log gets an error without the address or the link.
+def test_production_with_a_dead_smtp_server_answers_normally(monkeypatch, caplog) -> None:
+    # The SMTP server refuses the connection: pages must behave as usual (no 500 that would
+    # reveal an unconfirmed account), and the log gets the error type without address or link.
     from app.core.config import get_settings
     from app.main import create_app
+    from tests.support import production_env
 
     make_user("ana@example.com")
     make_user("new@example.com", confirmed=False)
-    monkeypatch.setenv("APP_ENV", "production")
-    monkeypatch.setenv("SITE_URL", "https://ustoi.example")
-    get_settings.cache_clear()
+    production_env(monkeypatch)  # SMTP points at a closed local port
     try:
         browser = TestClient(create_app(get_settings()), base_url="https://testserver")
         browser.get("/signin")

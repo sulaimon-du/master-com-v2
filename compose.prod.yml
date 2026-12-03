@@ -28,7 +28,8 @@ x-app-env: &app-env
   WORKER_WAKE_URL: ""
 
 # Least privilege for the bot and the worker (R-021): no image storage, no blocklist key, no
-# Google secret. They send Telegram messages and email; they never touch photos or imports.
+# Google secret. They send Telegram messages (the worker also email); they never touch photos or
+# imports.
 x-no-site-secrets: &no-site-secrets
   BLOCKLIST_SECRET: ""
   GOOGLE_CLIENT_SECRET: ""
@@ -119,6 +120,10 @@ services:
     command: ["python", "-m", "app.bot"]
     environment:
       <<: [*app-env, *no-site-secrets]
+      # The bot sends no email: only the site and the worker get the SMTP login (.env.prod).
+      SMTP_HOST: ""
+      SMTP_USER: ""
+      SMTP_PASSWORD: ""
       TELEGRAM_WEBHOOK_URL: https://${SITE_DOMAIN}/telegram/webhook
       PORT: "8000"
     healthcheck:
