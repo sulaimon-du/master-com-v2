@@ -722,7 +722,7 @@ def test_one_address_posts_at_most_ten_requests_a_day(db: Session) -> None:
     ip = _ip()
     for _ in range(svc.IP_DAILY_LIMIT):
         svc.create_request(db, _user(db), _input(db), ip=ip)
-    assert _code(db, svc.create_request, db, _user(db), _input(db), ip=ip) == "rate_limited"
+    assert _code(db, svc.create_request, db, _user(db), _input(db), ip=ip) == "rate_limited_ip"
 
 
 def test_ipv6_neighbours_share_the_address_limit(db: Session) -> None:
@@ -732,7 +732,7 @@ def test_ipv6_neighbours_share_the_address_limit(db: Session) -> None:
         svc.create_request(db, _user(db), _input(db), ip=ip_key(f"2001:db8:1:2::{n + 1:x}"))
     other_host = ip_key("2001:db8:1:2:ffff::1")
     assert _code(db, svc.create_request, db, _user(db), _input(db), ip=other_host) == (
-        "rate_limited"
+        "rate_limited_ip"
     )
 
 

@@ -1,4 +1,4 @@
-"""Telegram sign-in page, link start and link finish. Rules live in app/services/telegram.py.
+"""Telegram sign-in page, link start and link finish by code. Rules: app/services/telegram.py.
 
 The one-time token sits in the path. The app never logs it, but the HTTP access log records
 the path (`/auth/telegram/<token>`); the token is single-use and expires in 10 minutes. Opening
@@ -6,9 +6,8 @@ the page does not use it (messengers and scanners preview links); only the POST 
 """
 
 from typing import Annotated
-from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Form, Query, Request
+from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from app.core.config import get_settings
@@ -61,6 +60,15 @@ def telegram_signin_submit(request: Request, db: DbSession, token: str) -> Respo
         return notice_page(
             request, None, status=429, title="error.rate_limited_title", text="error.rate_limited"
         )
+    if outcome is auth.Outcome.LINK_PENDING:
+        return notice_page(
+            request,
+            None,
+            status=409,
+            title="telegram.signin_title",
+            text="telegram.signin_link_pending",
+            link=request.url_for("signin_page").path,
+        )
     if outcome is not auth.Outcome.OK or user is None:
         return _bad_link(request)
     raw = auth.open_session(db, user, replace=request.cookies.get(cookie_name(SESSION, settings)))
@@ -69,14 +77,53 @@ def telegram_signin_submit(request: Request, db: DbSession, token: str) -> Respo
     return response
 
 
+# --- Linking Telegram (week 12, A7 / review I1) ---------------------------------------------
+# "Link Telegram" shows a page (in the browser where the user is signed in) with the bot button
+# `t.me/<bot>?start=link_<token>` and a form for the code. The bot's "Yes" sends a short code to
+# that Telegram chat; the CSRF POST with the code links only for the signed-in owner of the link
+# token. No site URL travels through Telegram, so its in-app browser plays no part. The site
+# never calls Telegram (R-021): the phone is the next step, in the bot.
+
+CODE_PATH = "/account/telegram/code"
+LINKED_PATH = "/account/telegram/linked"
+# Where "Continue" on the linked page goes back to (a fixed list, never a URL from the client).
+BACK = {"onboarding": "/master/onboarding/phone"}
+
+
+def _back(value: str) -> str:
+    return value if value in BACK else ""
+
+
+def _link_page(
+    request: Request,
+    user: User,
+    *,
+    link_raw: str,
+    back: str,
+    status: int = 200,
+    error: str | None = None,
+) -> HTMLResponse:
+    settings = get_settings()
+    return render(
+        request,
+        "pages/telegram_link.html",
+        user=user,
+        status=status,
+        bot_url=f"https://t.me/{settings.telegram_bot_username}?start=link_{link_raw}",
+        link_token=link_raw,
+        back=back,
+        error=error,
+    )
+
+
 @router.post("/account/telegram/link", name="telegram_link", dependencies=[CSRFProtected])
 def telegram_link(
     request: Request,
     db: DbSession,
     user: Annotated[User | None, Depends(current_user)],
+    back: Annotated[str, Form(max_length=32)] = "",
 ) -> Response:
-    settings = get_settings()
-    if not settings.telegram_enabled:
+    if not get_settings().telegram_enabled:
         return _not_found(request, user)
     if user is None:
         return RedirectResponse("/signin?next=/account", status_code=303)
@@ -85,116 +132,80 @@ def telegram_link(
             request, user, status=429, title="error.rate_limited_title", text="error.rate_limited"
         )
     raw = telegram.issue_link(db, user)
-    url = f"https://t.me/{settings.telegram_bot_username}?start=link_{raw}"
-    response = RedirectResponse(url, status_code=303)
-    response.headers["Cache-Control"] = "no-store"
-    return response
+    return _link_page(request, user, link_raw=raw, back=_back(back))
 
 
-# --- Finishing a link on the site (week 12, A7) ---------------------------------------------
-# The bot's "Yes" only sends `/account/telegram/confirm?t=<token>`. GET shows which Telegram and
-# which account; the CSRF POST links only for the signed-in owner of the original link token.
-# The site never calls Telegram (R-021): the phone is the next step, in the bot.
-
-CONFIRM_PATH = "/account/telegram/confirm"
-LINKED_PATH = "/account/telegram/linked"
-
-
-def _confirm_bad_link(request: Request, user: User) -> HTMLResponse:
+def _code_notice(request: Request, user: User, status: int, text: str) -> HTMLResponse:
     return notice_page(
         request,
         user,
-        status=400,
-        title="telegram.confirm_title",
-        text="telegram.confirm_bad",
+        status=status,
+        title="telegram.link_title",
+        text=text,
         link="/account",
         link_text="nav.account",
     )
 
 
-def _wrong_account(request: Request, user: User) -> HTMLResponse:
-    return render(
-        request, "pages/telegram_link_confirm.html", user=user, status=403, wrong_account=True
-    )
-
-
-_REFUSED = {
-    auth.Outcome.TELEGRAM_TAKEN: "telegram.confirm_taken",
-    auth.Outcome.TELEGRAM_OTHER_LINKED: "telegram.confirm_other_linked",
+_CODE_REFUSED = {
+    auth.Outcome.BAD_LINK: (400, "telegram.code_link_gone"),
+    auth.Outcome.WRONG_ACCOUNT: (403, "telegram.code_wrong_account"),
+    auth.Outcome.CODE_LOCKED: (429, "telegram.code_locked"),
+    auth.Outcome.RATE_LIMITED: (429, "error.rate_limited"),
+    auth.Outcome.TELEGRAM_TAKEN: (409, "telegram.link_taken"),
+    auth.Outcome.TELEGRAM_OTHER_LINKED: (409, "telegram.link_other_linked"),
 }
 
 
-@router.get(CONFIRM_PATH, name="telegram_link_confirm_page")
-def telegram_link_confirm_page(
-    request: Request,
-    db: DbSession,
-    user: Annotated[User | None, Depends(current_user)],
-    t: Annotated[str, Query(max_length=128)] = "",
-) -> Response:
-    if not get_settings().telegram_enabled:
-        return _not_found(request, user)
-    if user is None:
-        here = quote(f"{CONFIRM_PATH}?t={t}", safe="")
-        return RedirectResponse(f"/signin?next={here}", status_code=303)
-    preview = telegram.link_confirm_preview(db, t, user)
-    if preview is None:
-        return _confirm_bad_link(request, user)
-    if not preview.own:
-        return _wrong_account(request, user)
-    return render(
-        request,
-        "pages/telegram_link_confirm.html",
-        user=user,
-        token=t,
-        telegram_name=preview.telegram_name,
-    )
-
-
-@router.post(CONFIRM_PATH, name="telegram_link_confirm", dependencies=[CSRFProtected])
-def telegram_link_confirm(
+@router.post(CODE_PATH, name="telegram_link_code", dependencies=[CSRFProtected])
+def telegram_link_code(
     request: Request,
     db: DbSession,
     user: Annotated[User | None, Depends(current_user)],
     t: Annotated[str, Form(max_length=128)] = "",
+    code: Annotated[str, Form(max_length=32)] = "",
+    back: Annotated[str, Form(max_length=32)] = "",
 ) -> Response:
     settings = get_settings()
     if not settings.telegram_enabled:
         return _not_found(request, user)
     if user is None:
         return RedirectResponse("/signin?next=/account", status_code=303)
-    outcome = telegram.finish_link(db, user=user, raw=t)
-    if outcome is auth.Outcome.WRONG_ACCOUNT:
-        return _wrong_account(request, user)
-    if outcome in _REFUSED:
-        return notice_page(
-            request,
-            user,
-            status=409,
-            title="telegram.confirm_title",
-            text=_REFUSED[outcome],
-            link="/account",
-            link_text="nav.account",
+    back = _back(back)
+    # Refusals return normally, so `get_db` commits the wrong-code and IP counters.
+    outcome = telegram.finish_link(db, user=user, link_raw=t, code=code, ip=client_ip(request))
+    if outcome is auth.Outcome.WRONG_CODE:
+        return _link_page(
+            request, user, link_raw=t, back=back, status=422, error="telegram.code_wrong"
         )
     if outcome is not auth.Outcome.OK:
-        return _confirm_bad_link(request, user)
+        status, text = _CODE_REFUSED.get(outcome, (400, "telegram.code_link_gone"))
+        return _code_notice(request, user, status, text)
     # A new Telegram on the account is a privilege change: rotate the session (R-011).
     raw = auth.open_session(
         db, user, replace=request.cookies.get(cookie_name(SESSION, settings)), signed_in=False
     )
-    response = RedirectResponse(LINKED_PATH, status_code=303)
+    target = f"{LINKED_PATH}?back={back}" if back else LINKED_PATH
+    response = RedirectResponse(target, status_code=303)
     _attach_session(response, raw, settings)
     return response
 
 
 @router.get(LINKED_PATH, name="telegram_linked_page")
 def telegram_linked_page(
-    request: Request, user: Annotated[User | None, Depends(current_user)]
+    request: Request, user: Annotated[User | None, Depends(current_user)], back: str = ""
 ) -> Response:
-    """After linking: the phone is its own next step, in the bot (`?start=phone`)."""
+    """After linking: the phone is its own next step, in the bot (`?start=phone`). A master
+    who started on the onboarding phone step also gets a way back there."""
     if not get_settings().telegram_enabled:
         return _not_found(request, user)
     if user is None:
         return RedirectResponse("/signin?next=/account", status_code=303)
     if user.telegram_id is None:
         return RedirectResponse("/account", status_code=303)
-    return render(request, "pages/telegram_link_confirm.html", user=user, linked=True)
+    return render(
+        request,
+        "pages/telegram_linked.html",
+        user=user,
+        continue_url=BACK.get(back),
+    )

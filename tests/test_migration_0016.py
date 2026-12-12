@@ -26,8 +26,8 @@ def test_link_confirms_come_and_go(migrated_engine) -> None:
             c.execute(
                 text(
                     "INSERT INTO telegram_link_confirms "
-                    "(token_hash, link_token_id, telegram_id, telegram_name, expires_at) "
-                    "VALUES (repeat('b', 64), :t, 777, '@x', now())"
+                    "(code_hash, link_token_id, telegram_id, expires_at) "
+                    "VALUES (repeat('b', 64), :t, 777, now())"
                 ),
                 {"t": token_id},
             )

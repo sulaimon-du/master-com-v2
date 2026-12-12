@@ -424,7 +424,8 @@ def master_avatar(
         processed = process_avatar(read_limited(upload.file))
     except ImageError as exc:
         return _step_page(
-            request, db, user, master, "basics", next_=next, status=422,
+            request, db, user, master, "basics", next_=next,
+            status=503 if exc.code == "busy" else 422,
             avatar_error=f"master.avatar_err.{exc.code}",
         )  # fmt: skip
     storage = get_storage()

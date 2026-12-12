@@ -58,7 +58,8 @@ RequestCode = Literal[
     "inactive",
     "phone",  # the contact phone given when choosing a master is missing or not a phone
     "withdrawn",  # the chosen response was withdrawn meanwhile
-    "rate_limited",  # more than DAILY_LIMIT new requests a day (or IP_DAILY_LIMIT per address)
+    "rate_limited",  # more than DAILY_LIMIT new requests a day from this account
+    "rate_limited_ip",  # more than IP_DAILY_LIMIT new requests a day from this address
     "too_many_open",  # MAX_OPEN requests are open already
 ]
 
@@ -222,8 +223,8 @@ def create_request(
 
     Limits (checked after validation, so a typo never uses them up): at most MAX_OPEN open
     requests (`too_many_open`), DAILY_LIMIT a day per client and IP_DAILY_LIMIT a day per
-    address (`rate_limited`). The caller rolls back on any error, so a refusal counts nothing
-    and queues nothing."""
+    address (`rate_limited`, `rate_limited_ip`). The caller rolls back on any error, so a
+    refusal counts nothing and queues nothing."""
     _require_active(user)
     # FOR SHARE: an account deletion (which locks the user FOR UPDATE) either waits for this
     # request and then cancels and clears it, or has committed and this one is refused.
@@ -231,6 +232,12 @@ def create_request(
     if locked is None or not is_active(locked):
         raise RequestError("inactive")
     specialty_ids, description, address = _clean(db, data)
+    # The per-user counter row is locked by its upsert until the commit, so it serialises two
+    # creates by one client: the open count below is read under it and cannot be passed twice.
+    if not rate_limit.allow(
+        db, "request_create", str(user.id), limit=DAILY_LIMIT, window=LIMIT_WINDOW
+    ):
+        raise RequestError("rate_limited")
     open_now = db.scalar(
         select(func.count())
         .select_from(JobRequest)
@@ -238,14 +245,10 @@ def create_request(
     )
     if (open_now or 0) >= MAX_OPEN:
         raise RequestError("too_many_open")
-    if not rate_limit.allow(
-        db, "request_create", str(user.id), limit=DAILY_LIMIT, window=LIMIT_WINDOW
-    ):
-        raise RequestError("rate_limited")
     if ip is not None and not rate_limit.allow(
         db, "request_create_ip", ip, limit=IP_DAILY_LIMIT, window=LIMIT_WINDOW
     ):
-        raise RequestError("rate_limited")
+        raise RequestError("rate_limited_ip")
     request = JobRequest(client_id=user.id)
     _apply(request, data, description, address)
     db.add(request)

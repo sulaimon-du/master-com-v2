@@ -117,6 +117,7 @@
   {% if telegram_enabled and not user.telegram_linked %}
   <form method="post" action="{{ url_for('telegram_link').path }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="back" value="onboarding">
     <button class="btn btn-secondary" type="submit">{{ t('account.telegram_link') }}</button>
   </form>
   {% elif telegram_enabled %}

@@ -41,12 +41,6 @@ class TgUser:
     id: int
     first_name: str
     language_code: str | None
-    username: str | None = None
-
-    @property
-    def display_name(self) -> str:
-        """What the site's confirm page shows: "@username", else the first name."""
-        return f"@{self.username}" if self.username else self.first_name
 
 
 def _run[T](user: TgUser, fn: Callable[[Session], T]) -> T:
@@ -133,9 +127,10 @@ _LINK_OUTCOMES = {
 
 
 def on_callback(user: TgUser, data: str) -> Reply:
-    """The "Yes" button links nothing (week 12, A7): it answers with a one-time button to the site,
-    where only the signed-in account that started the link can finish it. The phone is
-    asked for later, as its own step (`/start phone` from the account page)."""
+    """The "Yes" button links nothing (week 12, A7): it answers with a short code, which the
+    owner types on the site page where the link started (signed in there). No site URL, so
+    Telegram's in-app browser plays no part. The phone is asked for later, as its own step
+    (`/start phone` from the linked page or the account page)."""
 
     def run(db: Session) -> Reply:
         lang = _lang(db, user)
@@ -144,15 +139,9 @@ def on_callback(user: TgUser, data: str) -> Reply:
         token_id = telegram.token_id_from_callback(data, user.id)
         if token_id is None:
             return Reply(translate(lang, "bot.link_expired"))
-        outcome, raw = telegram.issue_link_confirm(
-            db, token_id=token_id, telegram_id=user.id, telegram_name=user.display_name
-        )
-        if outcome is Outcome.OK and raw is not None:
-            button = Button(
-                translate(lang, "bot.link_open_button"),
-                url=_site(f"/account/telegram/confirm?t={raw}"),
-            )
-            return Reply(translate(lang, "bot.link_open_site"), buttons=(button,))
+        outcome, code = telegram.issue_link_confirm(db, token_id=token_id, telegram_id=user.id)
+        if outcome is Outcome.OK and code is not None:
+            return Reply(translate(lang, "bot.link_code", code=code))
         return Reply(translate(lang, _LINK_OUTCOMES[outcome]))
 
     return _run(user, run)

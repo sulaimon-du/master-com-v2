@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from sqlalchemy import select
 
@@ -96,33 +98,37 @@ def test_start_unknown_payload_is_welcome() -> None:
     assert dialog.on_start(_tg(), "whatever").text == _t("bot.welcome")
 
 
-CONFIRM = f"{SITE}/account/telegram/confirm?t="
-
-
 def _yes(uid: int, tg: TgUser | None = None) -> str:
     return dialog.on_start(tg or _tg(), f"link_{_link_token(uid)}").buttons[0].callback or ""
 
 
-def test_callback_yes_links_nothing_and_sends_a_site_button() -> None:
+def test_callback_yes_links_nothing_and_sends_a_code() -> None:
     uid = make_user()
     r = dialog.on_callback(_tg(), _yes(uid))
-    assert r.text == _t("bot.link_open_site")
     assert r.ask_contact is False  # the phone is a separate step, after the site links
-    (b,) = r.buttons
-    assert b.text == _t("bot.link_open_button")
-    assert b.url is not None and b.url.startswith(CONFIRM)
-    assert len(b.url.removeprefix(CONFIRM)) == 43
+    assert r.buttons == ()  # no site URL: Telegram's in-app browser plays no part
+    match = re.search(r"\b(\d{8})\b", r.text)
+    assert match is not None
+    assert r.text == _t("bot.link_code", code=match.group(1))
+    assert "Никому не сообщайте этот код" in r.text
     assert _db_user(uid).telegram_id is None
 
 
-def test_callback_shows_the_telegram_username_on_the_site() -> None:
+def test_the_bot_code_links_the_account_on_the_site() -> None:
     uid = make_user()
-    tg = TgUser(id=TG_ID, first_name="Дилшод", language_code="ru", username="dilshod_tj")
-    r = dialog.on_callback(tg, _yes(uid, tg))
-    raw = (r.buttons[0].url or "").removeprefix(CONFIRM)
+    raw = _link_token(uid)
+    callback = dialog.on_start(_tg(), f"link_{raw}").buttons[0].callback or ""
+    code = re.search(r"\b(\d{8})\b", dialog.on_callback(_tg(), callback).text).group(1)  # type: ignore[union-attr]
     with get_sessionmaker()() as db:
-        preview = telegram.link_confirm_preview(db, raw, db.get(User, uid))
-    assert preview == telegram.LinkConfirmPreview(telegram_name="@dilshod_tj", own=True)
+        user = db.get(User, uid)
+        outcome = telegram.finish_link(db, user=user, link_raw=raw, code=code, ip="1.1.1.1")
+        db.commit()
+    assert outcome is auth.Outcome.OK
+    assert _db_user(uid).telegram_id == TG_ID
+    # And the phone step in the bot now works for the owner.
+    assert dialog.on_start(_tg(), "phone").ask_contact is True
+    assert dialog.on_contact(_tg(), TG_ID, "+992 900 11 22 33").text == _t("bot.phone_ok")
+    assert _db_user(uid).phone_verified_at is not None
 
 
 def test_callback_same_telegram_already_linked_is_done() -> None:
@@ -139,7 +145,8 @@ def test_callback_forged_for_another_telegram_user() -> None:
     assert r.text == _t("bot.link_expired")
     assert r.buttons == ()
     # The real recipient can still use it: the forged tap did not burn the token.
-    assert dialog.on_callback(_tg(), yes).text == _t("bot.link_open_site")
+    assert dialog.on_callback(_tg(), yes).buttons == ()
+    assert re.search(r"\b\d{8}\b", dialog.on_callback(_tg(), yes).text)
 
 
 def test_callback_garbage_and_cancel() -> None:

@@ -53,7 +53,8 @@ REQUEST_UPLOAD_PATHS = (
 # The admin's CSV upload (Task 10): the service refuses a file over 2 MB in words, so the body
 # cap is twice that plus framing; only a much bigger body gets this middleware's plain 413.
 # Not tied to UPLOADS_ENABLED (no image storage involved). Kept equal to imports.MAX_BYTES by a
-# test; not imported from there, so this module stays free of the services.
+# test rather than imported, so this module does not load the import service (it uses only
+# `auth.session_alive`, for the live-session check).
 IMPORT_CSV_BYTES = 2 * 1024 * 1024
 IMPORT_UPLOAD_PATH = "/admin/imports"
 IMPORT_REQUEST_CAP = 2 * IMPORT_CSV_BYTES + 64 * 1024

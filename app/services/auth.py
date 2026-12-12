@@ -66,6 +66,9 @@ class Outcome(Enum):
     NOT_LINKED = "not_linked"
     ALREADY = "already"
     WRONG_ACCOUNT = "wrong_account"
+    WRONG_CODE = "wrong_code"
+    CODE_LOCKED = "code_locked"
+    LINK_PENDING = "link_pending"
 
 
 def is_active(user: User) -> bool:

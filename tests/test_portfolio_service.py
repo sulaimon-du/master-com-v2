@@ -388,3 +388,71 @@ def test_the_purge_job_also_purges_deleted_photos(db: Session, monkeypatch) -> N
     monkeypatch.setattr(periodic, "purge_deleted_photos", lambda db, now: called.append(now))
     periodic._run_purge(db, {})
     assert len(called) == 1
+
+
+def test_undo_racing_the_purge_is_a_clean_not_found(migrated_engine) -> None:
+    """Review M4: the purge deletes a photo while an undo of it waits. The undo locks the photo
+    row, so it waits for the purge and then finds nothing (not_found, a 404), never a failed
+    UPDATE (a 500). And while an undo holds the row, the purge skips it."""
+    import time
+
+    factory = get_sessionmaker()
+    with factory() as s:
+        master = _master(s)
+        col = _col(s, master)
+        gone = _seed_photo(s, col.id, 0, deleted_at=utcnow() - timedelta(days=29))
+        kept = _seed_photo(s, col.id, 1, deleted_at=utcnow() - timedelta(days=29))
+        s.commit()
+        user_id, master_id, gone_id, kept_id = master.user_id, master.id, gone.id, kept.id
+    later = utcnow() + timedelta(days=2)  # the purge runs as if the 30 days were over
+    results: list[str] = []
+
+    def undo(photo_id: int, started: threading.Event) -> None:
+        with factory() as s:
+            m = s.get(MasterProfile, master_id)
+            started.set()
+            try:
+                portfolio.undo_delete_photo(s, m, photo_id)
+                s.commit()
+                results.append("ok")
+            except PortfolioError as exc:
+                s.rollback()
+                results.append(exc.code)
+
+    try:
+        from app.worker import periodic
+
+        # 1. The purge holds the row first: the undo waits, then gets not_found.
+        with factory() as holder, factory() as purge:
+            # Another transaction holds `kept`, so this purge skips it and takes `gone` only.
+            holder.execute(
+                select(PortfolioPhoto.id).where(PortfolioPhoto.id == kept_id).with_for_update()
+            )
+            assert periodic.purge_deleted_photos(purge, later) == 1
+            started = threading.Event()
+            waiter = threading.Thread(target=undo, args=(gone_id, started))
+            waiter.start()
+            started.wait(5)
+            time.sleep(0.3)
+            assert results == []  # the undo waits for the purge's lock
+            purge.commit()
+            holder.rollback()
+        waiter.join(10)
+        assert results == ["not_found"]
+        # 2. An undo holds the row: the purge skips it, and the undo succeeds.
+        with factory() as undoing:
+            m = undoing.get(MasterProfile, master_id)
+            portfolio._photo(undoing, m, kept_id, lock=True)
+            with factory() as purge:
+                assert periodic.purge_deleted_photos(purge, later) == 0
+                purge.commit()
+            portfolio.undo_delete_photo(undoing, m, kept_id)
+            undoing.commit()
+        with factory() as s:
+            assert s.get(PortfolioPhoto, kept_id).deleted_at is None
+            assert s.get(PortfolioPhoto, gone_id) is None
+    finally:
+        with factory() as s:
+            s.execute(delete(MasterProfile).where(MasterProfile.id == master_id))
+            s.execute(delete(User).where(User.id == user_id))
+            s.commit()

@@ -288,3 +288,21 @@ def test_secure_cookie_name_is_required_on_staging(monkeypatch) -> None:  # type
 def test_small_bodies_need_no_cookie(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     _uploads_on(monkeypatch)
     assert _through_middleware("/master/avatar", DEFAULT_CAP, None) == 200
+
+
+def test_small_posts_and_other_paths_make_no_db_lookup(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Review test gap 3: only a body that would get more than 64 KB costs a session lookup."""
+    from app.core import body_limit
+
+    _uploads_on(monkeypatch)
+    calls: list[str] = []
+    monkeypatch.setattr(body_limit, "session_alive", lambda db, raw, kind: calls.append(kind))
+    cookie = b"mc_session=whatever; admin=whatever"
+    assert _through_middleware("/account/telegram/link", 100, cookie) == 200
+    assert _through_middleware("/signin", DEFAULT_CAP, cookie) == 200
+    assert _through_middleware("/requests/new", 5_000_000, cookie) == 413  # not an upload path
+    assert _through_middleware("/master/avatar", 100, None) == 200  # no cookie: small cap only
+    assert calls == []
+    # An upload path with a session cookie does look the session up (once).
+    assert _through_middleware("/master/avatar", 100, cookie) == 200
+    assert calls == ["site"]

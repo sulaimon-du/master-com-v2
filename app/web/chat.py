@@ -66,6 +66,8 @@ def _error_key(exc: ChatError) -> str:
 
 
 def _status(exc: ChatError) -> int:
+    if exc.image_code == "busy":
+        return 503  # no decode slot came free in time: try again (review M3)
     return 422 if exc.code in _FORM_CODES else 409
 
 

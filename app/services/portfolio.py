@@ -50,7 +50,7 @@ def _collection(
 
 
 def _photo(db: Session, master: MasterProfile, photo_id: int, *, lock: bool = False):
-    """The photo and its collection; with `lock` the collection row is locked first."""
+    """The photo and its collection; with `lock` the collection row, then the photo row."""
     collection_id = db.scalar(
         select(PortfolioPhoto.collection_id)
         .join(PortfolioCollection, PortfolioCollection.id == PortfolioPhoto.collection_id)
@@ -63,7 +63,9 @@ def _photo(db: Session, master: MasterProfile, photo_id: int, *, lock: bool = Fa
         PortfolioPhoto.id == photo_id, PortfolioPhoto.collection_id == collection.id
     )
     if lock:
-        stmt = stmt.execution_options(populate_existing=True)
+        # Locked too (review M4): the purge skips a photo an undo holds, and an undo that waited
+        # for a purge finds the row gone (not_found) instead of failing its UPDATE.
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
     photo = db.scalar(stmt)
     if photo is None:
         raise PortfolioError("not_found")

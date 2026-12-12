@@ -800,3 +800,22 @@ def test_sixth_request_in_a_day_is_a_friendly_429_and_queues_nothing(client: Tes
         assert kinds.count("new_request") == DAILY_LIMIT
     # Another client is not affected (the test client's address allows 10 a day).
     assert _post(_other(client), "/requests/new", _form()).status_code == 303
+
+
+def test_the_address_limit_has_its_own_text(client: TestClient) -> None:
+    """M1: a client with no requests today, refused by the shared address limit, is not told
+    about the per-account limit."""
+    from app.services import rate_limit
+    from app.services.requests import IP_DAILY_LIMIT, LIMIT_WINDOW
+
+    with get_sessionmaker()() as db:
+        for _ in range(IP_DAILY_LIMIT):
+            rate_limit.allow(
+                db, "request_create_ip", "testclient", limit=IP_DAILY_LIMIT, window=LIMIT_WINDOW
+            )
+        db.commit()
+    _signed_in(client)
+    r = _post(client, "/requests/new", _form())
+    assert r.status_code == 429
+    assert "с этого адреса" in r.text
+    assert "с одного аккаунта" not in r.text
