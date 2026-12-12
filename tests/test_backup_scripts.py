@@ -3,7 +3,7 @@
 The pruning rule is tested on the real function; the shell scripts are checked as text and run
 against stub `pg_dump`, `age`, `psql`, `pg_restore` and `python3`, so the refusals and the temp
 directory clean-up are real behaviour. The full backup -> restore run against MinIO is the
-recorded manual test in docs/LAUNCH-restore-test.md.
+recorded manual test in docs/LAUNCH.md, section 15 «Проверка восстановления».
 """
 
 import importlib.util

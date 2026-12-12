@@ -1,16 +1,19 @@
 # Master COM: infrastructure
 
-Status: 2026-11-23 (week 4 merged). Staging only; production comes in week 12 (R-007). Decision: R-017.
-**No secrets in this file or anywhere in git.** Secret values live only in the Render dashboard (staging) and in your local `.env`.
+Status: 2026-12-03 (week 12). Staging on Render + Neon (R-017); production on one Hetzner VPS (R-007, R-031), see "Production (VPS)". The owner's step-by-step launch guide, in Russian: `docs/LAUNCH.md`.
+**No secrets in this file or anywhere in git.** Secret values live only in the Render dashboard (staging), in `.env.prod` on the VPS (production) and in your local `.env`.
 
 ## Overview
 
-| Part | Staging | Production (plan, R-007) |
+| Part | Staging | Production (R-007, R-031) |
 |---|---|---|
-| App | Render, free web service, Docker, Frankfurt | One EU VPS (~€6.5/month) with Docker Compose + Caddy |
-| Telegram bot | Render, second free web service from the same image, webhook mode (R-021) | a `bot` container on the same VPS |
-| Database | Neon, free Postgres, AWS Frankfurt (`aws-eu-central-1`) | Postgres on the same VPS, nightly backups to R2 |
-| Images | Cloudflare R2, bucket `master-com-staging-media`, public `r2.dev` URL | Cloudflare R2 |
+| App | Render, free web service, Docker, Frankfurt | Hetzner Cloud CX22, Germany; Docker Compose (`compose.prod.yml`) behind Caddy 2, `https://ustoiman.tj` |
+| Telegram bot | Render, second free web service from the same image, webhook mode (R-021) | compose service `bot` (webhook), same image |
+| Worker | thread in the bot service (`RUN_WORKER=1`) | compose service `worker`, its own process |
+| Database | Neon, free Postgres, AWS Frankfurt (`aws-eu-central-1`) | `postgres:16-alpine` on the VPS, never published; nightly encrypted backups to R2 (EU), 14 days |
+| Images | Cloudflare R2, bucket `master-com-staging-media`, public `r2.dev` URL | Cloudflare R2, EU jurisdiction bucket, served from `https://media.ustoiman.tj` |
+| Email | none (log sender) | Brevo SMTP relay (EU) |
+| DNS | Render subdomain | Cloudflare DNS, site records DNS only (grey cloud) |
 | Code | GitHub `sulaimon-du/master-com-v2`, branch `main` | same |
 | CI | GitHub Actions: lint, tests on Postgres, migration round trip, seed twice, audit, Docker build | same |
 
@@ -138,22 +141,87 @@ Notifications and the request timers (C4 reminder and auto-close, C5 "is the job
 - **Staging:** Render's free plan has no background workers, so the worker runs as a **daemon thread inside the bot service** (`RUN_WORKER=1` on `master-com-bot-staging` only). That service already holds `TELEGRAM_BOT_TOKEN` (R-021: the site never gets it) and already reaches the database. A loop that crashes is logged (type and stack frames only; Sentry gets it as an `ERROR` from the bot service) and restarted after 30 seconds; the bot keeps answering whatever the worker does. On shutdown the thread stops after the job in progress (at most 10 seconds; a job cut off is retried after 10 minutes).
 - **Wake-up ping:** after a commit that queued a job, the site sends `GET WORKER_WAKE_URL` (the bot's `/health`) from a background thread: no body, no cookies, no ids, 1 second timeout, failures ignored, at most one ping in flight. Every `GET /health` on the bot makes the worker poll at once (never more than once a second); otherwise it polls every 5 seconds. Render's own health checks hit `/health` too, so while the bot is awake the worker may poll up to once a second, not only every 5 seconds (each poll is one small query).
 - **While the bot service sleeps** (15 minutes without traffic), jobs and timers wait. The site's ping wakes it (about a minute), and so does any Telegram update. Timers (C4/C5) run only while it is awake; on staging that is acceptable: the rules count days from stored timestamps, so a late run closes nothing early (a request already past 30 days is closed without the late reminder). While the bot is awake the worker queries the database every 5 seconds, so Neon's compute does not suspend then; it counts against Neon's 100 compute hours only while the bot service is awake.
-- **Production (week 12 VPS) and locally:** the worker is its own process (compose service `worker`, `docker compose --profile worker up`, or `uv run python -m app.worker`); leave `RUN_WORKER` and `WORKER_WAKE_URL` empty there.
+- **Production (VPS) and locally:** the worker is its own process (compose service `worker` in `compose.prod.yml`; locally `docker compose --profile worker up` or `uv run python -m app.worker`); `RUN_WORKER` and `WORKER_WAKE_URL` stay empty (compose.prod.yml forces them empty).
 - **Check it works:** create a request on staging, then in the Neon SQL Editor `SELECT kind, attempts, done_at, failed_at, last_error FROM jobs ORDER BY id DESC LIMIT 10;` shows the `new_request` job with `done_at` set within seconds (or about a minute when the bot was asleep). The bot service log shows `worker started` after each deploy.
 
-Coming next:
-
-| Name | Needed from | Secret |
-|---|---|---|
-| key for the blocklist hash (R-018; name defined in the PR that implements it) | import tool, weeks 10–11 | yes |
-| email provider key | before launch (PRODUCT_RULES A4) | yes |
+The blocklist key is `BLOCKLIST_SECRET` (week 10); the email provider is configured by the `SMTP_*` settings (week 12, production only; staging keeps the log sender).
 
 Changing a variable restarts the service. Sessions do not depend on `SECRET_KEY`: they are random IDs stored hashed in Postgres (R-011, R-019), so changing it signs nobody out. Keep it stable anyway, because later features may key hashes with it (for example the re-import blocklist, R-018). To sign everyone out, delete the rows in `auth_sessions`.
+
+## Production (VPS)
+
+Built in week 12 (spec `docs/superpowers/specs/2026-12-03-week-12-audit-prod-backups-launch-design.md`, decisions R-031). How to set it up and run it, step by step: `docs/LAUNCH.md` (Russian). This section describes what is built.
+
+### Layout
+
+One Hetzner Cloud VPS (CX22, Germany, Ubuntu 24.04, IPv4 + IPv6), Docker 27 or later, the repository checked out in `~/ustoiman` of the user `ustoiman`. `compose.prod.yml` (project name `ustoiman`) runs:
+
+| Service | Image | Role |
+|---|---|---|
+| `caddy` | `caddy:2.10.2-alpine` | the only service with published ports (80, 443, 443/udp). Automatic HTTPS for `{$SITE_DOMAIN}`, HSTS, zstd/gzip, timeouts (`read_header 10s`, `read_body 5m`, `idle 2m`), body caps (1 MB everywhere except the upload paths `/master/*`, `/requests/*`, `/admin/imports*`, which get 110 MB; the app's per-route caps are the exact limits), a year's cache for `/static/*?v=`. `/telegram/webhook` goes to `bot:8000`, everything else to `web:8000`. No access log, no `trusted_proxies` |
+| `web` | `ustoiman-app:latest`, built on the VPS with `APP_COMMIT` | the site (uvicorn, `--no-access-log`, keep-alive 65 s, `--limit-concurrency 200`); `RUN_MIGRATIONS=0`, `RUN_SEED=0` |
+| `bot` | same image | `python -m app.bot`, webhook `https://$SITE_DOMAIN/telegram/webhook`, registered on every start |
+| `worker` | same image | `python -m app.worker`; no healthcheck, `stop_grace_period: 30s` |
+| `db` | `postgres:16-alpine` | volume `db-data`; gets only the three `POSTGRES_*` variables; no published port |
+| `backup` | `ustoiman-backup:latest` (`deploy/backup/Dockerfile`: `postgres:16-bookworm` + `age` + `python3-boto3`) | `deploy/backup-loop.sh`: one backup every night at 03:00 Asia/Dushanbe (22:00 UTC); also the pre-deploy backup |
+
+- Every service: `restart: unless-stopped`; Docker's `local` log driver, `max-size 10m`, `max-file 5` (at most 50 MB per container, on the VPS disk). With the access logs off they hold app messages only (R-031 softens BRIEF §7 here).
+- Volumes: `db-data`, `caddy-data` (certificates), `caddy-config`.
+- One network `internal` with fixed subnets `172.30.0.0/24` and `fd00:30::/64` and `enable_ipv6: true`, so IPv6 visitors reach Caddy with their own address (Docker 27+ has ip6tables on by default).
+
+### Domain and settings
+
+- `SITE_DOMAIN` in `.env.prod` is the only place the domain is written. compose builds from it `SITE_URL=https://$SITE_DOMAIN`, `ALLOWED_HOSTS=["$SITE_DOMAIN"]`, the Caddy site address and the bot's webhook URL. The media address is `R2_PUBLIC_URL` (`https://media.ustoiman.tj`), which also feeds the CSP `img-src`.
+- `.env.prod` (on the VPS only, mode 600; template `.env.prod.example`) is read by `web`, `bot` and `worker` as `env_file`. compose adds `APP_ENV=production`, `DATABASE_URL` (built from the `POSTGRES_*` values), `CLIENT_IP_HEADER=""`, empty `RUN_WORKER` and `WORKER_WAKE_URL`.
+- Least privilege (R-021): `web` gets empty `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`; `bot` and `worker` get empty `BLOCKLIST_SECRET`, `GOOGLE_CLIENT_SECRET` and `R2_*` with `UPLOADS_ENABLED=false`; `bot` also gets empty `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`; `backup` gets only the PG login, `AGE_RECIPIENT` and `BACKUP_*`, never `.env.prod`.
+- `BACKUP_*` and `AGE_RECIPIENT` are interpolated with `${VAR:?}`: every compose command, `deploy.sh` included, refuses to run until backups are configured.
+- Secrets are generated with `openssl rand -hex 32`. `POSTGRES_PASSWORD` must be hex (it goes into a URL).
+
+### Client IP and proxies
+
+- Visitors connect straight to Caddy: the Cloudflare records for the site are **DNS only** (grey cloud), as R-019 requires.
+- Caddy has no `trusted_proxies`, so it replaces any `X-Forwarded-For` from the internet with the real address. `web` trusts the header only from the internal network: `FORWARDED_ALLOW_IPS=172.30.0.0/24,fd00:30::/64` (a test keeps it equal to the network's subnets). The scheme comes through as https, so the Google `redirect_uri` is https.
+- `CLIENT_IP_HEADER` stays empty. Production refuses to start with it set unless `TRUST_CLIENT_IP_HEADER=1` (only for a proxy that overwrites the header).
+- Live checks after the first deploy (LAUNCH.md 10.3): 31 requests to `/auth/google/start` with forged `X-Forwarded-For` values get a 429; an IPv6 visitor's address shows in `netstat` inside the `caddy` container.
+
+### Startup checks (`APP_ENV=production`)
+
+Every process (`Settings` validation) refuses to start when: `SITE_URL` is not https or is local; `SECRET_KEY` is shorter than 32 bytes or the example value; `ALLOWED_HOSTS` is empty, has `*` or lacks the `SITE_URL` host; `CLIENT_IP_HEADER` is set without the opt-in; uploads are on without all five `R2_*`; `SMTP_HOST` is set without `EMAIL_FROM`. In any environment, `APP_ENV=development` (also the default) with a public https `SITE_URL` is refused, so a production `.env` without `APP_ENV` fails closed (a dev server behind an https tunnel needs `APP_ENV=staging`).
+
+Per service (`Settings.startup_problem(service)`): `web` needs `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`, `ADMIN_CODE_SECRET` and `BLOCKLIST_SECRET`; `worker` needs the SMTP four and `ADMIN_CODE_SECRET`; `bot` needs nothing extra (with `RUN_WORKER=1` what the worker needs). The message names the variables, never the values.
+
+### Email
+
+`SmtpEmailSender` (standard library `smtplib`, STARTTLS required or implicit TLS, 10 s timeout) whenever `SMTP_HOST` is set, in any environment. Provider: Brevo (`smtp-relay.brevo.com:587`, starttls), domain `ustoiman.tj` authenticated with SPF, DKIM and DMARC in Cloudflare DNS; `EMAIL_FROM=UstoiMan <no-reply@ustoiman.tj>`, optional `EMAIL_REPLY_TO`. Page emails (sign-up, confirmation, reset) go out after the response (`BackgroundTasks`), so a slow SMTP server never delays a page and the timing never tells whether an account exists; notification emails go through worker jobs. Errors are logged by type only. Without `SMTP_HOST`, staging and development log the email instead.
+
+### Deploy (`deploy/deploy.sh`)
+
+Built on the VPS from git, no registry. In order: `set -euo pipefail` → `git pull --ff-only` → `docker compose build --pull` with `APP_COMMIT=$(git rev-parse --short HEAD)` → backup (`run --rm --no-deps backup backup.sh`; skipped only when `db` is not running, i.e. the first deploy) → one-off `alembic upgrade head`, `python -m app.seed`, `python -m app.cli search rebuild` on the new image → `up -d --remove-orphans` → up to 60 s of `/health/ready` inside `web`. A failure before the switch restarts nothing: the old containers keep serving. The Caddy and Postgres images are not pulled by the script (LAUNCH.md 13.3). Rollback: LAUNCH.md 13.4 (revert the PR and deploy; in a hurry, build the previous commit by hand; `deploy.sh` cannot roll back because it pulls first).
+
+### Backups and restore
+
+- `deploy/backup.sh`: `pg_dump -Fc | age -r $AGE_RECIPIENT` (plain dump never on disk), upload to `s3://$BACKUP_BUCKET/db/ustoiman-YYYYMMDD-HHMMSS.dump.age` (UTC), size check, then prune backups older than 14 days by the date in the key, never the newest, never keys of another shape.
+- Bucket: R2, EU jurisdiction, endpoint `https://<account id>.eu.r2.cloudflarestorage.com`, token "Object Read & Write" on that bucket only (R2 has no write-only token; pruning needs list and delete). Postgres only; photos rely on R2's durability (R-031, `docs/SECURITY_AUDIT.md` residual risks).
+- The private age key exists only on the owner's machine. `deploy/restore.sh [--force] <key|latest> <target-db-url>` runs there in the backup image, reads the key from `AGE_IDENTITY_FILE`, refuses a non-empty target without `--force`, checks the decrypted file with `pg_restore --list` and restores in one transaction.
+- Health: after a failed night the `backup` container is `unhealthy` until the next good night; there is no alert yet (followup).
+- Tested locally against MinIO (LAUNCH.md section 15). The owner's restore test on real R2 after the first production backup is mandatory (LAUNCH.md section 12).
+
+### Production secrets
+
+| Name | Where | Rotate |
+|---|---|---|
+| `POSTGRES_PASSWORD` | `.env.prod` | `ALTER ROLE` in `db`, then `.env.prod`, then `deploy.sh` |
+| `SECRET_KEY`, `ADMIN_CODE_SECRET` | `.env.prod` | new value, `deploy.sh` |
+| `BLOCKLIST_SECRET` | `.env.prod` | **never** (see "CSV import") |
+| `GOOGLE_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `SMTP_PASSWORD` (Brevo SMTP key), `R2_*`, `BACKUP_*`, `SENTRY_DSN` | `.env.prod` | at the provider, then `.env.prod`, then `deploy.sh` |
+| age private key | owner's machine only (two offline copies) | a new key pair only encrypts new backups; keep the old key until its backups are pruned (14 days) |
+
+A full copy of `.env.prod` lives in the owner's password manager.
 
 ## Sentry (error monitoring)
 
 - Organisation `ustoiman`, **EU region** (data stays in Sentry's EU data centre), free plan (PRODUCT_RULES A3, R-024). Set up by the owner 2026-11-23.
-- On only when `SENTRY_DSN` is set; both services use it, told apart by the `component` tag (`web` or `bot`) and `server_name`. `environment` is `APP_ENV`, `release` is `RENDER_GIT_COMMIT` (or `SENTRY_RELEASE`).
+- On only when `SENTRY_DSN` is set; both services use it, told apart by the `component` tag (`web` or `bot`) and `server_name`. `environment` is `APP_ENV`, `release` is `RENDER_GIT_COMMIT` (or `SENTRY_RELEASE`). On the VPS neither is set, so production events have no release yet (followup: fall back to `APP_COMMIT`). Use a separate Sentry project (DSN) for production.
 - **What is sent:** unhandled exceptions (type, stack trace with source lines, a redacted message), `ERROR` log lines as events, the last 30 `INFO`+ log lines as breadcrumbs (redacted), SQL statement breadcrumbs (the statement text only, never the bound values), outgoing HTTP request breadcrumbs (URL without the query string, token-like path parts redacted), the request method and URL path, runtime and OS versions.
 - **What is never sent** (removed in `app/core/monitoring.py` before anything leaves the process): request bodies, cookies, headers and query strings; user IDs, emails and IP addresses; access-log lines (`uvicorn.access`, `aiohttp.access` are not recorded at all); local variables; `extra` and other contexts; SQL bound values (the engine runs with `hide_parameters=True`, and `[parameters: ...]` and psycopg `DETAIL:` lines are cut from messages); outgoing `sentry-trace`/`baggage` headers (`trace_propagation_targets=[]`); in messages: query strings, IPv4/IPv6 addresses, email addresses, phone numbers, 32+ character tokens and the value of every secret setting (`SECRET_KEY`, `ADMIN_CODE_SECRET`, bot token, webhook secret, R2 keys, Google secret, the DSN, the database password) inside messages; the sign-in token in `/auth/telegram/...`; botocore and urllib3 breadcrumbs. No performance tracing or profiling.
 - **Not reported:** expected answers (404 and other 4xx, CSRF failures, rate limits).

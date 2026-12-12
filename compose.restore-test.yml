@@ -1,4 +1,4 @@
-# Local restore test (docs/LAUNCH-restore-test.md): the real deploy/backup.sh and
+# Local restore test (docs/LAUNCH.md, section 15 «Проверка восстановления»): the real deploy/backup.sh and
 # deploy/restore.sh against MinIO as an S3 stand-in for R2, a seeded source database and an
 # empty target database. Nothing here touches the development or production volumes: the
 # databases and MinIO live in tmpfs and vanish with `down`. The credentials below are throwaway
@@ -25,7 +25,7 @@ x-test-db: &test-db
 services:
   # MinIO no longer publishes images on Docker Hub; this is Chainguard's MinIO build
   # (RELEASE.2026-11-23), pinned by digest. It has no shell tools for a healthcheck, so the
-  # bucket step of the test (docs/LAUNCH-restore-test.md) retries until MinIO answers.
+  # bucket step of the test (docs/LAUNCH.md, section 15) retries until MinIO answers.
   minio:
     image: cgr.dev/chainguard/minio@sha256:8cde9032435b9e5c99e2b19a72307e42ee733c8f7e00c918752a146564acae0e
     command: ["server", "/data"]

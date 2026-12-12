@@ -70,7 +70,7 @@ main() {
   "${compose[@]}" up -d --remove-orphans || die "starting the new containers failed. Check: ${compose[*]} ps"
 
   step "health check"
-  wait_ready || die "the site did not pass /health/ready within 60 seconds. Check: ${compose[*]} logs --tail 100 web. Roll back: git checkout $previous && ./deploy/deploy.sh (docs/LAUNCH.md)."
+  wait_ready || die "the site did not pass /health/ready within 60 seconds. Check: ${compose[*]} logs --tail 100 web. Roll back to $previous: docs/LAUNCH.md, section 13.4 (deploy.sh itself cannot roll back: it pulls first)."
 
   step "done: $APP_COMMIT is live (was $previous)"
 }

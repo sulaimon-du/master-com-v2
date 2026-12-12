@@ -106,18 +106,56 @@ def test_the_privacy_policy_covers_the_spec_sections(web: TestClient) -> None:
         "Cookie и сессии",
         "нет рекламных",
         "Sentry",
-        "Серверы сайта и база данных находятся в Евросоюзе (Германия)",
-        "Cloudflare R2",
-        "Резервные копии базы хранятся не дольше 14 дней",
         "Жалобы, которые вы отправили, и описания ваших заявок остаются",
         "Вопрос, заданный без входа на сайт, хранится вместе с email",
         'href="/account/delete"',
         "попросим вас принять новую версию",
     ):
         assert needle in html, needle
-    # Facts that hold for staging and for the week 12 VPS alike (review I1): no provider names.
-    for gone in ("Neon", "Render", "Франкфурт"):
+    # Staging providers never appear: the text describes production (week 12 Task 5).
+    for gone in ("Neon", "Render", "Франкфурт", "Евросоюзе (Германия)"):
         assert gone not in html, gone
+
+
+def section(html: str, anchor: str) -> str:
+    """The text of one numbered section of the privacy policy."""
+    found = re.search(rf'<section aria-labelledby="{anchor}">(.*?)</section>', html, re.S)
+    assert found is not None, anchor
+    return found.group(1)
+
+
+def test_privacy_section_6_names_the_production_hosting(web: TestClient) -> None:
+    where = section(web.get("/privacy").text, "p-where")
+    for needle in (
+        "Hetzner в Германии (Евросоюз)",
+        "база данных (PostgreSQL) работают на сервере",
+        "Cloudflare R2 в Евросоюзе",
+        "media.ustoiman.tj",
+        "каждую ночь, шифруются",
+        "Ключ для их расшифровки есть только у владельца сервиса",
+        "почтовый сервис Brevo (компания из Евросоюза)",
+        "адрес получателя и текст письма",
+        "Журнала посещений нет",
+        "(Hetzner, Cloudflare, Brevo)",
+    ):
+        assert needle in where, needle
+
+
+def test_privacy_section_7_keeps_encrypted_backups_14_days_in_r2_eu(web: TestClient) -> None:
+    retention = section(web.get("/privacy").text, "p-retention")
+    for needle in (
+        "Зашифрованные резервные копии базы хранятся в Cloudflare R2 (Евросоюз) не дольше 14 дней",
+        "старые записи стираются автоматически",
+        "Brevo",
+    ):
+        assert needle in retention, needle
+    # The section 2 line no longer promises an access log that does not exist.
+    assert "адрес открытой страницы" not in web.get("/privacy").text
+
+
+@pytest.mark.parametrize("path", ["/privacy", "/terms"])
+def test_the_launch_edition_date_is_shown(web: TestClient, path: str) -> None:
+    assert "Редакция от 3 декабря 2026 г." in web.get(path).text
 
 
 @pytest.mark.parametrize("path", ["/privacy", "/terms"])
@@ -239,12 +277,15 @@ def test_the_pages_open_for_a_user_who_has_not_accepted(
 
 
 @pytest.mark.terms_unaccepted
-def test_the_new_version_asks_again_a_user_who_accepted_the_placeholder(
-    web: TestClient, db: Session
+@pytest.mark.parametrize("accepted", ["2026-11", "2026-12"])
+def test_the_new_version_asks_again_a_user_who_accepted_an_older_text(
+    web: TestClient, db: Session, accepted: str
 ) -> None:
-    assert consent.TERMS_VERSION == "2026-12"
+    # "2026-11": the week 11 placeholder pages; "2026-12": the drafts before the production
+    # rewrite of privacy §6-7 (week 12 Task 5).
+    assert consent.TERMS_VERSION == "2026-12-launch"
     user = fs.user(db)
-    user.terms_version = "2026-11"  # accepted the week 11 placeholder pages
+    user.terms_version = accepted
     user.terms_accepted_at = utcnow()
     db.flush()
     assert consent.needs_acceptance(user)
