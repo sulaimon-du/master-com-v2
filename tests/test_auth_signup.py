@@ -59,6 +59,44 @@ def test_weak_password_and_bad_email_are_refused(client: TestClient, outbox) -> 
     assert outbox.sent == []
 
 
+@pytest.mark.parametrize(
+    "email",
+    ["имя@почта.tj", "ana@почта.tj", "имя@mail.tj", '"ana"@mail.tj'],
+)
+@pytest.mark.parametrize(
+    ("lang", "message"),
+    [("ru", "пишется латиницей"), ("tg", "бо ҳарфҳои лотинӣ")],
+)
+def test_an_address_the_sender_refuses_is_refused_with_a_friendly_message(
+    client: TestClient, outbox, email: str, lang: str, message: str
+) -> None:
+    """Review M7: the same ASCII rule as the SMTP sender, so no account waits for an email that
+    can never be sent. Registration, resend and forgot-password all say so."""
+    client.cookies.set("mc_lang", lang)
+    for response in (
+        _register(client, email=email),
+        post(client, "/confirm/resend", {"email": email}),
+        post(client, "/password/forgot", {"email": email}),
+    ):
+        assert response.status_code == 422
+        assert message in response.text
+    assert outbox.sent == []
+    with get_sessionmaker()() as db:
+        assert db.scalar(select(User).where(User.email == email.lower())) is None
+
+
+def test_the_signup_rule_is_the_senders_rule() -> None:
+    from app.core.config import mailbox_address
+    from app.schemas.auth import MailableEmailForm
+
+    for email in ("ana.b+tag@mail.example.tj", "o'neil@example.com", "x@xn--80a1acny.tj"):
+        assert MailableEmailForm(email=email).email == email
+        assert mailbox_address(email) == email
+    # A plain bad address keeps the plain message.
+    with pytest.raises(ValueError):
+        MailableEmailForm(email="not-an-email")
+
+
 def test_confirmation_link_works_once_and_signs_the_owner_in(client: TestClient, outbox) -> None:
     _register(client)
     token = link_from(outbox)

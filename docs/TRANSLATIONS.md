@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1075 texts, 979 drafts to check.**
+**1076 texts, 980 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -1080,6 +1080,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `validation.bio` | Не больше 1000 символов. | На зиёда аз 1000 аломат. | draft |
 | `validation.display_name` | Укажите имя, до 80 символов. | Ном нависед, то 80 аломат. | draft |
 | `validation.email` | Проверьте адрес почты. | Суроғаи почтаро санҷед. | approved |
+| `validation.email_latin` | Адрес почты пишется латиницей, например name@mail.tj: на адрес с другими буквами письмо не дойдёт. | Суроғаи почта бо ҳарфҳои лотинӣ навишта мешавад, масалан name@mail.tj: ба суроға бо ҳарфҳои дигар мактуб намерасад. | draft |
 | `validation.experience_years` | Опыт: от 0 до 60 лет. | Таҷриба: аз 0 то 60 сол. | draft |
 | `validation.headline` | Не больше 80 символов. | На зиёда аз 80 аломат. | draft |
 | `validation.name` | Укажите имя, до 80 символов. | Номро нависед, то 80 аломат. | approved |

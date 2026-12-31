@@ -1,7 +1,10 @@
 """Helpers shared by the auth tests."""
 
+import json
 import re
+from urllib.parse import urlsplit
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.core.db import get_sessionmaker
@@ -63,3 +66,36 @@ def link_from(outbox) -> str:  # type: ignore[no-untyped-def]
     match = TOKEN_RE.search(outbox.sent[-1].body)
     assert match is not None, outbox.sent[-1].body
     return match.group(1)
+
+
+def production_env(
+    monkeypatch: pytest.MonkeyPatch, site: str = "https://ustoi.example", **extra: str
+) -> None:
+    """Fake values for everything a production site process needs (week 12 startup checks), so
+    a test can build production `Settings` and `create_app`. `extra` overrides or adds; the
+    SMTP port is closed, so a real send fails at once (and is only logged)."""
+    from app.core.config import get_settings
+
+    host = urlsplit(site).hostname
+    env = {
+        "APP_ENV": "production",
+        "SITE_URL": site,
+        "ALLOWED_HOSTS": json.dumps([host, "testserver", "localhost"]),
+        "CLIENT_IP_HEADER": "",
+        "SMTP_HOST": "127.0.0.1",
+        "SMTP_PORT": "9",
+        "SMTP_USER": "smtp-user",
+        "SMTP_PASSWORD": "smtp-test-password",
+        "EMAIL_FROM": "UstoiMan <no-reply@ustoi.example>",
+        # Production storage fails closed without R2 (review C1). Fake values: building the
+        # client opens no connection, and these tests never store or delete a file.
+        "R2_ENDPOINT": "https://0123456789abcdef.r2.cloudflarestorage.com",
+        "R2_ACCESS_KEY_ID": "r2-test-access-key",
+        "R2_SECRET_ACCESS_KEY": "r2-test-secret-key",
+        "R2_BUCKET": "ustoi-test-media",
+        "R2_PUBLIC_URL": "https://media.ustoi.example",
+        **extra,
+    }
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    get_settings.cache_clear()

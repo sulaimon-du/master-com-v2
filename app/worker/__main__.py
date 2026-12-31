@@ -11,6 +11,9 @@ from app.worker.loop import run_loop
 
 def main() -> None:
     settings = get_settings()
+    problem = settings.startup_problem("worker")
+    if problem:
+        raise SystemExit(problem)
     logging.basicConfig(
         level=settings.log_level,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",

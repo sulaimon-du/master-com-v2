@@ -1,7 +1,8 @@
 """Where uploaded images live. Keys are generated here and never contain user input.
 
 Local disk is used in development and tests; Cloudflare R2 (S3 API) is used when all R2 settings
-are present (spec 2026-11-23 §D8), so photos survive deploys on staging and production.
+are present (spec 2026-11-23 §D8), so photos survive deploys on staging and production. In
+production there is no local fallback: without R2 `get_storage()` raises.
 """
 
 import os
@@ -36,6 +37,12 @@ def cache_control(key: str) -> str:
 
 class StorageError(Exception):
     """The storage backend failed. Carries no backend detail; callers show a friendly error."""
+
+
+class StorageNotConfigured(RuntimeError):
+    """Production without R2 (review C1). Not a `StorageError` on purpose: no caller may catch
+    it as "try again later" and carry on, because a delete on a local disk that holds none of
+    the files would "succeed" and leave the photos public in R2 forever."""
 
 
 class Storage(Protocol):
@@ -143,6 +150,13 @@ def get_storage() -> Storage:
     if settings.r2_enabled:
         assert settings.r2_bucket is not None and settings.r2_public_url is not None  # noqa: S101
         return R2Storage(make_r2_client(settings), settings.r2_bucket, settings.r2_public_url)
+    # Fail closed: production has no local media disk (startup_problem also refuses to start the
+    # site and the worker without R2). Development, tests and staging keep the local disk.
+    if settings.app_env == "production":
+        raise StorageNotConfigured(
+            "APP_ENV=production but R2 is not configured; missing: "
+            + ", ".join(settings.r2_missing)
+        )
     return LocalDiskStorage(settings.media_root)
 
 

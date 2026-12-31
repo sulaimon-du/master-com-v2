@@ -22,7 +22,7 @@ from app.models.auth import AuthSession
 from app.models.user import User
 from app.services import admin_auth, auth, jobs, notifications, rate_limit, telegram_send
 from app.web.robots import robots_txt
-from tests.support import PASSWORD, csrf_token, make_user, post, sign_in
+from tests.support import PASSWORD, csrf_token, make_user, post, production_env, sign_in
 
 pytestmark = pytest.mark.usefixtures("clean_auth")
 
@@ -249,10 +249,7 @@ def test_admin_responses_carry_noindex_in_production(monkeypatch) -> None:  # ty
     from app.core.security_headers import SecurityHeadersMiddleware
     from app.main import create_app
 
-    monkeypatch.setenv("APP_ENV", "production")
-    monkeypatch.setenv("SECRET_KEY", "x" * 40)
-    monkeypatch.setenv("SITE_URL", "https://ustoiman.example")
-    get_settings.cache_clear()
+    production_env(monkeypatch, site="https://ustoiman.example", SECRET_KEY="x" * 40)
     app = create_app(get_settings())
     assert any(m.cls is SecurityHeadersMiddleware for m in app.user_middleware)
     client = TestClient(app, base_url="http://localhost")

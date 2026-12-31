@@ -53,6 +53,10 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+    # Production refuses to start without what the site needs (SMTP, secrets), naming them.
+    problem = settings.startup_problem("web")
+    if problem:
+        raise RuntimeError(problem)
     logging.basicConfig(
         level=settings.log_level,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",

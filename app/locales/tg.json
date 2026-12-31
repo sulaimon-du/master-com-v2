@@ -77,6 +77,7 @@
   "error.not_found": "Саҳифа ёфт нашуд.",
   "validation.name": "Номро нависед, то 80 аломат.",
   "validation.email": "Суроғаи почтаро санҷед.",
+  "validation.email_latin": "Суроғаи почта бо ҳарфҳои лотинӣ навишта мешавад, масалан name@mail.tj: ба суроға бо ҳарфҳои дигар мактуб намерасад.",
   "validation.password": "Рамз: аз 10 то 128 аломат.",
   "validation.password_required": "Рамзро ворид кунед.",
   "email.confirm.subject": "Почтаро тасдиқ кунед: UstoiMan",
