@@ -6,7 +6,7 @@
 {% block content %}
 <section class="mx-auto grid w-full max-w-md grid-cols-1 gap-8 lg:max-w-none lg:grid-cols-2 lg:items-stretch lg:gap-14">
   {#- A photo beside the form on computers only: phones do not load it (lazy and not shown). #}
-  <img src="{{ '/static/img/signin.webp' | versioned }}" alt="" width="1000" height="953" loading="lazy" class="hidden h-full min-h-[36rem] w-full rounded-card bg-surface-2 object-cover lg:block">
+  <img src="{{ '/static/img/signin.webp' | versioned }}" alt="" width="1000" height="1116" loading="lazy" class="hidden h-full min-h-[36rem] w-full rounded-card bg-surface-2 object-cover lg:block">
   <div class="grid w-full max-w-sm grid-cols-1 content-center gap-3.5 max-lg:max-w-none lg:mx-auto">
     <h1 class="mb-1.5">{{ t('signin.title') }}</h1>
     {% if notice %}<p role="status" class="notice{{ '' if notice == 'account.delete.reauth' else ' notice-ok' }}">{{ t(notice) }}</p>{% endif %}

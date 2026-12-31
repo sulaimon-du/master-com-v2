@@ -87,6 +87,7 @@ class RequestDetail(BaseModel):
     client_id: int
     client_name: str | None
     status: str
+    close_reason: str | None
     description: str
     created_at: datetime
     hidden: bool

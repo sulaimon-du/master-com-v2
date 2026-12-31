@@ -680,6 +680,7 @@ def request_detail(db: Session, request_id: int) -> RequestDetail | None:
         client_id=request.client_id,
         client_name=_display(db.get(User, request.client_id)) or None,
         status=request.status,
+        close_reason=request.close_reason,
         description=request.description,
         created_at=request.created_at,
         hidden=request.hidden_at is not None,

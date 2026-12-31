@@ -552,6 +552,9 @@ def _choose_page(
         cards = requests.responses_for_client(db, user, request_id)
         card = next((c for c in cards if c.response_id == response_id and c.choosable), None)
         if card is None:
+            view = requests.request_for_client(db, user, request_id, lang=current_lang(request))
+            if view.status != "open":  # chosen or closed by now: "back" of the browser leads here
+                return see_other(request_url(request_id))
             gone = _err("response_gone")
             return _detail_page(request, db, user, request_id, status=409, error=gone)
     except RequestError:

@@ -490,6 +490,14 @@ def test_request_detail_never_shows_the_address(web: TestClient, db: Session, ad
     assert "Секретная" not in r.text
 
 
+def test_request_detail_says_why_it_was_closed(web: TestClient, db: Session, admin: User) -> None:
+    """Clients read one word, «Закрыта»; a moderator needs the reason too (R-040)."""
+    request = a_request(db)
+    request.status, request.close_reason = "cancelled", "client_cancelled"
+    db.flush()
+    assert "Опубликована по ошибке" in web.get(f"/admin/requests/{request.id}").text
+
+
 # --- fix round 1 ------------------------------------------------------------------------------
 
 

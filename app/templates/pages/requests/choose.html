@@ -1,32 +1,31 @@
 {% extends "base.html" %}
 {% import "partials/icons.html" as ic %}
 {% import "partials/avatar.html" as av %}
-{% import "partials/portfolio_forms.html" as pf with context %}
 {% import "partials/request_facts.html" as rq with context %}
 {% block title %}{{ t('requests.choose_title') }} · {{ app_name }}{% endblock %}
 {% block content %}
 {# The last question before a master is chosen: who, and which phone they will see. #}
-<section class="mx-auto grid max-w-xl gap-5">
+<section class="mx-auto grid w-full max-w-xl grid-cols-1 gap-5">
   {{ ic.back(url_for('request_detail', request_id=request_id).path, t('chat.back')) }}
   <h1>{{ t('requests.choose_title') }}</h1>
-  <div class="card grid gap-3">
+  <div class="card grid grid-cols-1 gap-3">
     <div class="flex items-center gap-3">
       {{ av.avatar(card.avatar_url, card.display_name, 'size-14') }}
       <div class="grid min-w-0 gap-0.5">
-        <strong class="break-words">{{ card.display_name }}</strong>
-        {% if card.headline %}<span class="text-sm break-words text-muted">{{ card.headline }}</span>{% endif %}
+        <strong class="wrap-anywhere">{{ card.display_name }}</strong>
+        {% if card.headline %}<span class="text-sm wrap-anywhere text-muted">{{ card.headline }}</span>{% endif %}
       </div>
     </div>
-    {% if card.message %}<p class="break-words whitespace-pre-line">{{ card.message }}</p>{% endif %}
+    {% if card.message %}<p class="wrap-anywhere whitespace-pre-line">{{ card.message }}</p>{% endif %}
     {% if card.price_amount is not none %}<p class="icon-line text-sm">{{ ic.icon('budget', 'size-5') }}<span>{{ t('requests.their_price') }}: {{ rq.money(card.price_amount, card.price_unit) }}</span></p>{% endif %}
   </div>
-  {{ pf.error_notice(error) }}
+  {% if error %}<p id="phone-error" role="alert" class="notice notice-error">{{ t(error) }}</p>{% endif %}
   <form method="post" action="{{ url_for('request_choose', request_id=request_id).path }}" class="grid gap-4">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="response_id" value="{{ card.response_id }}">
     <div class="grid gap-1.5">
       <label for="phone" class="font-semibold">{{ t('requests.choose_phone') }}</label>
-      <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" class="input" value="{{ phone }}" aria-describedby="phone-hint"{% if error %} aria-invalid="true"{% endif %}>
+      <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" class="input" value="{{ phone }}" aria-describedby="{% if error %}phone-error {% endif %}phone-hint"{% if error %} aria-invalid="true"{% endif %}>
       <p id="phone-hint" class="text-sm text-muted">{{ t('requests.choose_phone_hint') }}</p>
     </div>
     <p>{{ t('requests.choose_after') }}</p>

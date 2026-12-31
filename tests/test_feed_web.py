@@ -367,6 +367,27 @@ def test_confirmation_of_a_response_that_is_gone(scene: dict) -> None:
         assert r.status_code == 409 and "больше недоступен" in r.text
 
 
+def test_back_after_choosing_shows_the_request_not_a_mistake(scene: dict) -> None:
+    """The browser's "back" opens the confirmation again: the master is chosen by then."""
+    rid = scene["rid"]
+    assert _respond(scene["ali"], rid).status_code == 303
+    resp = _response_id(rid, scene["ali_profile"])
+    path = f"/requests/{rid}/choose/{resp}"
+    form = {"response_id": str(resp), "phone": CLIENT_PHONE}
+    assert _post(scene["ana"], f"/requests/{rid}/choose", form).status_code == 303
+    r = scene["ana"].get(path)
+    assert r.status_code == 303 and r.headers["location"] == f"/requests/{rid}"
+
+
+def test_confirmation_of_a_closed_request_goes_to_the_request(scene: dict) -> None:
+    rid = scene["rid"]
+    assert _respond(scene["ali"], rid).status_code == 303
+    path = f"/requests/{rid}/choose/{_response_id(rid, scene['ali_profile'])}"
+    assert _post(scene["ana"], f"/requests/{rid}/end", {"reason": "closed"}).status_code == 303
+    r = scene["ana"].get(path)
+    assert r.status_code == 303 and r.headers["location"] == f"/requests/{rid}"
+
+
 def test_unpublished_responder_card_has_no_profile_link(scene: dict) -> None:
     rid = scene["rid"]
     assert _respond(scene["ali"], rid).status_code == 303

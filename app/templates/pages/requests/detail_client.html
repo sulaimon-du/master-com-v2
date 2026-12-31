@@ -89,7 +89,7 @@
           {% if r.chosen %}<span class="pill ms-auto">{{ ic.icon('chosen', 'size-4') }}{{ t('requests.chosen') }}</span>{% endif %}
         </div>
         {% if not r.available %}<p class="text-sm text-muted">{{ t('requests.master_unavailable') }}</p>{% endif %}
-        {% if r.message %}<p class="whitespace-pre-line">{{ r.message }}</p>{% endif %}
+        {% if r.message %}<p class="whitespace-pre-line wrap-anywhere">{{ r.message }}</p>{% endif %}
         {% if r.price_amount is not none %}<p class="icon-line text-sm">{{ ic.icon('budget', 'size-5') }}<span>{{ t('requests.their_price') }}: {{ rq.money(r.price_amount, r.price_unit) }}</span></p>{% endif %}
         {% if r.contacts %}
         {{ cl.contacts(r.contacts) }}
