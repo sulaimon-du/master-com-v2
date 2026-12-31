@@ -501,6 +501,16 @@ From the site audit of 2026-12-31, part "broken, fix first". The owner supplied 
 11. **A request without responses tells the truth** (item 5): how many masters have it in their feed now, or that no suitable master is there yet. It does not promise a message when one appears, because the site sends none; the client is notified about a response, as before.
 12. **Words agree with numbers in Russian** (item 9): a text writes the three forms as `{n} {n|год|года|лет}`. Tajik needs no such forms.
 
+## R-035 The frame of the site from the mockups (2027-01-01; the look is approved in R-034 #9, the details below are Claude's)
+First of the five design PRs.
+1. **Phones get a bottom bar**: Главная, Поиск, Заявка, Чаты, Профиль. A master has «Лента» instead of «Заявка», because a master answers requests far more often than they write one; a new request stays one tap away in the account. There is no bar inside a conversation: the message field needs that place.
+2. **«Чаты» is a new page** (`/chats`) with every conversation of the user, as a client and as a master, newest first, and a yellow dot for unread ones. Before, a conversation could be reached only through its request. «Профиль» opens the account; a guest is asked to sign in there.
+3. **The theme can be chosen** in the footer: as on the device (default), light or dark. It is kept in a cookie, `mc_theme`, which the privacy page names together with the language. The edition and `TERMS_VERSION` stay: the cookie only remembers a setting.
+4. **One type scale**: text 14/20, small text 12/16, fields 16 px (iPhones zoom in on smaller ones), main buttons 48 px high and other targets 44 px.
+5. **A master's card is three photos, the name and one line**: trade, place, experience. A rating and completed requests go on a second line once there are any. The headline appears only when the search found the master by it. «Не принимает заказы» is shown as the exception; taking orders is the normal state and is not repeated on every card.
+6. **Icons are one file**, `app/static/icons/ui.svg` (Phosphor, MIT), used through `partials/icons.html`.
+7. **Wording** (audit part 2, item 8): «профиль» instead of «анкета», «проект» instead of «коллекция» (Tajik «лоиҳа»). The terms and the privacy page still say «анкета»; they change together with the rule about prices, so that people accept a new edition once.
+
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); domain `ustoiman.tj` chosen for launch (week 12, not bought yet; one setting, R-031 #10).
 - Visual direction: tentative pick in R-014; final confirmation pending.

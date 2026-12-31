@@ -496,7 +496,8 @@ def test_card_fields(db: Session) -> None:
     assert card.specialties[0] == [("Сантехник", True)]
     assert card.rating == 4.8
     assert card.is_available is True
-    assert len(card.photos) == 4 and all(p.endswith("-t.webp") for p in card.photos)
+    assert len(card.photos) == 3 and all(p.url.endswith("-t.webp") for p in card.photos)
+    assert {p.title for p in card.photos} == {"Работы"}
     assert card.area.startswith("Душанбе — ") and card.area.endswith("+1")
     tg = search.search(db, _q(), lang="tg").items[0]
     assert tg.specialties[0] == [(_spec(db, "santekhnik").name_tg, False)]

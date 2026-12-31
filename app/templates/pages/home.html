@@ -2,7 +2,7 @@
 {% block content %}
 <div class="grid gap-10">
   <section class="grid gap-6" aria-labelledby="home-title">
-    <h1 id="home-title" class="text-5xl sm:text-7xl">{{ t('home.title') }}</h1>
+    <h1 id="home-title" class="text-5xl">{{ t('home.title') }}</h1>
     <p class="max-w-prose text-lg text-muted">{{ t('home.lead') }}</p>
     <form method="get" action="{{ url_for('search_page').path }}" class="card grid gap-4 sm:grid-cols-2" role="search" aria-label="{{ t('home.search_title') }}">
       <div class="grid gap-1.5 sm:col-span-2">

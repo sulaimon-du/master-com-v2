@@ -529,7 +529,7 @@ def test_step_four_goes_on_to_step_five_and_wizard_shows_five_steps(client: Test
     assert r.status_code == 303 and r.headers["location"] == "/master/onboarding/collection"
     page = client.get("/master/onboarding/collection")
     assert page.status_code == 200
-    assert "5. Первая коллекция" in page.text and "1. Основное" in page.text
+    assert "5. Первый проект" in page.text and "1. Основное" in page.text
     assert 'name="photos"' in page.text and 'name="skip"' in page.text
 
 

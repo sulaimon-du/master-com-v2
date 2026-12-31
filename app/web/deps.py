@@ -90,6 +90,7 @@ TERMS_OPEN_ROUTES = frozenset(
         "still_here",
         "signout",
         "set_lang",
+        "set_theme",
         "signin_page",
         "signin_submit",
         "confirm_page",

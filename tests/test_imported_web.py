@@ -75,7 +75,7 @@ def test_a_signed_in_visitor_gets_the_call_button_but_no_number_yet(
 def test_no_respond_chat_or_review_entry_points(web: TestClient, db: Session) -> None:
     profile = imported(db)
     as_user(web, db)
-    html = web.get(f"/m/{profile.slug}").text
+    html = web.get(f"/m/{profile.slug}").text.split("<main")[1].split("</main>")[0]
     assert 'id="reviews"' not in html
     assert "/chat" not in html and "/respond" not in html and "/review" not in html
     assert "Отзывы" not in html

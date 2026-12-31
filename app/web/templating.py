@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -64,10 +65,25 @@ def local_datetime(value: datetime) -> str:
     return value.astimezone(LOCAL_TZ).strftime("%d.%m.%Y %H:%M")
 
 
+def initials(name: str) -> str:
+    """Up to two first letters of a name as it is written: «Рустам Давлатов» is «РД»."""
+    words = [w for w in re.split(r"[^\w]+", name) if w]
+    return "".join(w[0] for w in words[:2]).upper() or "?"
+
+
+templates.env.filters["initials"] = initials
 templates.env.filters["local_date"] = local_date
 templates.env.filters["local_datetime"] = local_datetime
 templates.env.filters["local_month_year"] = local_month_year
 # The contact and privacy email (spec builder answer 5): the footer and the legal pages.
 CONTACT_EMAIL = "dushanbegreen@gmail.com"
 templates.env.globals["contact_email"] = CONTACT_EMAIL
+# The other language's short name in the header, and the three themes with their icons.
+templates.env.globals["lang_short"] = {"ru": "lang.ru_short", "tg": "lang.tg_short"}
+templates.env.globals["lang_name"] = {"ru": "lang.ru", "tg": "lang.tg"}
+templates.env.globals["themes"] = (
+    ("auto", "device", "theme.auto"),
+    ("light", "sun", "theme.light"),
+    ("dark", "moon", "theme.dark"),
+)
 templates.env.globals["review_months"] = {m: f"reviews.month.{m}" for m in range(1, 13)}

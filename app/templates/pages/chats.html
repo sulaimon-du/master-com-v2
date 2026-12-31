@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% import "partials/avatar.html" as av %}
+{% block title %}{{ t('chat.threads_title') }} · {{ app_name }}{% endblock %}
+{% block content %}
+{# Every conversation of the user, as a client and as a master (R-035). #}
+<section class="mx-auto grid max-w-2xl grid-cols-1 gap-4">
+  <h1>{{ t('chat.threads_title') }}</h1>
+  {% if chats %}
+  <ul class="grid grid-cols-1">
+    {% for c in chats %}
+    <li class="border-b border-line">
+      <a class="flex min-h-16 items-center gap-3 py-3 no-underline" href="/requests/{{ c.request_id }}/chat/{{ c.master_id }}">
+        {{ av.avatar(c.avatar_url, c.other_name or t('chat.no_name'), 'size-11') }}
+        <span class="grid min-w-0 flex-1 grid-cols-1 gap-0.5">
+          <span class="flex items-baseline justify-between gap-3">
+            <strong class="truncate font-semibold">{% if c.other_deleted %}{{ t('chat.deleted_user') }}{% else %}{{ c.other_name or t('chat.no_name') }}{% endif %}</strong>
+            <time class="shrink-0 text-xs text-muted" datetime="{{ c.last_message_at.isoformat() }}">{{ c.last_message_at|local_date }}</time>
+          </span>
+          <span class="truncate text-xs text-muted">{{ c.specialties | join(', ') }}</span>
+          <span class="flex items-center gap-2">
+            <span class="min-w-0 flex-1 truncate{% if c.unread %} font-semibold{% endif %}">
+              {%- if c.hidden %}{{ t('chat.hidden') }}
+              {%- else %}{% if c.mine %}{{ t('chat.you') }}: {% endif %}
+              {%- if c.kind == 'photo' %}{{ t('chat.photos_label') }}{% elif c.kind == 'address' %}{{ t('chat.address_label') }}{% else %}{{ c.text }}{% endif %}
+              {%- endif %}</span>
+            {% if c.unread %}<span class="size-2.5 shrink-0 rounded-full border border-line-strong bg-signal" aria-hidden="true"></span><span class="sr-only">{{ t('chat.unread_one') }}</span>{% endif %}
+          </span>
+        </span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="grid justify-items-start gap-3">
+    <p>{{ t('chat.none') }}</p>
+    <p class="text-muted">{{ t('chat.none_text') }}</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

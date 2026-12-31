@@ -48,6 +48,7 @@ from app.models.catalog import Category, SpecialtySynonym
 from app.models.common import REF_SLUG_RE
 from app.models.search import PlaceSynonym
 from app.schemas.search import (
+    CardPhoto,
     MasterCard,
     SearchQuery,
     SearchResult,
@@ -66,7 +67,7 @@ MAX_QUERY = 100
 MAX_WORDS = 6
 MIN_WORD = 2
 CARD_SPECIALTIES = 3
-CARD_PHOTOS = 4
+CARD_PHOTOS = 3
 # Thresholds (spec "left to the builder"; final values recorded in R-025).
 WORD_THRESHOLD = 0.5  # pg_trgm word_similarity of each query word against the document
 # A text that names a trade finds masters of that trade. Others stay only when their own profile
@@ -808,7 +809,12 @@ def _cards(
         ),
     )
     strip = (
-        select(PortfolioCollection.master_id, PortfolioPhoto.thumb_key, position.label("n"))
+        select(
+            PortfolioCollection.master_id,
+            PortfolioCollection.title,
+            PortfolioPhoto.thumb_key,
+            position.label("n"),
+        )
         .join(PortfolioPhoto, PortfolioPhoto.collection_id == PortfolioCollection.id)
         .where(
             PortfolioCollection.master_id.in_(ids),
@@ -819,13 +825,13 @@ def _cards(
         .subquery()
     )
     storage = get_storage()
-    photos: dict[int, list[str]] = defaultdict(list)
-    for master_id, thumb_key in db.execute(
-        select(strip.c.master_id, strip.c.thumb_key)
+    photos: dict[int, list[CardPhoto]] = defaultdict(list)
+    for master_id, title, thumb_key in db.execute(
+        select(strip.c.master_id, strip.c.title, strip.c.thumb_key)
         .where(strip.c.n <= CARD_PHOTOS)
         .order_by(strip.c.master_id, strip.c.n)
     ):
-        photos[master_id].append(storage.url(thumb_key))
+        photos[master_id].append(CardPhoto(url=storage.url(thumb_key), title=title))
 
     cards = []
     for row in rows:
@@ -847,6 +853,7 @@ def _cards(
                 photos=photos[row.master_id],
                 is_available=row.is_available,
                 completed=row.completed_requests_count,
+                experience_years=None if row.unclaimed else row.experience_years,
                 unclaimed=row.unclaimed,
             )
         )
@@ -915,6 +922,7 @@ def _run(
                     MasterProfile.avatar_key,
                     MasterProfile.rating_avg,
                     MasterProfile.completed_requests_count,
+                    MasterProfile.experience_years,
                     MasterSearch.is_available,
                     UNCLAIMED.label("unclaimed"),
                 ).select_from(MasterSearch)

@@ -27,6 +27,18 @@
   --color-signal: #F5C400;
   --color-on-signal: #111111;
 
+  /* Type scale of the mockups (R-035): the interface is 14 px, captions 12, fields 16. The
+     serif is thin, so it starts at 28 px. */
+  --text-xs: .75rem; --text-xs--line-height: 1rem;
+  --text-sm: .875rem; --text-sm--line-height: 1.25rem;
+  --text-base: .875rem; --text-base--line-height: 1.25rem;
+  --text-lg: 1rem; --text-lg--line-height: 1.375rem;
+  --text-xl: 1rem; --text-xl--line-height: 1.25rem;
+  --text-2xl: 1.125rem; --text-2xl--line-height: 1.375rem;
+  --text-3xl: 1.375rem; --text-3xl--line-height: 1.625rem;
+  --text-4xl: clamp(2rem, 1.6rem + 1.6vw, 2.75rem); --text-4xl--line-height: 1;
+  --text-5xl: clamp(2.75rem, 1.4rem + 5.8vw, 5.75rem); --text-5xl--line-height: .95;
+
   --radius-btn: 12px;
   --radius-card: 12px;
 }
@@ -90,11 +102,15 @@
     background: var(--mc-bg);
     color: var(--mc-text);
     font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
     -webkit-font-smoothing: antialiased;
   }
   /* Cormorant is thin at small sizes: use it for large headings only (R-014). */
-  h1, .display { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
-  h2, h3, h4 { font-family: var(--font-sans); font-weight: 650; }
+  h1, .display { font-family: var(--font-display); font-size: var(--text-4xl); line-height: 1; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+  h2, h3, h4 { font-family: var(--font-sans); font-weight: 600; }
+  input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; accent-color: var(--mc-accent); }
+  ::placeholder { color: var(--mc-muted); opacity: 1; }
   :focus-visible { outline: 2px solid var(--mc-accent); outline-offset: 2px; }
   [x-cloak] { display: none !important; }
   mark { background: var(--mc-tint); color: var(--mc-on-tint); border-radius: 2px; padding: 0 .1em; }
@@ -103,17 +119,20 @@
 @layer components {
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
-    min-height: 44px; padding: 0 1rem; border-radius: var(--radius-btn);
-    font-weight: 600; border: 1px solid transparent; cursor: pointer;
+    min-height: 48px; padding: 0 1.125rem; border-radius: var(--radius-btn);
+    font-size: .875rem; line-height: 1.125rem; font-weight: 600; text-align: center; border: 1px solid transparent; cursor: pointer;
   }
   .btn-primary { background: var(--mc-accent); color: var(--mc-on-accent); }
   .btn-primary:hover { background: var(--color-signal); color: var(--color-on-signal); }
+  /* The one main action of a screen area: yellow at rest (R-035). */
+  .btn-accent { background: var(--color-signal); color: var(--color-on-signal); }
+  .btn-accent:hover { background: #FFD633; }
   .btn-secondary { background: var(--mc-surface); color: var(--mc-text); border-color: var(--mc-border-strong); }
   .btn-secondary:hover { background: var(--mc-surface-2); }
   .input {
-    width: 100%; min-height: 44px; padding: .5rem .75rem; border-radius: var(--radius-btn);
+    width: 100%; min-height: 48px; padding: .75rem .875rem; border-radius: var(--radius-btn);
     border: 1px solid var(--mc-border-strong); background: var(--mc-surface); color: var(--mc-text);
-    font: inherit;
+    font: 400 1rem/1.375rem var(--font-sans); /* below 16 px iPhones zoom the page */
   }
   .input[aria-invalid="true"] { border: 2px solid var(--mc-danger); }
   .card { border: 1px solid var(--mc-border); border-radius: var(--radius-card); background: var(--mc-surface); padding: 1rem; }
@@ -122,12 +141,40 @@
   .field-error { color: var(--mc-danger); font-weight: 600; }
   .pill { border: 1px solid var(--mc-border-strong); border-radius: 999px; padding: .25rem .75rem; background: var(--mc-surface); color: var(--mc-muted); }
   .pill-current { background: var(--mc-accent); border-color: var(--mc-accent); color: var(--mc-on-accent); font-weight: 600; }
+  .chip {
+    display: inline-flex; align-items: center; gap: .375rem; min-height: 44px; padding: 0 .875rem;
+    border: 1px solid var(--mc-border-strong); border-radius: 999px; background: var(--mc-surface);
+    color: var(--mc-text); font-weight: 500; white-space: nowrap; text-decoration: none; cursor: pointer;
+  }
+  .chip:hover { background: var(--mc-surface-2); }
+  .chip-on, .chip-on:hover { background: var(--color-signal); border-color: var(--color-signal); color: var(--color-on-signal); font-weight: 600; }
+  /* Header and bottom bar (partials/shell.html). */
+  .nav-link { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; font-weight: 500; text-decoration: none; }
+  .nav-link:hover { color: var(--mc-muted); }
+  .nav-link[aria-current] { font-weight: 600; text-decoration: underline; text-decoration-color: var(--color-signal); text-decoration-thickness: 3px; text-underline-offset: 6px; }
+  .bottom-bar {
+    position: fixed; inset: auto 0 0; z-index: 40; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 4px 8px max(8px, env(safe-area-inset-bottom)); border-top: 1px solid var(--mc-border); background: var(--mc-surface);
+  }
+  .bar-link {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-height: 48px; font-size: .75rem; line-height: 1rem; text-decoration: none; color: var(--mc-muted);
+  }
+  .bar-link[aria-current] { color: var(--mc-text); font-weight: 600; }
+  /* The page ends above the bar, and what the keyboard reaches is scrolled clear of it. */
+  html:has(.bottom-bar) { scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  body:has(.bottom-bar) { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
   .link { color: var(--mc-text); text-decoration: underline; text-underline-offset: 3px; }
   /* The legal texts (/terms, /privacy): long static prose. */
   .legal-text section { display: grid; gap: .75rem; }
   .legal-text h2 { font-size: 1.5rem; line-height: 1.25; }
   .legal-text ul { list-style: disc; padding-left: 1.25rem; display: grid; gap: .375rem; }
   .legal-text a { color: var(--mc-text); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+}
+
+@media (min-width: 48rem) {
+  body:has(.bottom-bar) { padding-bottom: 0; }
+  html:has(.bottom-bar) { scroll-padding-bottom: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -25,6 +25,11 @@ class SearchQuery:
     page: int
 
 
+class CardPhoto(BaseModel):
+    url: str  # the thumbnail
+    title: str  # of the project it belongs to
+
+
 class MasterCard(BaseModel):
     slug: str
     display_name: list[Segment]
@@ -33,7 +38,8 @@ class MasterCard(BaseModel):
     specialties: list[list[Segment]]  # primary first, at most 3
     area: str
     rating: float | None
-    photos: list[str]  # at most 4 thumbnail URLs
+    photos: list[CardPhoto]  # at most 3
+    experience_years: int | None = None
     is_available: bool
     completed: int = 0  # requests finished through the site; shown from the first one
     unclaimed: bool = False  # imported, not yet claimed: shows "not confirmed" (R-015)

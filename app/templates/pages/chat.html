@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% block title %}{{ t('chat.title') }} · {{ app_name }}{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', path='js/chat-poll.js').path | versioned }}" defer></script>{% endblock %}
+{% block bottom_bar %}{% endblock %}
 {% block content %}
 {# One thread between a request's client and a master (spec Part 3). Works without JavaScript:
    every form is a plain POST and the page reloads; chat-poll.js adds polling and HTMX sending. #}
 <section class="mx-auto grid max-w-3xl gap-4">
   <p><a class="link" href="/requests/{{ view.request_id }}">{{ t('chat.back') }}</a></p>
   <h1 class="text-3xl">
-    {%- if view.other_deleted %}{{ t('chat.deleted_user') }}{% else %}{{ view.other_name }}{% endif -%}
+    {%- if view.other_deleted %}{{ t('chat.deleted_user') }}{% else %}{{ view.other_name or t('chat.no_name') }}{% endif -%}
   </h1>
   <p class="text-sm text-muted">{{ t('chat.with_client') if not view.is_client else t('chat.with_master') }}</p>
 

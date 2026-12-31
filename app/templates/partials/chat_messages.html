@@ -6,7 +6,7 @@
 <li data-message-id="{{ m.id }}" class="grid gap-1 {{ 'justify-items-end' if m.mine else 'justify-items-start' }}">
   <div class="card grid max-w-[85%] gap-2 {{ 'bg-surface-2' if m.mine }}">
     <p class="text-sm text-muted">
-      {%- if m.mine %}{{ t('chat.you') }}{% elif m.sender_deleted %}{{ t('chat.deleted_user') }}{% else %}{{ m.sender_name }}{% endif %}
+      {%- if m.mine %}{{ t('chat.you') }}{% elif m.sender_deleted %}{{ t('chat.deleted_user') }}{% else %}{{ m.sender_name or t('chat.no_name') }}{% endif %}
       · <time datetime="{{ m.created_at.isoformat() }}">{{ m.created_at|local_datetime }}</time></p>
     {% if m.hidden %}
     <p class="italic text-muted">{{ t('chat.hidden') }}</p>

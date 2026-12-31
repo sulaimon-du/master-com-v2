@@ -103,7 +103,7 @@
         {% for s in sorts %}<li><a class="pill inline-flex min-h-11 items-center no-underline{% if s.current %} pill-current{% endif %}" href="{{ s.href }}"{% if s.current %} aria-current="true"{% endif %}>{{ t(s.text_key) }}</a></li>{% endfor %}
       </ul>
     </div>
-    <div class="grid gap-4 md:grid-cols-2">
+    <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
       {% for m in result.items %}{{ mc.card(m) }}{% endfor %}
     </div>
     {% if result.pages > 1 %}

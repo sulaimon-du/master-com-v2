@@ -2,7 +2,7 @@ from functools import partial
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import object_session
 
 from app.core.config import Settings, get_settings
@@ -11,7 +11,8 @@ from app.core.security import new_token
 from app.models.master import MasterProfile
 from app.models.user import User
 from app.schemas.account import AccountView
-from app.web.cookies import CSRF, CSRF_MAX_AGE, cookie_name, set_cookie
+from app.services import chat
+from app.web.cookies import CSRF, CSRF_MAX_AGE, THEME, THEMES, cookie_name, set_cookie
 from app.web.deps import current_lang
 from app.web.templating import templates
 
@@ -22,12 +23,19 @@ def _bot_url(settings: Settings, start: str) -> str | None:
     return f"https://t.me/{settings.telegram_bot_username}?start={start}"
 
 
-def _is_master(user: User | None) -> bool:
-    """The user owns a master profile: the header then links to the feed and their responses."""
+def _nav(user: User | None) -> dict[str, bool]:
+    """What the menus depend on: a master has the feed and their responses; "Chats" has a mark
+    while something is unread."""
     db = object_session(user) if user is not None else None
     if user is None or db is None:
-        return False
-    return db.scalar(select(MasterProfile.id).where(MasterProfile.user_id == user.id)) is not None
+        return {"nav_master": False, "nav_unread": False}
+    is_master, unread = db.execute(
+        select(
+            exists().where(MasterProfile.user_id == user.id),
+            chat.any_unread(user),
+        )
+    ).one()
+    return {"nav_master": is_master, "nav_unread": unread}
 
 
 def render(
@@ -43,6 +51,7 @@ def render(
     lang = current_lang(request)
     existing = request.cookies.get(cookie_name(CSRF, settings))
     token = existing or new_token()
+    theme = request.cookies.get(cookie_name(THEME, settings))
     page = {
         "app_name": settings.app_name,
         "lang": lang,
@@ -50,7 +59,8 @@ def render(
         "csrf_token": token,
         # Templates get a view without sensitive fields, never the ORM object.
         "user": AccountView.from_user(user) if user else None,
-        "nav_master": _is_master(user),
+        "theme": theme if theme in THEMES else None,
+        **_nav(user),
         "google_enabled": settings.google_enabled,
         "telegram_enabled": settings.telegram_enabled,
         "telegram_signin_url": _bot_url(settings, "login"),
