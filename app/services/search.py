@@ -188,6 +188,14 @@ _TASK_WORDS = frozenset(
         "хочу",
         "построить",
         "вызвать",
+        "течёт",
+        "течет",
+        "протекает",
+        "сломался",
+        "сломалась",
+        "сломалось",
+        "не",
+        "работает",
         "замена",
         "замену",
         "установка",
@@ -653,12 +661,12 @@ def _named_by_phrase(words: list[str], catalog: _Catalog) -> _Candidate | None:
 
 def _read(words: list[str], catalog: _Catalog) -> list[tuple[list[str], _Candidate | None]]:
     """The text in parts, each with the specialty it names: the whole text («поклеить обои»), or
-    word by word without the words that say nothing about the trade («нужен», «замена»)."""
+    word by word without the words that say nothing about the trade («нужен», «замена»). Nothing
+    is left of «нужен мастер»: it finds everyone."""
     phrase = _named_by_phrase(words, catalog)
     if phrase is not None:
         return [(words, phrase)]
-    telling = [w for w in words if w not in _TASK_WORDS] or words
-    return [([w], catalog.trade(w)) for w in telling]
+    return [([w], catalog.trade(w)) for w in words if w not in _TASK_WORDS]
 
 
 def _text_conditions(words: list[str], catalog: _Catalog) -> list[ColumnElement[bool]]:

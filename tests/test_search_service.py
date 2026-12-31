@@ -700,9 +700,14 @@ def test_the_way_people_describe_a_job_finds_its_trade(db: Session, q: str, slug
     assert _found(db, q) == {master.slug}
 
 
-def test_words_like_need_and_repair_alone_still_search(db: Session) -> None:
+@pytest.mark.parametrize("q", ["починить", "нужен мастер", "найти мастера", "вызвать мастера"])
+def test_a_text_without_a_trade_finds_everyone(db: Session, q: str) -> None:
+    db.execute(text("DELETE FROM master_search"))
+    other = _master(db, "Сами Каримов", specs=("santekhnik",))
     named = _master(db, "Бригада Починить", specs=("elektrik",))
-    assert _found(db, "починить") == {named.slug}
+    assert _found(db, q) == {named.slug, other.slug}
+    if q == "починить":  # whoever says the word comes first
+        assert _slugs(db, q=q)[0] == named.slug
 
 
 # --- an empty result (audit 2026-12-31, P0 3) ---------------------------------------------------
@@ -814,6 +819,19 @@ def test_a_trade_and_a_town_that_sounds_like_a_trade(db: Session) -> None:
         ("собрать кровать", "sborka-mebeli"),
         ("собрать диван", "sborka-mebeli"),
         ("повесить полку", "master-na-chas"),
+        ("течёт кран", "santekhnik"),
+        ("течёт бойлер", "vodonagrevateli"),
+        ("протекает бойлер", "vodonagrevateli"),
+        ("течёт котёл", "kotly"),
+        ("течёт радиатор", "otoplenie"),
+        ("течёт кондиционер", "konditsionery"),
+        ("не работает кондиционер", "konditsionery"),
+        ("сломался замок", "zamki"),
+        ("не открывается дверь", "zamki"),
+        ("ремонт котлов", "kotly"),
+        ("монтаж котлов", "kotly"),
+        ("сделать ремонт", "remont-kvartir"),
+        ("нужен ремонт", "remont-kvartir"),
     ],
 )
 def test_a_job_is_read_as_the_right_trade(db: Session, q: str, slug: str) -> None:
