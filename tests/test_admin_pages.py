@@ -411,7 +411,7 @@ def test_message_detail_hide_and_unhide(web: TestClient, db: Session, admin: Use
     thread = s.thread(db, s.client, s.a_profile)
     words = chat.send_text(db, s.a, thread.id, "Грубое <b>слово</b>")
     s.choose(db, s.a_profile)
-    address = chat.send_address(db, s.client, thread.id)
+    address = chat.send_address(db, s.client, thread.id, "ул. Рудаки 10, кв. 5")
     db.commit()
     page = web.get(f"/admin/messages/{words.id}")
     assert page.status_code == 200
@@ -430,7 +430,7 @@ def test_message_detail_hide_and_unhide(web: TestClient, db: Session, admin: Use
     assert logged(db)[-2:] == ["hide_message", "unhide_message"]
     # The address message: the moderator sees what it is, never the address.
     page = web.get(f"/admin/messages/{address.id}").text
-    assert s.request.address not in page and "Адрес из заявки" in page
+    assert address.text not in page and "Адрес клиента" in page
 
 
 def test_admin_sees_a_reported_photo_through_its_own_route(

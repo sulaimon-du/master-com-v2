@@ -5,7 +5,7 @@ from pathlib import Path
 
 from fastapi.templating import Jinja2Templates
 
-from app.core.time import LOCAL_TZ
+from app.core.time import LOCAL_TZ, utcnow
 from app.models.common import PRICE_UNITS
 from app.models.request import CLOSE_REASONS, REQUEST_STATUSES, TIMINGS
 
@@ -99,6 +99,23 @@ def local_datetime(value: datetime) -> str:
     return value.astimezone(LOCAL_TZ).strftime("%d.%m.%Y %H:%M")
 
 
+def message_time(value: datetime) -> str:
+    """When a message was written: «14:02» today, «31.12, 14:02» before (Asia/Dushanbe)."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    local, today = value.astimezone(LOCAL_TZ), utcnow().astimezone(LOCAL_TZ)
+    if local.date() == today.date():
+        return local.strftime("%H:%M")
+    return local.strftime("%d.%m, %H:%M" if local.year == today.year else "%d.%m.%Y, %H:%M")
+
+
+def days_ago(value: datetime) -> int:
+    """0 today, 1 yesterday, by the calendar of Dushanbe."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return (utcnow().astimezone(LOCAL_TZ).date() - value.astimezone(LOCAL_TZ).date()).days
+
+
 def initials(name: str) -> str:
     """Up to two first letters of a name as it is written: «Рустам Давлатов» is «РД»."""
     words = [w for w in re.split(r"[^\w]+", name) if w]
@@ -115,6 +132,8 @@ templates.env.filters["initials"] = initials
 templates.env.filters["money"] = money
 templates.env.filters["local_date"] = local_date
 templates.env.filters["local_datetime"] = local_datetime
+templates.env.filters["days_ago"] = days_ago
+templates.env.filters["message_time"] = message_time
 templates.env.filters["local_month_year"] = local_month_year
 # The contact and privacy email (spec builder answer 5): the footer and the legal pages.
 CONTACT_EMAIL = "dushanbegreen@gmail.com"

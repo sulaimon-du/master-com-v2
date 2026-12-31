@@ -23,13 +23,14 @@ from app.models import (
     JobResponse,
     MasterProfile,
     MasterSearch,
+    RequestPhoto,
     RequestSpecialty,
     User,
 )
 from app.schemas.master import PhotoView
-from app.schemas.requests import FeedCard, FeedPage
+from app.schemas.requests import FeedCard, FeedFilter, FeedPage, FilterOption
+from app.services import master_forms, portfolio, search
 from app.services import requests as request_svc
-from app.services import search
 from app.services.storage import get_storage
 
 PAGE_SIZE = 20
@@ -205,11 +206,70 @@ def _card(
     )
 
 
-def feed(db: Session, user: User, cursor: str | None, *, lang: str = "ru") -> FeedPage:
-    """One page of open, unpaused, matching requests the master has not (actively) answered."""
+# The quick filters above the list; one at a time.
+_SHOW: dict[str, ColumnElement[bool]] = {
+    "urgent": JobRequest.timing == "urgent",
+    "photo": exists().where(RequestPhoto.request_id == JobRequest.id),
+    "budget": JobRequest.budget_amount.is_not(None),
+}
+
+
+@dataclass(frozen=True)
+class _Place:
+    value: str
+    name: str
+    where: ColumnElement[bool]
+
+
+def _places(db: Session, master: EligibleMaster, lang: str) -> list[_Place]:
+    """The master's own places. A whole city is offered by its districts, if it has them."""
+    found = []
+    cities = [
+        c
+        for c in master_forms.area_options(db, master.profile, lang)
+        if c.whole or any(d.selected for d in c.districts)
+    ]
+    for city in cities:
+        here = JobRequest.city_id == city.id
+        if city.whole and not city.districts:
+            found.append(_Place(f"c{city.id}", city.name, here))
+        for d in city.districts:
+            if city.whole or d.selected:
+                # A request without a district is for the whole city, so for each of them.
+                nowhere = and_(here, JobRequest.district_id.is_(None))
+                where = or_(JobRequest.district_id == d.id, nowhere)
+                name = f"{city.name}, {d.name}" if len(cities) > 1 else d.name
+                found.append(_Place(f"d{d.id}", name, where))
+    return found
+
+
+def feed(
+    db: Session,
+    user: User,
+    cursor: str | None,
+    *,
+    lang: str = "ru",
+    chosen: FeedFilter | None = None,
+) -> FeedPage:
+    """One page of open, unpaused, matching requests the master has not (actively) answered.
+
+    `chosen` only narrows it: every filter is one of the master's own trades and places, joined
+    to the rules of `_matches`, so no value can show a request that is not theirs.
+    """
     master = eligible_master(db, user)
     if master is None:
         return FeedPage(eligible=False)
+    chosen = chosen or FeedFilter()
+    show = chosen.show if chosen.show in _SHOW else ""
+    own = [
+        s
+        for group in master_forms.specialty_options(db, master.profile, lang)
+        for s in group.specialties
+        if s.selected
+    ]
+    trades = {s.id for s in own} & set(chosen.trades)
+    places = _places(db, master, lang)
+    here = [p for p in places if p.value in chosen.places]
     stmt = select(JobRequest).where(
         *_matches(master),
         JobRequest.status == "open",
@@ -220,6 +280,17 @@ def feed(db: Session, user: User, cursor: str | None, *, lang: str = "ru") -> Fe
             JobResponse.withdrawn_at.is_(None),
         ),
     )
+    if show:
+        stmt = stmt.where(_SHOW[show])
+    if trades:
+        stmt = stmt.where(
+            exists().where(
+                RequestSpecialty.request_id == JobRequest.id,
+                RequestSpecialty.specialty_id.in_(trades),
+            )
+        )
+    if here:
+        stmt = stmt.where(or_(*(p.where for p in here)))
     after = parse_cursor(cursor)
     if after is not None:
         stmt = stmt.where(tuple_(JobRequest.created_at, JobRequest.id) < tuple_(*after))
@@ -232,6 +303,14 @@ def feed(db: Session, user: User, cursor: str | None, *, lang: str = "ru") -> Fe
     last = page[-1] if len(rows) > PAGE_SIZE else None
     return FeedPage(
         eligible=True,
+        show=show,
+        trades=[
+            FilterOption(value=str(s.id), name=s.name, on=not trades or s.id in trades) for s in own
+        ],
+        places=[FilterOption(value=p.value, name=p.name, on=not here or p in here) for p in places],
+        narrowed=bool(show or trades or here),
+        ticked=len(trades) + len(here),
+        projects=portfolio.public_count(db, master.profile),
         items=[_card(db, r, specialties[r.id], photos[r.id], lang) for r in page],
         next_cursor=make_cursor(last.created_at, last.id) if last is not None else None,
     )

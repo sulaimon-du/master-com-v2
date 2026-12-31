@@ -9,7 +9,7 @@ import contextlib
 from datetime import datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, exists, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -320,6 +320,19 @@ def collections_for_owner(db: Session, master: MasterProfile) -> list[Collection
 
 def public_collections(db: Session, master: MasterProfile) -> list[CollectionCard]:
     return _cards(db, master, public=True)
+
+
+def public_count(db: Session, master: MasterProfile) -> int:
+    """How many projects `public_collections` shows, without loading them."""
+    seen = exists().where(
+        PortfolioPhoto.collection_id == PortfolioCollection.id,
+        PortfolioPhoto.deleted_at.is_(None),
+        PortfolioPhoto.hidden_at.is_(None),
+    )
+    stmt = select(func.count()).where(
+        PortfolioCollection.master_id == master.id, PortfolioCollection.hidden_at.is_(None), seen
+    )
+    return db.scalar(stmt) or 0
 
 
 def collection_photos(

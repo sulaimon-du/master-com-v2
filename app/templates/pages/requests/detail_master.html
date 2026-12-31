@@ -64,7 +64,7 @@
   {% endif %}
 
   {% if view.can_respond %}
-  <section class="grid gap-3" aria-labelledby="respond-title">
+  <section id="respond" class="grid scroll-mt-4 gap-3" aria-labelledby="respond-title">
     <h2 id="respond-title" class="text-2xl">{{ t('feed.respond_title') }}</h2>
     <form method="post" action="/requests/{{ view.id }}/respond" class="card grid gap-4">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

@@ -162,7 +162,7 @@ def test_outsiders_get_not_found_for_every_id(db: Session, scene: Scene, tmp_pat
         assert _code(chat.messages_since, db, user, thread.id) == "not_found"
         assert _code(chat.mark_read, db, user, thread.id) == "not_found"
         assert _code(chat.send_text, db, user, thread.id, "hi") == "not_found"
-        assert _code(chat.send_address, db, user, thread.id) == "not_found"
+        assert _code(chat.send_address, db, user, thread.id, ADDRESS) == "not_found"
         assert _code(chat.send_photos, db, get_storage(), user, thread.id, [_png()]) == (
             "not_found"
         )
@@ -294,15 +294,64 @@ def test_a_deleted_user_shows_as_deleted(db: Session, scene: Scene) -> None:
     assert card.master_name is None and card.master_deleted and not card.writable
 
 
+# --- the head of the page ---------------------------------------------------------------------
+
+
+def test_the_head_tells_each_side_only_what_it_may_know(db: Session, scene: Scene) -> None:
+    def head(user: User, profile: MasterProfile):  # type: ignore[no-untyped-def]
+        return chat.header(db, user, scene.thread(db, user, profile), lang="ru")
+
+    scene.a_profile.contact_phone = "+992900000001"
+    scene.a_profile.headline = "Плиточник"
+    db.flush()
+    mine = head(scene.client, scene.a_profile)
+    assert mine.phone == "+992900000001" and mine.about == "Плиточник"
+    assert mine.slug == scene.a_profile.slug and mine.trades
+    assert mine.response_id == scene.response_id(db, scene.a_profile)  # can be chosen
+    assert mine.address is None  # nobody chosen: nothing to send
+    theirs = head(scene.a, scene.a_profile)
+    assert (theirs.phone, theirs.slug, theirs.response_id, theirs.address) == (None,) * 4
+
+    scene.choose(db, scene.a_profile)
+    mine = head(scene.client, scene.a_profile)
+    assert mine.response_id is None and mine.address == ADDRESS
+    theirs = head(scene.a, scene.a_profile)
+    assert theirs.phone == PHONE and theirs.address is None  # the address only as a message
+    other = head(scene.b, scene.b_profile)
+    assert other.phone is None and other.address is None
+    assert head(scene.client, scene.b_profile).address is None
+
+
+def test_the_head_of_an_unavailable_master_has_no_contacts(db: Session, scene: Scene) -> None:
+    scene.a_profile.contact_phone = "+992900000001"
+    db.flush()
+    for broken in ("hidden", "blocked", "withdrawn"):
+        with db.begin_nested() as point:
+            if broken == "hidden":
+                scene.thread(db, scene.client, scene.a_profile)
+                scene.a_profile.hidden_at = utcnow()
+            elif broken == "blocked":
+                scene.a.blocked_at = utcnow()
+            else:
+                scene.thread(db, scene.client, scene.a_profile)
+                responses.withdraw(db, scene.a, scene.request.id)
+            db.flush()
+            view = scene.thread(db, scene.client, scene.a_profile)
+            seen = chat.header(db, scene.client, view, lang="ru")
+            assert (seen.phone, seen.slug, seen.response_id, seen.avatar_url) == (None,) * 4, broken
+            point.rollback()
+        db.expire_all()
+
+
 # --- address ----------------------------------------------------------------------------------
 
 
-def test_address_only_by_the_client_and_only_if_set(db: Session, scene: Scene) -> None:
+def test_address_only_by_the_client(db: Session, scene: Scene) -> None:
     thread = scene.thread(db, scene.client, scene.a_profile)
     scene.choose(db, scene.a_profile)
     assert scene.thread(db, scene.client, scene.a_profile).can_send_address
-    assert _code(chat.send_address, db, scene.a, thread.id) == "address"
-    message = chat.send_address(db, scene.client, thread.id)
+    assert _code(chat.send_address, db, scene.a, thread.id, ADDRESS) == "address"
+    message = chat.send_address(db, scene.client, thread.id, f"  {ADDRESS}\r\n")
     assert message.kind == "address" and message.text == ADDRESS
     [seen] = chat.messages_since(db, scene.a, thread.id)
     assert seen.kind == "address" and seen.text == ADDRESS
@@ -314,20 +363,31 @@ def test_address_only_by_the_client_and_only_if_set(db: Session, scene: Scene) -
     assert ADDRESS not in str(queued.payload)
 
 
+def test_a_request_without_an_address_gets_one_in_the_chat(db: Session) -> None:
+    scene = Scene(db, address=None)
+    scene.choose(db, scene.a_profile)
+    thread = scene.thread(db, scene.client, scene.a_profile)
+    assert thread.can_send_address
+    for wrong in ("", "  \n ", "\x00", "я" * (request_svc.MAX_ADDRESS + 1)):
+        assert _code(chat.send_address, db, scene.client, thread.id, wrong) == "address_text"
+    assert chat.messages_since(db, scene.client, thread.id) == []
+    assert chat.send_address(db, scene.client, thread.id, "ул. Айни 1").text == "ул. Айни 1"
+
+
 def test_address_only_to_the_chosen_master(db: Session, scene: Scene) -> None:
     a = scene.thread(db, scene.client, scene.a_profile)
     b = scene.thread(db, scene.client, scene.b_profile)
     # An open request: nobody gets the address yet, though both threads are writable.
     assert a.writable and not a.can_send_address
-    assert _code(chat.send_address, db, scene.client, a.id) == "address"
+    assert _code(chat.send_address, db, scene.client, a.id, ADDRESS) == "address"
     scene.choose(db, scene.b_profile)
     assert scene.thread(db, scene.client, scene.b_profile).can_send_address
     assert not scene.thread(db, scene.client, scene.a_profile).can_send_address
-    assert _code(chat.send_address, db, scene.client, a.id) == "read_only"
-    assert chat.send_address(db, scene.client, b.id).text == ADDRESS
+    assert _code(chat.send_address, db, scene.client, a.id, ADDRESS) == "read_only"
+    assert chat.send_address(db, scene.client, b.id, ADDRESS).text == ADDRESS
     request_svc.complete_request(db, scene.client, scene.request.id)
     assert scene.thread(db, scene.client, scene.b_profile).can_send_address
-    assert chat.send_address(db, scene.client, b.id).kind == "address"
+    assert chat.send_address(db, scene.client, b.id, ADDRESS).kind == "address"
     assert all(m.kind != "address" for m in chat.messages_since(db, scene.a, a.id))
 
 
@@ -340,16 +400,6 @@ def test_a_withdrawn_master_never_starts_a_thread(db: Session, scene: Scene) -> 
     assert (
         db.scalar(select(ChatThread.id).where(ChatThread.master_id == scene.b_profile.id)) is None
     )
-
-
-def test_no_address_no_button(db: Session) -> None:
-    s = Scene(db, address=None)
-    thread = s.thread(db, s.client, s.a_profile)
-    assert thread.writable and not thread.can_send_address
-    assert _code(chat.send_address, db, s.client, thread.id) == "address"
-    s.choose(db, s.a_profile)
-    assert not s.thread(db, s.client, s.a_profile).can_send_address
-    assert _code(chat.send_address, db, s.client, thread.id) == "address"
 
 
 # --- photos -----------------------------------------------------------------------------------

@@ -1,13 +1,16 @@
 from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.core.time import utcnow
-from app.models import JobResponse, MasterProfile
+from app.models import JobResponse, MasterProfile, RequestPhoto
+from app.schemas.requests import FeedFilter
 from app.services import feed as feed_svc
 from app.services.search_index import refresh_search
+from app.services.storage import new_key
 from tests import feed_support as fs
 
 
@@ -219,3 +222,94 @@ def test_matching_request_uses_the_feed_rules(db: Session) -> None:
     assert feed_svc.matching_request(db, eligible, shown.id) is not None
     assert feed_svc.matching_request(db, eligible, other.id) is None
     assert feed_svc.matching_request(db, eligible, 10**9) is None
+
+
+# --- filters (R-043) --------------------------------------------------------------------------
+
+
+def _shown(db: Session, owner, **chosen) -> list[int]:  # type: ignore[no-untyped-def]
+    page = feed_svc.feed(db, owner, None, chosen=FeedFilter(**chosen))
+    return [c.id for c in page.items]
+
+
+def test_quick_filters(db: Session) -> None:
+    dushanbe, sino, _ = _dushanbe(db)
+    owner, _ = fs.master(db, cities=("dushanbe",))
+    here = {"city_id": dushanbe, "district_id": sino}
+    plain = fs.post(db, **here)
+    urgent = fs.post(db, timing="urgent", **here)
+    priced = fs.post(db, budget_amount=Decimal(300), budget_unit="fixed", **here)
+    pictured = fs.post(db, **here)
+    key = new_key("r")
+    db.add(
+        RequestPhoto(
+            request_id=pictured.id,
+            storage_key=key,
+            thumb_key=new_key("r", thumb_of=key),
+            width=10,
+            height=10,
+            position=0,
+        )
+    )
+    db.flush()
+    assert _shown(db, owner) == [pictured.id, priced.id, urgent.id, plain.id]
+    assert _shown(db, owner, show="urgent") == [urgent.id]
+    assert _shown(db, owner, show="photo") == [pictured.id]
+    assert _shown(db, owner, show="budget") == [priced.id]
+    assert _shown(db, owner, show="nonsense") == _shown(db, owner)
+
+
+def test_filters_by_trade_and_place_only_narrow_the_masters_own_feed(db: Session) -> None:
+    dushanbe, sino, firdavsi = _dushanbe(db)
+    plumber, electrician, painter = (
+        fs.spec(db, slug).id for slug in ("santekhnik", "elektrik", "malyar")
+    )
+    owner, _ = fs.master(
+        db,
+        specs=("santekhnik", "elektrik"),
+        districts=(("dushanbe", "sino"), ("dushanbe", "firdavsi")),
+    )
+    pipes = fs.post(db, city_id=dushanbe, district_id=sino)
+    wires = fs.post(db, specs=("elektrik",), city_id=dushanbe, district_id=firdavsi)
+    fs.post(db, specs=("malyar",), city_id=dushanbe, district_id=sino)  # not their trade
+    page = feed_svc.feed(db, owner, None)
+    assert {o.value for o in page.trades} == {str(plumber), str(electrician)}
+    assert [o.value for o in page.places] == [f"d{sino}", f"d{firdavsi}"]
+    assert all(o.on for o in page.trades + page.places)  # nothing chosen: everything
+    assert _shown(db, owner, trades=[plumber]) == [pipes.id]
+    assert _shown(db, owner, places=[f"d{firdavsi}"]) == [wires.id]
+    assert _shown(db, owner, trades=[plumber], places=[f"d{firdavsi}"]) == []
+    # Someone else's trade or place, or rubbish, opens nothing and filters nothing.
+    everything = [wires.id, pipes.id]
+    assert _shown(db, owner, trades=[painter]) == everything
+    assert _shown(db, owner, places=["d999999", "c1", "x", "d", "d" + "9" * 30]) == everything
+    narrowed = feed_svc.feed(db, owner, None, chosen=FeedFilter(trades=[plumber, painter]))
+    assert [o.value for o in narrowed.trades if o.on] == [str(plumber)]
+
+
+def test_a_whole_city_is_offered_by_its_districts(db: Session) -> None:
+    dushanbe, sino, firdavsi = _dushanbe(db)
+    town = fs.city_without_districts(db)
+    owner, _ = fs.master(db, city_ids=(dushanbe, town.id))
+    a = fs.post(db, city_id=dushanbe, district_id=sino)
+    b = fs.post(db, city_id=dushanbe, district_id=firdavsi)
+    c = fs.post(db, city_id=town.id)
+    values = [o.value for o in feed_svc.feed(db, owner, None).places]
+    assert f"d{sino}" in values and f"c{town.id}" in values and f"c{dushanbe}" not in values
+    assert _shown(db, owner, places=[f"d{sino}"]) == [a.id]
+    assert _shown(db, owner, places=[f"c{town.id}"]) == [c.id]
+    assert _shown(db, owner, places=[f"d{firdavsi}", f"c{town.id}"]) == [c.id, b.id]
+
+
+def test_pages_of_a_filtered_feed(db: Session) -> None:
+    dushanbe, sino, _ = _dushanbe(db)
+    owner, _ = fs.master(db, cities=("dushanbe",))
+    urgent = []
+    for _ in range(feed_svc.PAGE_SIZE + 2):
+        client = fs.user(db)
+        fs.post(db, client, city_id=dushanbe, district_id=sino)
+        urgent.append(fs.post(db, client, timing="urgent", city_id=dushanbe, district_id=sino).id)
+    chosen = FeedFilter(show="urgent")
+    first = feed_svc.feed(db, owner, None, chosen=chosen)
+    second = feed_svc.feed(db, owner, first.next_cursor, chosen=chosen)
+    assert [c.id for c in first.items + second.items] == urgent[::-1]

@@ -28,7 +28,19 @@ class ThreadView(BaseModel):
     other_deleted: bool
     writable: bool
     read_only_reason: ReadOnlyReason | None
-    can_send_address: bool  # client only, in the chosen master's thread, if the request has one
+    can_send_address: bool  # client only, in the chosen master's thread
+
+
+class ChatHeader(BaseModel):
+    """The top of a chat's page: who the other side is and which request it is about."""
+
+    avatar_url: str | None  # the master's; a client has no picture
+    about: str | None  # the master's own line about themselves
+    slug: str | None  # the master's public page, when there is one to open
+    phone: str | None  # what the viewer may see elsewhere on the site, never more
+    trades: list[str]  # of the request
+    response_id: int | None  # for "choose", while the client can choose this master
+    address: str | None  # the request's own, only for the client and only when it can be sent
 
 
 class MessageView(BaseModel):

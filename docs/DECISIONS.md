@@ -582,6 +582,20 @@ Second half of "request in 3 steps + sign-in".
 4. **A request's own page shows the request first**; the form to change it opens by a button.
 5. **Known and accepted:** a guest who opens `/for-masters` and then signs in with Telegram lands in the wizard, even with a request waiting in another tab (the request is kept for 24 hours). The page is one address for both languages, so search engines see the Russian one.
 
+## R-043 The chat and the feed by the mockups (2027-01-01; approved by the owner as mockups, the details are Claude's)
+**Chat**
+1. **It fills the screen:** on phones its own top stands in for the site's header, and one row at the bottom has the camera, the message and "send". The top has the other person, their trade and a call button. The number is shown only to those who could see it already: the master's to the client, the client's only to the chosen master.
+2. **The yellow line names the request.** The client has «Выбрать» there, which opens the page of R-040; the choice is made only on that page.
+3. **«Отправить адрес» asks for the address.** The field has the request's own address when there is one; the client can correct it. What is sent becomes a message and is not written into the request. Only to the chosen master, as before (BRIEF §4.6); the mockup draws the button before the choice too.
+4. **Photos are sent as soon as they are chosen**, text typed meanwhile stays. A message that did not arrive says so and stays in the field. With a keyboard Enter sends and Shift+Enter starts a line.
+5. **Differs from the mockup:** «Пожаловаться» stays under every message of the other side.
+
+**Feed**
+6. **Chips** «Все», «Срочные», «С фото», «С бюджетом», one at a time, and checkboxes for the master's own trades and districts: beside the list on computers, in a sheet on phones. They only narrow the feed. A request for a whole city counts for each of its districts.
+7. **A card** has the text, the first photo and two buttons; «Готов взяться» goes straight to the response form, where message and price can be added.
+8. **«Добавьте ещё работы»** is shown on computers to masters with fewer than five projects.
+9. **Differs from the mockup:** the title of a card is the trade, because a request has no title of its own; the menu stays in the site's header (R-035), not in a column on the left.
+
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); domain `ustoiman.tj` chosen for launch (week 12, not bought yet; one setting, R-031 #10).
 - Visual direction: tentative pick in R-014; final confirmation pending.

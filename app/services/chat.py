@@ -32,7 +32,14 @@ from sqlalchemy.orm import Session
 from app.core.time import utcnow
 from app.models import ChatMessage, ChatThread, JobRequest, JobResponse, MasterProfile, User
 from app.models.chat import MAX_PHOTOS, MAX_TEXT
-from app.schemas.chat import ChatListItem, MessageView, ReadOnlyReason, ThreadCard, ThreadView
+from app.schemas.chat import (
+    ChatHeader,
+    ChatListItem,
+    MessageView,
+    ReadOnlyReason,
+    ThreadCard,
+    ThreadView,
+)
 from app.services import jobs
 from app.services import requests as request_svc
 from app.services.auth import is_active
@@ -43,9 +50,11 @@ ChatCode = Literal[
     "not_found",  # no such thread for this user (foreign, unknown, or the user is inactive)
     "read_only",  # the thread takes no new messages (see `ThreadView.read_only_reason`)
     "text",  # empty or longer than 2000 characters
-    "address",  # only the client, only to the chosen master, and only when the request has one
+    "address",  # only the client, and only to the chosen master
+    "address_text",  # empty or longer than MAX_ADDRESS
     "photos",  # no files, or more than four
     "image",  # a file is not an image we accept; `image_code` and `file_number` say which
+    "save",  # the storage or the database failed; nothing was stored
 ]
 
 # The first page of a thread: its newest messages; polling then asks for what came after.
@@ -206,12 +215,48 @@ def _view(thread: ChatThread, scene: _Scene) -> ThreadView:
 
 
 def _address_allowed(scene: _Scene) -> bool:
-    """The address goes only to the chosen master, once chosen (BRIEF §4.6), and only if set."""
+    """The address goes only to the chosen master, once chosen (BRIEF §4.6)."""
     request = scene.request
     return (
-        bool(request.address)
-        and request.status in ("master_chosen", "completed")
+        request.status in ("master_chosen", "completed")
         and request.chosen_master_id == scene.profile.id
+    )
+
+
+def header(db: Session, user: User, view: ThreadView, *, lang: str) -> ChatHeader:
+    """What the top of the page says. It shows no contact the viewer could not see already: the
+    master's as on the response (R-029), the client's only for the chosen master."""
+    scene = _scene(db, user, view.request_id, view.master_id)
+    request, profile = scene.request, scene.profile
+    trades = request_svc.specialty_names(db, [request.id], lang=lang)[request.id]
+    if not scene.is_client:
+        contact = request_svc.client_contact_for_master(db, user, request.id)
+        # That is the contact of whoever was chosen: this thread's master, or nobody.
+        ours = contact if request.chosen_master_id == profile.id else None
+        return ChatHeader(
+            avatar_url=None,
+            about=None,
+            slug=None,
+            phone=ours.phone if ours else None,
+            trades=trades,
+            response_id=None,
+            address=None,
+        )
+    here = (
+        scene.owner is not None
+        and is_active(scene.owner)
+        and profile.hidden_at is None
+        and scene.response.withdrawn_at is None
+    )
+    choosable = here and request.status == "open" and request.hidden_at is None
+    return ChatHeader(
+        avatar_url=get_storage().url(profile.avatar_key) if here and profile.avatar_key else None,
+        about=profile.headline if here else None,
+        slug=profile.slug if here and profile.published_at is not None else None,
+        phone=profile.contact_phone if here else None,
+        trades=trades,
+        response_id=scene.response.id if choosable else None,
+        address=request.address if view.can_send_address else None,
     )
 
 
@@ -560,12 +605,16 @@ def send_text(db: Session, user: User, thread_id: int, text: str) -> ChatMessage
     return _add(db, user, thread, "text", text=body)
 
 
-def send_address(db: Session, user: User, thread_id: int) -> ChatMessage:
-    """The client sends the request's address ("Отправить адрес") to the chosen master only."""
+def send_address(db: Session, user: User, thread_id: int, address: str) -> ChatMessage:
+    """The client sends the address ("Отправить адрес") to the chosen master only. The page
+    offers the request's own; what is sent is what the client saw and could correct."""
     thread, scene = _writable(db, user, thread_id, lock=True)
     if not scene.is_client or not _address_allowed(scene):
         raise ChatError("address")
-    return _add(db, user, thread, "address", text=scene.request.address)
+    body = address.replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not body or len(body) > request_svc.MAX_ADDRESS:
+        raise ChatError("address_text")
+    return _add(db, user, thread, "address", text=body)
 
 
 def send_photos(

@@ -120,10 +120,30 @@ class FeedCard(BaseModel):
     photos: list[PhotoView] = Field(default_factory=list)
 
 
+class FeedFilter(BaseModel):
+    """What the master wants to see of their own feed. Unknown values are left out."""
+
+    show: str = ""  # "urgent", "photo", "budget"; anything else is all
+    trades: list[int] = Field(default_factory=list)
+    places: list[str] = Field(default_factory=list)  # "d12" a district, "c3" a whole city
+
+
+class FilterOption(BaseModel):
+    value: str
+    name: str
+    on: bool
+
+
 class FeedPage(BaseModel):
     """`eligible` is False for a user who is not a visible master: they get no requests at all."""
 
     eligible: bool
+    show: str = ""
+    trades: list[FilterOption] = Field(default_factory=list)  # the master's own
+    places: list[FilterOption] = Field(default_factory=list)
+    narrowed: bool = False  # some filter is on
+    ticked: int = 0  # trades and places chosen beside the list
+    projects: int = 0  # in the master's portfolio
     items: list[FeedCard] = Field(default_factory=list)
     next_cursor: str | None = None
 

@@ -9,6 +9,7 @@ without JavaScript. The app runs on the rolled-back test session.
 import io
 import re
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -24,8 +25,9 @@ from app.core.time import utcnow
 from app.models import ChatMessage, ChatThread, User
 from app.services import auth, chat, jobs
 from app.services.storage import get_storage
+from app.web.templating import message_time
 from tests import feed_support as fs
-from tests.test_chat_service import ADDRESS, Scene
+from tests.test_chat_service import ADDRESS, PHONE, Scene
 
 # A session cookie: the body cap is big only for signed-in requests (A4).
 SIGNED_IN = {"mc_session": "x"}
@@ -333,16 +335,17 @@ def test_the_client_sends_the_address_to_the_chosen_master(
 ) -> None:
     tid = thread_id(db, scene, scene.a_profile)
     as_user(web, db, scene.client)
-    r = web.post(curl(scene, scene.a_profile, "/address"), data=form())
+    r = web.post(curl(scene, scene.a_profile, "/address"), data=form(address=ADDRESS))
     assert r.status_code == 409 and messages(db, tid) == []  # nobody chosen yet
     scene.choose(db, scene.a_profile)
     page = web.get(curl(scene, scene.a_profile)).text
     assert f'action="{curl(scene, scene.a_profile, "/address")}"' in page
+    assert f'value="{ADDRESS}"' in page  # the request's own, to check before it is sent
     as_user(web, db, scene.a)
-    r = web.post(curl(scene, scene.a_profile, "/address"), data=form())
+    r = web.post(curl(scene, scene.a_profile, "/address"), data=form(address=ADDRESS))
     assert r.status_code == 409 and messages(db, tid) == []  # the master cannot
     as_user(web, db, scene.client)
-    r = web.post(curl(scene, scene.a_profile, "/address"), data=form())
+    r = web.post(curl(scene, scene.a_profile, "/address"), data=form(address=ADDRESS))
     assert r.status_code == 303
     assert [(m.kind, m.text) for m in messages(db, tid)] == [("address", ADDRESS)]
     as_user(web, db, scene.a)
@@ -353,7 +356,58 @@ def test_the_client_sends_the_address_to_the_chosen_master(
     assert ADDRESS not in web.get(curl(scene, scene.b_profile)).text
     as_user(web, db, scene.client)
     assert "/address" not in web.get(curl(scene, scene.b_profile)).text
-    assert web.post(curl(scene, scene.b_profile, "/address"), data=form()).status_code == 409
+    assert (
+        web.post(curl(scene, scene.b_profile, "/address"), data=form(address=ADDRESS)).status_code
+        == 409
+    )
+
+
+def test_the_chat_asks_for_an_address_the_request_does_not_have(
+    web: TestClient, db: Session
+) -> None:
+    s = Scene(db, address=None)
+    tid = thread_id(db, s, s.a_profile)
+    s.choose(db, s.a_profile)
+    as_user(web, db, s.client)
+    url = curl(s, s.a_profile, "/address")
+    assert f'action="{url}"' in web.get(curl(s, s.a_profile)).text
+    too_long = web.post(url, data=form(address="<b>" + "я" * 300))
+    assert too_long.status_code == 422 and "Напишите адрес, до 300 символов" in too_long.text
+    assert "&lt;b&gt;яя" in too_long.text  # nothing typed is lost
+    assert '<details class="chat-address" open>' in too_long.text
+    assert web.post(url, data=form()).status_code == 422 and messages(db, tid) == []
+    r = web.post(url, data=form(address="ул. Айни 1", after="0"), headers=HTMX)
+    assert r.status_code == 200 and "ул. Айни 1" in r.text and "<html" not in r.text
+    assert [(m.kind, m.text) for m in messages(db, tid)] == [("address", "ул. Айни 1")]
+
+
+# --- the top of the page ------------------------------------------------------------------------
+
+
+def test_the_top_says_who_and_which_request(web: TestClient, db: Session, scene: Scene) -> None:
+    scene.a_profile.contact_phone = "+992900000001"
+    as_user(web, db, scene.client)
+    page = web.get(curl(scene, scene.a_profile)).text
+    chosen = f"/requests/{scene.request.id}/choose/{scene.response_id(db, scene.a_profile)}"
+    assert 'href="tel:+992900000001"' in page and f'href="{chosen}"' in page
+    assert f'href="/m/{scene.a_profile.slug}"' in page and "Заявка: " in page
+    as_user(web, db, scene.a)
+    page = web.get(curl(scene, scene.a_profile)).text
+    assert "tel:" not in page and "/choose/" not in page  # nobody is chosen yet
+    scene.choose(db, scene.a_profile)
+    as_user(web, db, scene.a)
+    assert f'href="tel:{PHONE}"' in web.get(curl(scene, scene.a_profile)).text
+    as_user(web, db, scene.b)
+    assert PHONE not in web.get(curl(scene, scene.b_profile)).text
+    as_user(web, db, scene.client)
+    assert "/choose/" not in web.get(curl(scene, scene.a_profile)).text
+
+
+def test_the_time_of_a_message_has_its_day_unless_it_is_today() -> None:
+    now = utcnow()
+    assert re.fullmatch(r"\d\d:\d\d", message_time(now))
+    old = datetime(2020, 3, 5, 9, 2, tzinfo=UTC)
+    assert message_time(old) == "05.03.2020, 14:02"  # Dushanbe is five hours ahead
 
 
 # --- photos -----------------------------------------------------------------------------------
@@ -404,6 +458,28 @@ def test_the_photo_route_is_404_for_outsiders(web: TestClient, db: Session, scen
     message.hidden_at = utcnow()
     db.flush()
     assert web.get(url).status_code == 404
+
+
+def test_photos_sent_with_htmx_answer_with_what_is_new(
+    web: TestClient, db: Session, scene: Scene
+) -> None:
+    tid = thread_id(db, scene, scene.a_profile)
+    old = chat.send_text(db, scene.a, tid, "Старое")
+    as_user(web, db, scene.client)
+    url = curl(scene, scene.a_profile, "/photos")
+    r = web.post(
+        url,
+        data={"csrf_token": TOKEN, "after": str(old.id)},
+        files=[("photos", ("a.png", _png(), "image/png"))],
+        headers=HTMX,
+    )
+    assert r.status_code == 200 and "<html" not in r.text
+    assert r.text.count("<img") == 1 and "Старое" not in r.text
+    r = web.post(
+        url, data=form(), files=[("photos", ("a.txt", b"text", "image/png"))], headers=HTMX
+    )
+    assert r.status_code == 422 and r.headers["hx-retarget"] == "#chat-error"
+    assert "<html" not in r.text
 
 
 def test_photo_errors_are_friendly(web: TestClient, db: Session, scene: Scene) -> None:
