@@ -10,9 +10,9 @@
       <p class="text-muted md:text-lg">{{ t('for_masters.lead') }}</p>
     </div>
     <ol class="grid gap-4">
-      {% for n in (1, 2, 3) %}
-      <li class="flex gap-3"><span class="display w-6 shrink-0 text-[1.75rem] leading-5 lining-nums" aria-hidden="true">{{ n }}</span>
-        <p><strong class="font-semibold">{{ t('for_masters.step' ~ n ~ '_title') }}.</strong> {{ t('for_masters.step' ~ n ~ '_text') }}</p></li>
+      {% for title, text in (('for_masters.step1_title', 'for_masters.step1_text'), ('for_masters.step2_title', 'for_masters.step2_text'), ('for_masters.step3_title', 'for_masters.step3_text')) %}
+      <li class="flex gap-3"><span class="display w-6 shrink-0 text-[1.75rem] leading-5 lining-nums" aria-hidden="true">{{ loop.index }}</span>
+        <p><strong class="font-semibold">{{ t(title) }}.</strong> {{ t(text) }}</p></li>
       {% endfor %}
     </ol>
     <div class="grid gap-3 lg:max-w-sm">
