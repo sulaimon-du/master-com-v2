@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1181 texts, 1085 drafts to check.**
+**1177 texts, 1081 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -542,7 +542,6 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `home.step3_text` | Войдите, откройте контакты и договоритесь с мастером напрямую. | Ворид шавед, тамосҳоро кушоед ва бо усто мустақим гап занед. | draft |
 | `home.step3_title` | Свяжитесь | Тамос гиред | draft |
 | `home.title` | Мастера Таджикистана | Устоҳои Тоҷикистон | draft |
-| `imported.call` | Позвонить | Занг задан | draft |
 | `imported.call_number` | Позвонить: {phone} | Занг задан: {phone} | draft |
 | `imported.claim_link` | Это я | Ин манам | draft |
 | `imported.contacts_note` | Номер взят из открытого источника и ещё не подтверждён мастером. | Рақам аз манбаи кушода гирифта шудааст ва ҳанӯз аз ҷониби усто тасдиқ нашудааст. | draft |
@@ -757,7 +756,6 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `portfolio.upload_hint` | До 10 файлов за раз: JPEG, PNG или WebP, до 10 МБ каждый. | То 10 файл дар як вақт: JPEG, PNG ё WebP, ҳар кадом то 10 МБ. | draft |
 | `portfolio.upload_title` | Добавить фото | Илова кардани акс | draft |
 | `portfolio.visible_badge` | Видна всем | Ба ҳама намоён | draft |
-| `profile.areas` | Где работает | Дар куҷо кор мекунад | draft |
 | `profile.available` | Принимает заказы | Фармоиш қабул мекунад | draft |
 | `profile.call` | Позвонить | Занг задан | draft |
 | `profile.completed` | {n} {n\|выполненная заявка\|выполненные заявки\|выполненных заявок} | {n} дархости иҷрошуда | draft |
@@ -768,7 +766,6 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `profile.fact_experience` | опыт | таҷриба | draft |
 | `profile.fact_phone` | подтверждён | тасдиқ шудааст | draft |
 | `profile.fact_phone_value` | Телефон | Телефон | draft |
-| `profile.fact_rating` | оценка | баҳо | draft |
 | `profile.fact_works` | {n\|проект\|проекта\|проектов} | лоиҳа | draft |
 | `profile.manage_portfolio` | Управлять портфолио | Идоракунии портфолио | draft |
 | `profile.notice_published` | Профиль опубликован. Теперь его видят все. | Профил нашр шуд. Акнун ҳама онро мебинанд. | draft |
@@ -776,7 +773,6 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `profile.share` | Поделиться | Фиристодан | draft |
 | `profile.share_copied` | Ссылка скопирована | Пайванд нусхабардорӣ шуд | draft |
 | `profile.since` | На сайте с {date} | Дар сомона аз {date} | draft |
-| `profile.specialties` | Специальности | Ихтисосҳо | draft |
 | `profile.unavailable` | Сейчас не принимает заказы | Ҳоло фармоиш қабул намекунад | draft |
 | `profile.unconfirmed` | Не подтверждено мастером | Аз ҷониби усто тасдиқ нашудааст | draft |
 | `profile.works` | Работы | Корҳо | draft |

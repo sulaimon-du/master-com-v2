@@ -228,10 +228,11 @@
   .works-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 2px; margin-inline: -1rem; }
   .works-text { padding-inline: 1rem .5rem; }
   .works-grid > li:nth-child(even) .works-text { padding-inline-start: .5rem; }
-  .share-said { position: absolute; inset-inline-end: 0; top: 48px; border-radius: 8px; background: var(--mc-text); color: var(--mc-bg); font-size: .75rem; }
+  .share-said { position: absolute; max-width: 100%; overflow-wrap: anywhere; inset-inline-end: 0; top: 48px; border-radius: 8px; background: var(--mc-text); color: var(--mc-bg); font-size: .75rem; }
   .share-said:not(:empty) { padding: 6px 10px; }
   /* The photo gallery: the photo on black, white round buttons over it. */
-  .gallery { margin-inline: -1rem; margin-top: -1.25rem; }
+  .gallery { margin-inline: -1rem; }
+  .gallery:first-child { margin-top: -1.25rem; }
   .gallery-strip { display: flex; height: min(65dvh, 520px); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; background: #0B0B0B; }
   .gallery-strip:focus-visible { outline: 3px solid var(--color-signal); outline-offset: -3px; }
   .gallery-strip figure { flex: none; width: 100%; height: 100%; scroll-snap-align: center; }
@@ -245,7 +246,7 @@
   .gallery-thumb img { width: 72px; height: 72px; object-fit: cover; }
   /* The page ends above the bar, and what the keyboard reaches is scrolled clear of it. */
   html:has(.bottom-bar) { scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
-  body:has(.bottom-bar) { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  body:has(.bottom-bar) { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
   .link { color: var(--mc-text); text-decoration: underline; text-underline-offset: 3px; }
   /* The legal texts (/terms, /privacy): long static prose. */
   .legal-text section { display: grid; gap: .75rem; }
@@ -259,7 +260,7 @@
   html:has(.bottom-bar) { scroll-padding-bottom: 0; }
   .works-grid { margin-inline: 0; }
   .works-text, .works-grid > li:nth-child(even) .works-text { padding-inline: 0 .5rem; }
-  .gallery { margin-inline: 0; margin-top: 0; }
+  .gallery, .gallery:first-child { margin-inline: 0; margin-top: 0; }
   .gallery-strip { border-radius: var(--radius-card); }
   .chip-row { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; }
   .search-box { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) auto; padding: 6px; }

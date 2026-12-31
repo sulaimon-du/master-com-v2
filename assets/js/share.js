@@ -8,18 +8,25 @@
     if (!button || !(navigator.share || (navigator.clipboard && window.isSecureContext))) return;
     button.hidden = false;
     button.addEventListener("click", function () {
-      var url = location.origin + location.pathname;
+      // Not the address bar: this page also answers forms, whose own address opens nothing.
+      var url = location.origin + button.getAttribute("data-url");
+      var said = button.nextElementSibling;
+      function say(text) {
+        if (said) said.textContent = text;
+      }
       if (navigator.share) {
         navigator.share({ title: document.title, url: url }).catch(function () {}); // closed
         return;
       }
-      navigator.clipboard.writeText(url).then(function () {
-        var said = button.nextElementSibling;
-        if (said) said.textContent = button.getAttribute("data-copied");
-        setTimeout(function () {
-          if (said) said.textContent = "";
-        }, 4000);
-      });
+      navigator.clipboard.writeText(url).then(
+        function () {
+          say(button.getAttribute("data-copied"));
+          setTimeout(say, 4000, "");
+        },
+        function () {
+          say(url); // the browser refused: the link itself, to copy by hand
+        }
+      );
     });
   }
 

@@ -36,7 +36,7 @@
       {% if unclaimed %}<p class="text-sm font-semibold">{{ t('profile.unconfirmed') }}</p>
       {% else %}<p class="text-sm{% if not profile.is_available %} text-muted{% endif %}">{{ t('profile.available') if profile.is_available else t('profile.unavailable') }}</p>{% endif %}
     </div>
-    <button type="button" hidden data-share data-copied="{{ t('profile.share_copied') }}" class="-me-2 grid size-11 shrink-0 cursor-pointer place-items-center" aria-label="{{ t('profile.share') }}">{{ ic.icon('share') }}</button>
+    <button type="button" hidden data-share data-url="/m/{{ profile.slug }}" data-copied="{{ t('profile.share_copied') }}" class="-me-2 grid size-11 shrink-0 cursor-pointer place-items-center" aria-label="{{ t('profile.share') }}">{{ ic.icon('share') }}</button>
     <span role="status" class="share-said"></span>
   </header>
 
@@ -69,7 +69,7 @@
       {% set call_url = url_for('imported_call', slug=profile.slug).path %}
       <form id="call-box" method="post" action="{{ call_url }}" hx-post="{{ call_url }}" hx-target="#call-box" hx-swap="outerHTML">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button class="btn btn-primary w-full sm:w-auto" type="submit">{{ t('imported.call') }}</button>
+        <button class="btn btn-primary w-full sm:w-auto" type="submit">{{ t('profile.call') }}</button>
       </form>
       {% endif %}
       <p class="text-sm text-muted">{{ t('imported.contacts_note') }}</p>

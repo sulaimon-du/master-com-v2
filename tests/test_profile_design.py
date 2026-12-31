@@ -8,7 +8,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from app.core.db import get_sessionmaker
-from app.models import MasterProfile, MasterService
+from app.core.time import utcnow
+from app.models import MasterProfile, MasterService, PortfolioPhoto
 from tests.test_profile_web import (
     PHONE,
     TELEGRAM,
@@ -73,6 +74,13 @@ def test_an_unverified_phone_is_not_called_verified(client: TestClient) -> None:
     assert ">подтверждён<" not in html_of(owner)
 
 
+def test_another_number_than_the_confirmed_one_is_not_called_verified(client: TestClient) -> None:
+    _make_master()
+    assert ">подтверждён<" in html_of(client)
+    _set(contact_phone="+992900000001")
+    assert ">подтверждён<" not in html_of(client)
+
+
 def test_guest_bar_leads_to_sign_in_and_shows_no_contact(client: TestClient) -> None:
     _make_master()
     html = html_of(client)
@@ -111,6 +119,7 @@ def test_the_page_can_be_shared(client: TestClient) -> None:
     button = re.search(r"<button[^>]*data-share[^>]*>", html)
     assert button and " hidden" in button.group(0)  # shown by the script where it can work
     assert "/static/js/share.js" in html
+    assert f'data-url="{SLUG}"' in button.group(0)  # the page also answers forms
     assert client.get("/static/js/share.js").status_code == 200
 
 
@@ -120,6 +129,21 @@ def test_a_work_is_the_picture_of_the_shared_link(client: TestClient) -> None:
     _add_collection("Кухня", photos=1)
     image = re.search(r'property="og:image" content="([^"]+)"', html_of(client))
     assert image and AVATAR_KEY not in image.group(1) and not image.group(1).endswith("-t.webp")
+
+
+def test_a_hidden_work_is_never_the_picture_of_the_link(client: TestClient) -> None:
+    _make_master()
+    _, hidden = _add_collection("Спрятанная", photos=1, hidden=True)
+    _, shown = _add_collection("Кухня", photos=2)
+    with get_sessionmaker()() as db:
+        secret = db.get(PortfolioPhoto, hidden[0]).storage_key
+        db.get(PortfolioPhoto, shown[0]).hidden_at = utcnow()
+        first, second = (db.get(PortfolioPhoto, i).storage_key for i in shown)
+        db.commit()
+    html = html_of(client)
+    image = re.search(r'property="og:image" content="([^"]+)"', html)
+    assert image and image.group(1).endswith(second)
+    assert secret not in html and first not in html
 
 
 def test_gallery_has_arrows_and_a_way_back(client: TestClient) -> None:

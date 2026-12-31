@@ -22,8 +22,8 @@
       <a class="gallery-button start-3 top-3" href="/m/{{ profile.slug }}" aria-label="{{ t('collection.back') }}">{{ ic.icon('back', 'size-5') }}</a>
       <p class="absolute end-3 top-4 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-on-signal" aria-live="polite"><span x-text="label">1 / {{ photos | length }}</span></p>
       {% if photos | length > 1 %}
-      <button type="button" hidden :hidden="atStart" @click="prev" class="gallery-button bottom-3 start-3" aria-label="{{ t('collection.prev') }}">{{ ic.icon('prev', 'size-5') }}</button>
-      <button type="button" hidden :hidden="atEnd" @click="next" class="gallery-button gallery-next bottom-3 end-3" aria-label="{{ t('collection.next') }}">{{ ic.icon('next', 'size-5') }}</button>
+      <button type="button" hidden x-ref="prev" :hidden="atStart" @click="prev" class="gallery-button bottom-3 start-3" aria-label="{{ t('collection.prev') }}">{{ ic.icon('prev', 'size-5') }}</button>
+      <button type="button" hidden x-ref="next" :hidden="atEnd" @click="next" class="gallery-button gallery-next bottom-3 end-3" aria-label="{{ t('collection.next') }}">{{ ic.icon('next', 'size-5') }}</button>
       {% endif %}
     </div>
     {% if photos | length > 1 %}
