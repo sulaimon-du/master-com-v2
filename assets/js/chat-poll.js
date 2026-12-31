@@ -125,7 +125,6 @@
       form.addEventListener("htmx:beforeRequest", function () {
         if (form.hasAttribute("data-photo-form")) sending.hidden = false;
       });
-      // On the list, the target: the refusal is sent to #chat-error instead.
       form.addEventListener("htmx:afterRequest", function (evt) {
         var status = evt.detail.xhr ? evt.detail.xhr.status : 0;
         if (form.hasAttribute("data-photo-form")) {
@@ -149,8 +148,7 @@
     });
     document.body.addEventListener("htmx:beforeSwap", function (evt) {
       if (evt.detail.xhr.getResponseHeader("HX-Retarget") !== "#chat-error") return;
-      evt.detail.shouldSwap = true;
-      evt.detail.isError = false;
+      evt.detail.shouldSwap = true; // still a failure: what was typed stays
       evt.detail.target = error;
       evt.detail.swapOverride = "innerHTML";
     });
