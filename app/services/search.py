@@ -89,6 +89,7 @@ NOTICE_CODES = (
     "sort",
     "page",
     "available",
+    "photos",
 )
 
 # Wildcard and escape characters go before transliteration (which drops them anyway).
@@ -151,6 +152,9 @@ def parse_query(params: Mapping[str, str]) -> tuple[SearchQuery, list[str]]:
     if value("available") not in (None, "1"):
         notices.append("available")  # only available=1 means something; anything else is dropped
 
+    if value("photos") not in (None, "1"):
+        notices.append("photos")
+
     query = SearchQuery(
         q=q,
         specialty=specialty,
@@ -160,6 +164,7 @@ def parse_query(params: Mapping[str, str]) -> tuple[SearchQuery, list[str]]:
         available=value("available") == "1",
         sort=sort,
         page=page,
+        photos=value("photos") == "1",
     )
     return query, notices
 
@@ -693,7 +698,7 @@ def _text_conditions(words: list[str], catalog: _Catalog) -> list[ColumnElement[
 
 
 def _conditions(
-    filters: _Filters, words: list[str], available: bool, catalog: _Catalog
+    filters: _Filters, words: list[str], query: SearchQuery, catalog: _Catalog
 ) -> list[ColumnElement[bool]]:
     conds: list[ColumnElement[bool]] = []
     if filters.specialty_id is not None:
@@ -709,8 +714,10 @@ def _conditions(
         )
     elif filters.city_id is not None:
         conds.append(MasterSearch.city_ids.contains([filters.city_id]))
-    if available:
+    if query.available:
         conds.append(MasterSearch.is_available)
+    if query.photos:
+        conds.append(MasterSearch.has_photos)
     return conds + _text_conditions(words, catalog)
 
 
@@ -867,6 +874,18 @@ def _named_trade(filters: _Filters, words: list[str], catalog: _Catalog) -> _Can
     return next((trade for _, trade in _read(words, catalog) if trade is not None), None)
 
 
+def _only_trade(
+    filters: _Filters, words: list[str], trade: _Candidate | None, catalog: _Catalog
+) -> bool:
+    """Whether the search names one trade or direction and nothing else but a place: no second
+    trade, no name, no direction the trade does not belong to."""
+    if any(part is None or part != trade for _, part in _read(words, catalog)):
+        return False
+    if trade is None:
+        return filters.category_id is not None
+    return filters.category_id in (None, trade.category_id)
+
+
 def _nearby(
     db: Session, filters: _Filters, trade: _Candidate | None, specialties: Sequence[_Candidate]
 ) -> list[_Candidate]:
@@ -899,7 +918,7 @@ def _run(
     catalog = _Catalog(
         _specialty_candidates(db) if has_trade else [], _place_candidates(db) if words else []
     )
-    conds = _conditions(filters, words, query.available, catalog)
+    conds = _conditions(filters, words, query, catalog)
     total = db.scalar(_visible(select(func.count()).select_from(MasterSearch)).where(*conds)) or 0
     pages = min(math.ceil(total / PAGE_SIZE), MAX_PAGE)
     page = max(min(query.page, pages), 1)  # a page past the end shows the last one, with a notice
@@ -961,12 +980,14 @@ def _run(
     trade = None
     nearby: list[_Candidate] = []
     country_total = 0
+    only_trade = False
     if total == 0:
         trade = _named_trade(filters, words, catalog)
+        only_trade = _only_trade(filters, words, trade, catalog)
         nearby = _nearby(db, filters, trade, catalog.specialties)
         if filters.city_id is not None:
             wide = replace(filters, city_id=None, district_id=None)
-            conds = _conditions(wide, words, query.available, catalog)
+            conds = _conditions(wide, words, query, catalog)
             count = select(func.count()).select_from(MasterSearch)
             country_total = db.scalar(_visible(count).where(*conds)) or 0
 
@@ -979,6 +1000,7 @@ def _run(
         page=page,
         pages=pages,
         trade=offer(trade) if trade else None,
+        only_trade=only_trade,
         nearby=[offer(s) for s in nearby],
         country_total=country_total,
         suggestion=suggestion,

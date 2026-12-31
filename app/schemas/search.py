@@ -23,6 +23,7 @@ class SearchQuery:
     available: bool
     sort: Sort | None
     page: int
+    photos: bool = False  # only masters who show photos of works
 
 
 class CardPhoto(BaseModel):
@@ -72,6 +73,8 @@ class SearchResult(BaseModel):
     timed_out: bool = False
     # Ways out of an empty result (R-034); unset when something was found.
     trade: SpecialtyHint | None = None  # the specialty the filter or the text names
+    # True when a trade or direction, and maybe a place, is all the search names.
+    only_trade: bool = False
     nearby: list[SpecialtyHint] = []  # others of its direction that have masters here
     country_total: int = 0  # masters without the city filter
     # Codes of URL values that were ignored because no active row has that slug.

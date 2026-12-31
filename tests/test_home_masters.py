@@ -43,22 +43,6 @@ def _chips(html: str) -> list[str]:
     return re.findall(r'<a [^>]*data-chip="([a-z0-9-]+)"', html)
 
 
-# --- category tiles ---------------------------------------------------------------------------
-
-
-def test_category_tiles_are_equal_height_and_clamped(web: TestClient) -> None:
-    html = web.get("/").text
-    grid = re.search(r'<ul class="([^"]*)"[^>]*id="home-cat-tiles"', html)
-    assert grid is not None and "auto-rows-fr" in grid.group(1).split()
-    tiles = re.findall(r'<li class="h-full"><a class="([^"]*)" href="/search\?cat=', html)
-    assert len(tiles) == 12
-    for classes in tiles:
-        assert {"card", "h-full", "items-center"} <= set(classes.split())
-    assert html.count('class="line-clamp-3') == 12
-    # The full name stays in the text and in the title (catalog data, autoescaped).
-    assert 'title="Отделка и ремонт: штукатурка, плитка, полы, потолки"' in html
-
-
 # --- masters block ----------------------------------------------------------------------------
 
 
@@ -256,14 +240,14 @@ def _rate(db: Session, master: MasterProfile, rating: float) -> None:
 def test_without_ratings_the_block_shows_the_newest_and_says_so(
     web: TestClient, db: Session
 ) -> None:
-    """ "Лучшие по рейтингу" over masters nobody has rated is untrue (audit 2026-12-31, P0 6)."""
+    """ "Лучшие мастера" over masters nobody has rated is untrue (audit 2026-12-31, P0 6)."""
     old, new = _master(db, "Старый"), _master(db, "Новый")
     old.published_at = utcnow() - timedelta(days=3)
     db.flush()
     refresh_search(db, old)
     _rate(db, old, 5)  # one rating does not make a "best rated" list
     html = web.get("/").text
-    assert "Новые мастера" in html and "Лучшие по рейтингу" not in html
+    assert "Новые мастера" in html and "Лучшие мастера" not in html
     assert _profile_links(_block(html)) == [new.slug, old.slug]
 
 
@@ -273,19 +257,19 @@ def test_with_enough_ratings_the_best_come_first(web: TestClient, db: Session) -
         _rate(db, master, 5 if i == 0 else 3)
     newest = _master(db, "Без оценок")
     html = web.get("/").text
-    assert "Лучшие по рейтингу" in html and "Новые мастера" not in html
+    assert "Лучшие мастера" in html and "Новые мастера" not in html
     links = _profile_links(_block(html))
     assert links[0] == rated[0].slug and newest.slug not in links
-    assert 'href="/search?sort=rating"' in html
+    assert 'href="/search"' in html.split('id="masters"')[1] and "sort=rating" not in html
 
 
 def test_the_heading_is_true_for_the_chosen_city(web: TestClient, db: Session) -> None:
     for i in range(8):
         _rate(db, _master(db, f"Мастер {i}", cities=("dushanbe",)), 4)
     _master(db, "Без оценок", cities=("khujand",))
-    assert "Лучшие по рейтингу" in web.get("/").text
+    assert "Лучшие мастера" in web.get("/").text
     # The chips swap the block alone, so the heading has to travel with it.
     block = web.get("/partials/home-masters", params={"city": "khujand"}).text
-    assert "Новые мастера" in block and "Лучшие по рейтингу" not in block
+    assert "Новые мастера" in block and "Лучшие мастера" not in block
     page = web.get("/", params={"m_city": "khujand"}).text
-    assert page.count("Новые мастера") == 1 and "Лучшие по рейтингу" not in page
+    assert page.count("Новые мастера") == 1 and "Лучшие мастера" not in page

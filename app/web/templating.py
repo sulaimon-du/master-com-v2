@@ -9,6 +9,12 @@ from app.models.common import PRICE_UNITS
 from app.models.request import CLOSE_REASONS, REQUEST_STATUSES, TIMINGS
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
+STATIC_DIR = TEMPLATES_DIR.parent / "static"
+# The directions that have a photo and an icon. Part of the image, so read once.
+_CATEGORY_PHOTOS = frozenset(p.stem for p in (STATIC_DIR / "categories").glob("*.webp"))
+_CATEGORY_ICONS = frozenset(
+    re.findall(r'<symbol id="(cat-[a-z0-9-]+)"', (STATIC_DIR / "icons" / "ui.svg").read_text())
+)
 
 # Jinja2Templates enables autoescaping for .html files. Never mark user content with |safe.
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
@@ -41,6 +47,16 @@ templates.env.globals["request_keys"] = {
     "done": {d: f"requests.done.{d}" for d in REQUEST_DONE_CODES},
     "master_status": {s: f"feed.status.{s}" for s in MASTER_STATUSES},
 }
+
+
+def category_photo(slug: str) -> str | None:
+    """The photo of a direction of work (R-036); None until somebody adds the file."""
+    return f"/static/categories/{slug}.webp" if slug in _CATEGORY_PHOTOS else None
+
+
+def category_icon(slug: str) -> str | None:
+    name = f"cat-{slug}"
+    return name if name in _CATEGORY_ICONS else None
 
 
 def local_month_year(value: datetime) -> tuple[int, int]:

@@ -60,6 +60,7 @@
     --mc-on-tint: #3D3200;
     --mc-danger: #B3261E;
     --mc-danger-tint: #FDECEA;
+    --mc-panel: #111111;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -78,6 +79,7 @@
       --mc-on-tint: #FFE066;
       --mc-danger: #FF8A80;
       --mc-danger-tint: #3A1412;
+      --mc-panel: #1F1F1F;
     }
   }
   :root[data-theme="dark"] {
@@ -96,6 +98,7 @@
     --mc-on-tint: #FFE066;
     --mc-danger: #FF8A80;
     --mc-danger-tint: #3A1412;
+    --mc-panel: #1F1F1F;
   }
 
   body {
@@ -146,8 +149,54 @@
     border: 1px solid var(--mc-border-strong); border-radius: 999px; background: var(--mc-surface);
     color: var(--mc-text); font-weight: 500; white-space: nowrap; text-decoration: none; cursor: pointer;
   }
+  /* A row of chips: one line that scrolls sideways on phones, wrapped on wider screens. */
+  .chip-row { display: flex; gap: .5rem; margin-inline: -1rem; padding: 4px 1rem; overflow-x: auto; scrollbar-width: none; }
   .chip:hover { background: var(--mc-surface-2); }
   .chip-on, .chip-on:hover { background: var(--color-signal); border-color: var(--color-signal); color: var(--color-on-signal); font-weight: 600; }
+  /* "What" and "where" of the search in one frame (partials/search_box.html). */
+  .search-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border: 2px solid var(--mc-text); border-radius: var(--radius-card); background: var(--mc-surface); padding: 4px; }
+  .search-box:focus-within { outline: 2px solid var(--color-signal); outline-offset: 0; }
+  .search-box > div { display: flex; align-items: center; gap: .625rem; min-width: 0; padding-inline-start: .625rem; }
+  .search-box input[type="search"], .search-box select { width: 100%; min-width: 0; min-height: 44px; border: 0; outline: 0; background: transparent; color: var(--mc-text); font: 400 1rem/1.25rem var(--font-sans); text-overflow: ellipsis; }
+  .search-box input[type="search"]:focus-visible, .search-box select:focus-visible { outline: 2px solid var(--mc-text); outline-offset: -2px; border-radius: 6px; }
+  .search-box input[type="search"]::-webkit-search-cancel-button { display: none; }
+  .search-box select option { background: var(--mc-surface); }
+  .search-box .btn { min-height: 44px; border-radius: 8px; }
+  .search-box-where { grid-column: 1 / -1; order: 1; border-top: 1px solid var(--mc-border); margin-top: 4px; padding-top: 4px; }
+  /* A direction on the home page: a photo, or an icon, with its short name. */
+  .tile { position: relative; display: grid; place-items: center; aspect-ratio: 5 / 6; overflow: hidden; border-radius: var(--radius-card); background: var(--mc-surface-2); text-decoration: none; }
+  .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .tile > svg { margin-bottom: 1.5rem; }
+  .tile span { position: absolute; bottom: 8px; left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 8px); padding: 4px 10px; border-radius: 12px; background: #FFFFFF; color: #111111; font-size: .75rem; line-height: 1rem; font-weight: 600; text-align: center; }
+  .tile:hover span { background: var(--color-signal); }
+  /* Large coloured blocks with one action. */
+  .panel { display: grid; align-content: start; gap: .75rem; padding: 1.25rem 1rem; border-radius: var(--radius-card); }
+  .panel-title { font-family: var(--font-display); font-size: 2rem; line-height: 1; font-weight: 700; }
+  .panel-ink { background: var(--mc-panel); color: #FFFFFF; }
+  .btn-ink { background: #111111; color: #FFFFFF; }
+  .btn-ink:hover { background: #333333; }
+  .results-title { font: 600 1rem/1.25rem var(--font-sans); letter-spacing: 0; }
+  /* Filters: a column on computers; a sheet over the page on phones. A browser that does not
+     know `popover` shows them in the page. */
+  .sheet { position: static; display: grid; align-content: start; gap: 1rem; width: auto; height: auto; margin: 0; padding: 0; border: 0; overflow: visible; background: transparent; color: inherit; }
+  /* What opens or closes the sheet is shown only where there is one. */
+  .sheet-only { display: none; }
+  @supports selector(:popover-open) {
+    @media (max-width: 63.99rem) {
+      .sheet-only { display: flex; }
+      .sheet { position: fixed; inset: auto 0 0; width: 100%; max-width: none; max-height: 85dvh; overflow-y: auto; padding: .5rem 1rem calc(1rem + env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; background: var(--mc-surface); }
+      .sheet:not(:popover-open) { display: none; }
+      .sheet::backdrop { background: rgb(0 0 0 / .5); }
+    }
+  }
+  /* A small menu under its button (<details>). */
+  .menu { position: relative; flex: none; }
+  .menu summary { list-style: none; }
+  .menu summary::-webkit-details-marker { display: none; }
+  .menu > ul { position: absolute; z-index: 30; inset-inline-end: 0; min-width: 12rem; padding: .25rem; border: 1px solid var(--mc-border); border-radius: var(--radius-card); background: var(--mc-surface); box-shadow: 0 8px 24px rgb(0 0 0 / .16); }
+  .menu li a { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 44px; padding-inline: .75rem; border-radius: 8px; text-decoration: none; }
+  .menu li a:hover { background: var(--mc-surface-2); }
+  .menu li a[aria-current] { font-weight: 600; }
   /* Header and bottom bar (partials/shell.html). */
   .nav-link { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; font-weight: 500; text-decoration: none; }
   .nav-link:hover { color: var(--mc-muted); }
@@ -175,6 +224,14 @@
 @media (min-width: 48rem) {
   body:has(.bottom-bar) { padding-bottom: 0; }
   html:has(.bottom-bar) { scroll-padding-bottom: 0; }
+  .chip-row { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; }
+  .search-box { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) auto; padding: 6px; }
+  .search-box-where { grid-column: auto; order: 0; margin: 0; padding-top: 0; border-top: 0; border-inline-start: 1px solid var(--mc-border); }
+  .search-box .btn { padding-inline: 1.75rem; min-height: 48px; }
+  .panel { justify-items: start; gap: 1rem; padding: 2.25rem; }
+  .panel-title { font-size: 2.75rem; }
+  .tile span { bottom: 12px; padding: 6px 14px; font-size: .875rem; line-height: 1.125rem; }
+  .results-title { font: 700 2.25rem/2.5rem var(--font-display); letter-spacing: -0.01em; }
 }
 
 @media (prefers-reduced-motion: reduce) {

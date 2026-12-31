@@ -52,3 +52,20 @@ Portfolio photos of the demo master accounts on staging come from Wikimedia Comm
 | `santekhnik` | [Soap dish - built-in - white sink.jpg](https://commons.wikimedia.org/wiki/File:Soap_dish_-_built-in_-_white_sink.jpg) | meltdown61 | CC0 |
 | `shtukatur` | [Bungaroosh at Sussex Road, Hove (August 2010).JPG](https://commons.wikimedia.org/wiki/File:Bungaroosh_at_Sussex_Road,_Hove_(August_2010).JPG) | Hassocks5489 | CC0 |
 | `shtukatur` | [Wall Plastering 1.jpg](https://commons.wikimedia.org/wiki/File:Wall_Plastering_1.jpg) | Abdul Aziz Issah | CC0 |
+
+## Direction tiles of the home page (R-036)
+
+These ten photos are part of the site (`app/static/categories/<direction slug>.webp`, 360×432, cut and compressed from the files above). They stay after the demo accounts are removed, until the owner supplies photos of real work: a file with the same name replaces one, and a new file gives a direction without a photo its picture.
+
+| Direction | File | Author | Licence |
+|---|---|---|---|
+| `otdelka-i-remont` | [Kitchen renovation project floors finished microwave in walls painted blinds in.JPG](https://commons.wikimedia.org/wiki/File:Kitchen_renovation_project_floors_finished_microwave_in_walls_painted_blinds_in.JPG) | Tomwsulcer | CC0 |
+| `santekhnika` | [Soap dish - built-in - white sink.jpg](https://commons.wikimedia.org/wiki/File:Soap_dish_-_built-in_-_white_sink.jpg) | meltdown61 | CC0 |
+| `elektrika` | [Small house distribution panel 2.jpg](https://commons.wikimedia.org/wiki/File:Small_house_distribution_panel_2.jpg) | Retired electrician | CC0 |
+| `stroitelstvo` | [12. Roof and Porch Construction. (d29dbcf9-302d-4aea-b877-1f8c8a33f339).jpg](https://commons.wikimedia.org/wiki/File:12._Roof_and_Porch_Construction._(d29dbcf9-302d-4aea-b877-1f8c8a33f339).jpg) | NPS photo | Public domain |
+| `mebel-na-zakaz` | [Kitchen cabinet hardware 2009.jpg](https://commons.wikimedia.org/wiki/File:Kitchen_cabinet_hardware_2009.jpg) | Tomwsulcer | Public domain |
+| `dizayn-interera` | [Blue white kitchen interior (Unsplash).jpg](https://commons.wikimedia.org/wiki/File:Blue_white_kitchen_interior_(Unsplash).jpg) | NeONBRAND neonbrand | CC0 |
+| `otoplenie-ventilyatsiya-konditsionirovanie` | [MLC chiller pump replacement-1.jpg](https://commons.wikimedia.org/wiki/File:MLC_chiller_pump_replacement-1.jpg) | IanVG | CC0 |
+| `okna-dveri-zamki` | [Betsy's house - porch scroll work.jpg](https://commons.wikimedia.org/wiki/File:Betsy%27s_house_-_porch_scroll_work.jpg) | Jas9494 | Public domain |
+| `arkhitektura-i-proektirovanie` | [Albert B. Koett House, Mutter Gottes, Covington, KY - 32690485587.jpg](https://commons.wikimedia.org/wiki/File:Albert_B._Koett_House,_Mutter_Gottes,_Covington,_KY_-_32690485587.jpg) | w_lemay | CC0 |
+| `uborka-vyvoz-musora-gruzchiki` | [Locaux Mairie École avant travaux Estrablin 06.jpg](https://commons.wikimedia.org/wiki/File:Locaux_Mairie_%C3%89cole_avant_travaux_Estrablin_06.jpg) | Jlgay38 | CC0 |

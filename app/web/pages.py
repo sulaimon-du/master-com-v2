@@ -8,12 +8,14 @@ from pydantic import BaseModel
 from app.core.db import DbSession
 from app.core.i18n import translate
 from app.models.user import User
-from app.schemas.search import HomeMasters
+from app.schemas.search import CategoryChoice, HomeMasters
 from app.services.home import home_masters
 from app.services.search_options import search_options
+from app.services.seo import home_meta
 from app.web.deps import current_lang, current_user
 from app.web.render import render
 from app.web.search import href as search_href
+from app.web.templating import category_icon, category_photo
 
 router = APIRouter(include_in_schema=False)
 
@@ -34,6 +36,28 @@ class MastersBlock(BaseModel):
     chips: list[Chip]
     items: HomeMasters
     search_href: str
+
+
+class Tile(BaseModel):
+    """A direction of work on the home page."""
+
+    slug: str
+    name: str
+    short: str  # fits the tile; the full name when a new direction has no short one yet
+    photo: str | None
+    icon: str | None
+
+
+def _tile(category: CategoryChoice, lang: str) -> Tile:
+    key = f"home.cat_{category.slug}"
+    short = translate(lang, key)
+    return Tile(
+        slug=category.slug,
+        name=category.name,
+        short=category.name if short == key else short,
+        photo=category_photo(category.slug),
+        icon=category_icon(category.slug),
+    )
 
 
 def _links(city: str | None, available: bool) -> tuple[str, str]:
@@ -68,7 +92,9 @@ def _block(view: HomeMasters, lang: str) -> MastersBlock:
     params = {
         "c": view.city or "",
         "available": "1" if view.available else "",
-        "sort": "rating" if view.rated else "newest",  # the same order on /search
+        # The same order on /search. By rating is its default, and named in the link it would
+        # also replace "by match" once the visitor types a text.
+        "sort": "" if view.rated else "newest",
     }
     return MastersBlock(chips=chips, items=view, search_href=search_href(params))
 
@@ -84,7 +110,13 @@ def home(request: Request, db: DbSession, user: CurrentUser) -> HTMLResponse:
         available=request.query_params.get("m_available"),
     )
     return render(
-        request, "pages/home.html", user=user, options=options, masters=_block(view, lang)
+        request,
+        "pages/home.html",
+        user=user,
+        meta=home_meta(lang),
+        options=options,
+        tiles=[_tile(c, lang) for c in options.categories],
+        masters=_block(view, lang),
     )
 
 
