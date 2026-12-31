@@ -1,3 +1,7 @@
+import html
+import re
+from urllib.parse import unquote, unquote_plus
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
@@ -279,3 +283,113 @@ def test_account_blocked_while_confirmation_waits_is_not_confirmed(
         worker.join(10)
     assert "error" not in result, result
     assert result["outcome"] is auth.Outcome.BAD_LINK
+
+
+# --- the page the visitor came from (site audit part 2, item 2; R-034) ------------------------
+
+WANTED = "/requests/new?specialty=svarshchik&q=сварить ворота"
+
+
+def _register_for(client: TestClient, next_url: str):  # type: ignore[no-untyped-def]
+    return post(
+        client,
+        "/register",
+        {
+            "name": "Ана",
+            "email": "ana@example.com",
+            "password": PASSWORD,
+            "terms": "1",
+            "next": next_url,
+        },
+    )
+
+
+def _confirm_link(outbox) -> str:  # type: ignore[no-untyped-def]
+    """The path and query of the link in the last email, opened as the reader would."""
+    link = re.search(r"https?://[^/\s]+(/confirm\?\S+)", outbox.sent[-1].body)
+    assert link is not None, outbox.sent[-1].body
+    return link.group(1)
+
+
+def _confirm_as_the_page_does(client: TestClient, path: str, password: str = PASSWORD):  # type: ignore[no-untyped-def]
+    page = client.get(path)
+    fields = {
+        name: html.unescape(value)
+        for name, value in re.findall(
+            r'<input type="hidden" name="(token|next)" value="([^"]*)"', page.text
+        )
+    }
+    return post(client, "/confirm", {**fields, "password": password})
+
+
+def test_registration_returns_to_the_page_the_visitor_wanted(client: TestClient, outbox) -> None:
+    signin = client.get("/signin", params={"next": WANTED})
+    link = re.search(r'href="(/register[^"]*)"', signin.text)
+    assert link is not None
+    page = client.get(html.unescape(link.group(1)))
+    hidden = re.search(r'name="next" value="([^"]*)"', page.text)
+    assert hidden is not None and html.unescape(hidden.group(1)) == WANTED
+
+    sent = _register_for(client, WANTED)
+    assert sent.status_code == 200
+    r = _confirm_as_the_page_does(client, _confirm_link(outbox))
+    assert r.status_code == 303
+    assert unquote(r.headers["location"]) == WANTED
+
+
+def test_a_mistake_on_the_way_keeps_the_page(client: TestClient, outbox) -> None:
+    refused = post(client, "/register", {"name": "Ана", "email": "x", "next": WANTED})
+    assert refused.status_code == 422
+    assert html.escape(WANTED) in refused.text
+
+    _register_for(client, WANTED)
+    wrong = _confirm_as_the_page_does(client, _confirm_link(outbox), "not my pass 1")
+    assert wrong.status_code == 401
+    assert html.escape(WANTED) in wrong.text
+
+
+def test_a_link_sent_again_keeps_the_page(client: TestClient, outbox) -> None:
+    _register_for(client, WANTED)
+    client.get("/signin", params={"next": WANTED})
+    post(client, "/confirm/resend", {"email": "ana@example.com"})
+    assert len(outbox.sent) == 2
+    r = _confirm_as_the_page_does(client, _confirm_link(outbox))
+    assert unquote(r.headers["location"]) == WANTED
+
+
+def test_signing_in_before_confirming_sends_a_link_that_keeps_the_page(
+    client: TestClient, outbox
+) -> None:
+    _register(client)
+    post(
+        client,
+        "/signin",
+        {"email": "ana@example.com", "password": PASSWORD, "next": WANTED},
+    )
+    assert len(outbox.sent) == 2
+    r = _confirm_as_the_page_does(client, _confirm_link(outbox))
+    assert unquote(r.headers["location"]) == WANTED
+
+
+def test_an_owner_who_is_already_registered_gets_a_sign_in_link_with_the_page(
+    client: TestClient, outbox
+) -> None:
+    make_user("ana@example.com")
+    _register_for(client, WANTED)
+    link = re.search(r"/signin\?next=(\S+)", outbox.sent[-1].body)
+    assert link is not None, outbox.sent[-1].body
+    assert unquote_plus(link.group(1)) == WANTED
+
+
+@pytest.mark.parametrize("bad", ["https://evil.example/", "//evil.example", "/\\evil.example"])
+def test_another_site_is_never_the_page_to_return_to(client: TestClient, outbox, bad: str) -> None:
+    # Only the page itself: the language links in the footer repeat the page's own address.
+    form = client.get("/register", params={"next": bad}).text.split("<main")[1].split("</main>")[0]
+    assert "evil.example" not in form
+    _register_for(client, bad)
+    assert "evil.example" not in outbox.sent[-1].body
+    token = link_from(outbox)
+    page = client.get("/confirm", params={"token": token, "next": bad})
+    assert "evil.example" not in page.text.split("<main")[1].split("</main>")[0]
+    r = post(client, "/confirm", {"token": token, "password": PASSWORD, "next": bad})
+    assert r.headers["location"] == "/account?notice=confirmed"

@@ -7,6 +7,7 @@
   <h1 class="text-4xl">{{ t('register.title') }}</h1>
   <form method="post" action="{{ url_for('register_submit').path }}" class="grid gap-4">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="{{ next_url }}">
     {{ forms.field('name', t('register.name'), errors, value=form.get('name', ''), autocomplete='name') }}
     {{ forms.field('email', t('register.email'), errors, type='email', value=form.get('email', ''), autocomplete='email') }}
     {{ forms.field('password', t('register.password'), errors, type='password', autocomplete='new-password') }}
@@ -16,6 +17,6 @@
   {% if telegram_enabled %}
   <a class="btn btn-secondary no-underline" href="{{ telegram_signin_url }}">{{ t('telegram.signin_button') }}</a>
   {% endif %}
-  <p class="text-sm text-muted">{{ t('register.have') }} <a class="link" href="{{ url_for('signin_page').path }}">{{ t('nav.signin') }}</a></p>
+  <p class="text-sm text-muted">{{ t('register.have') }} <a class="link" href="{{ url_for('signin_page').path }}{{ next_query }}">{{ t('nav.signin') }}</a></p>
 </section>
 {% endblock %}

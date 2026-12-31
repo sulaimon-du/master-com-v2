@@ -1,5 +1,7 @@
 """The /search page and the home page (spec D2, D3, D10, D11.3)."""
 
+import html
+import re
 from collections.abc import Iterator
 
 import pytest
@@ -219,3 +221,25 @@ def test_the_404_page_leads_back(web: TestClient) -> None:
     assert 'action="/search"' in r.text and 'name="q"' in r.text
     assert 'href="/search"' in r.text and "Все мастера" in r.text
     assert "На главную" in r.text
+
+
+def test_the_card_counts_completed_requests_from_the_first_one(
+    web: TestClient, db: Session
+) -> None:
+    fresh = _master(db, "Новый Мастер")
+    assert "выполненн" not in web.get("/search").text
+    fresh.completed_requests_count = 1
+    db.flush()
+    assert "1 выполненная заявка" in web.get("/search").text
+    fresh.completed_requests_count = 12
+    db.flush()
+    assert "12 выполненных заявок" in web.get("/search").text
+
+
+def test_neighbour_links_never_lead_to_an_empty_page(web: TestClient, db: Session) -> None:
+    _master(db, specs=("vodoprovod",), cities=("khujand",), available=False)
+    page = web.get("/search", params={"q": "сантехник", "c": "khujand", "available": "1"}).text
+    links = re.findall(r'href="(/search\?[^"]*s=vodoprovod[^"]*)"', page)
+    assert links
+    for link in links:
+        assert "Найдено мастеров: 1" in web.get(html.unescape(link)).text

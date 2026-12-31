@@ -277,3 +277,15 @@ def test_with_enough_ratings_the_best_come_first(web: TestClient, db: Session) -
     links = _profile_links(_block(html))
     assert links[0] == rated[0].slug and newest.slug not in links
     assert 'href="/search?sort=rating"' in html
+
+
+def test_the_heading_is_true_for_the_chosen_city(web: TestClient, db: Session) -> None:
+    for i in range(8):
+        _rate(db, _master(db, f"Мастер {i}", cities=("dushanbe",)), 4)
+    _master(db, "Без оценок", cities=("khujand",))
+    assert "Лучшие по рейтингу" in web.get("/").text
+    # The chips swap the block alone, so the heading has to travel with it.
+    block = web.get("/partials/home-masters", params={"city": "khujand"}).text
+    assert "Новые мастера" in block and "Лучшие по рейтингу" not in block
+    page = web.get("/", params={"m_city": "khujand"}).text
+    assert page.count("Новые мастера") == 1 and "Лучшие по рейтингу" not in page

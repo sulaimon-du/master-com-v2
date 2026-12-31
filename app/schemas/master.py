@@ -79,6 +79,7 @@ class ProfileView(BaseModel):
     bio: str | None
     experience_years: int | None
     is_available: bool
+    completed: int  # requests finished through the site
     since: date
     specialties: list[SpecialtyView]
     areas: list[str]

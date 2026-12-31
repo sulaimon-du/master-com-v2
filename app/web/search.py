@@ -119,8 +119,9 @@ def request_href(result: SearchResult, params: dict[str, str]) -> str:
 
 
 def nearby_links(result: SearchResult, params: dict[str, str]) -> list[Pill]:
-    """Other specialties of the same direction, in the same city."""
-    place = {k: v for k, v in params.items() if k in ("c", "available")}
+    """Other specialties of the same direction, in the same city. Without "available now": the
+    masters were counted without it, so with it the link could lead to another empty page."""
+    place = {k: v for k, v in params.items() if k == "c"}
     return [Pill(label=s.name, href=href({**place, "s": s.slug})) for s in result.nearby]
 
 

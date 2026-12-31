@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, and_, exists, or_, select, tuple_
+from sqlalchemy import ColumnElement, Select, and_, exists, func, or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -127,6 +127,24 @@ def matching_masters_query(db: Session, request: JobRequest) -> Select[Any]:
         )
         .order_by(MasterSearch.published_at.desc().nulls_last(), MasterSearch.master_id.desc())
     )
+
+
+def suitable_masters_count(db: Session, user: User, request_id: int) -> int | None:
+    """How many masters have the client's own request in their feed. None when the request is not
+    this user's or is not in the feed at all (closed, hidden or paused)."""
+    request = db.scalar(
+        select(JobRequest).where(
+            JobRequest.id == request_id,
+            JobRequest.client_id == user.id,
+            JobRequest.status == "open",
+            JobRequest.hidden_at.is_(None),
+            JobRequest.feed_paused_at.is_(None),
+        )
+    )
+    if request is None:
+        return None
+    masters = matching_masters_query(db, request).order_by(None)
+    return db.scalar(masters.with_only_columns(func.count())) or 0
 
 
 def matching_masters(db: Session, request: JobRequest, *, limit: int) -> list[User]:

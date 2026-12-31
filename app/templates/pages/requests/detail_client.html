@@ -122,7 +122,11 @@
       {% endfor %}
     </ul>
     {% else %}
-    <p class="text-muted">{{ t('requests.responses_empty') }}</p>
+    <p class="text-muted">
+      {%- if suitable is none %}{{ t('requests.responses_empty') }}
+      {%- elif suitable %}{{ t('requests.responses_empty_suits', n=suitable) }}
+      {%- else %}{{ t('requests.responses_none_suit') }}{% endif -%}
+    </p>
     {% endif %}
   </section>
 

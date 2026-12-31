@@ -12,6 +12,7 @@
   <form method="post" action="{{ url_for('confirm_submit').path }}" class="grid gap-4">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="token" value="{{ token }}">
+    <input type="hidden" name="next" value="{{ next_url }}">
     {{ forms.field('password', t('confirm.password'), errors, type='password', autocomplete='current-password') }}
     <button class="btn btn-primary" type="submit">{{ t('confirm.submit') }}</button>
   </form>

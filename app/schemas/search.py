@@ -35,6 +35,7 @@ class MasterCard(BaseModel):
     rating: float | None
     photos: list[str]  # at most 4 thumbnail URLs
     is_available: bool
+    completed: int = 0  # requests finished through the site; shown from the first one
     unclaimed: bool = False  # imported, not yet claimed: shows "not confirmed" (R-015)
 
 

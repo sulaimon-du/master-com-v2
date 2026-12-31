@@ -754,3 +754,91 @@ def test_a_direction_named_like_the_trade_does_not_bring_its_other_trades(db: Se
     plumber = _master(db, "Сами Каримов", specs=("santekhnik",))
     titled = _master(db, "Али", headline="Сантехник, 10 лет", specs=("vodoprovod",))
     assert _found(db, "сантехник") == {plumber.slug, titled.slug}
+
+
+# --- what a text means (review of R-034) --------------------------------------------------------
+
+
+def _trade_of(db: Session, q: str) -> str | None:
+    """The trade the text is read as, from an empty catalogue (the request is prefilled with it)."""
+    result = search.search(db, _q(q=q), lang="ru")
+    assert result.total == 0
+    return result.trade.slug if result.trade else None
+
+
+def test_no_place_name_is_read_as_a_trade(db: Session) -> None:
+    db.execute(text("DELETE FROM master_search"))
+    names = {t for place in search._place_candidates(db) for t in place.texts if t}
+    assert len(names) > 80
+    wrong = {name: slug for name in sorted(names) if (slug := _trade_of(db, name))}
+    assert wrong == {}
+
+
+def test_a_trade_and_a_town_that_sounds_like_a_trade(db: Session) -> None:
+    here = _master(db, "Сами Каримов", specs=("santekhnik",), cities=("darvoz",))
+    _master(db, "Рустам Азизов", specs=("santekhnik",), cities=("dushanbe",))
+    assert _found(db, "сантехник дарвоз") == {here.slug}
+
+
+@pytest.mark.parametrize(
+    ("q", "slug"),
+    [
+        ("замена крана", "santekhnik"),
+        ("замена смесителя", "santekhnik"),
+        ("замена труб", "santekhnik"),
+        ("замена проводки", "elektrik"),
+        ("замена окон", "okna"),
+        ("замена замка", "zamki"),
+        ("установка кондиционера", "konditsionery"),
+        ("ремонт кондиционера", "konditsionery"),
+        ("ремонт квартиры", "remont-kvartir"),
+        ("ремонт крыши", "krovelshchik"),
+        ("услуги сантехника", "santekhnik"),
+        ("вызвать электрика", "elektrik"),
+        ("сантехник срочно", "santekhnik"),
+        ("хороший сантехник недорого", "santekhnik"),
+        ("построить забор", "vorota-i-zabory"),
+        ("построить дом", "stroitelstvo-domov"),
+        ("монтаж отопления", "otoplenie"),
+        ("починить крышу", "krovelshchik"),
+        ("починить розетку", "elektrik"),
+        ("поставить розетку", "elektrik"),
+        ("поставить люстру", "osveshchenie"),
+        ("засорился унитаз", "kanalizatsiya"),
+        ("покрасить потолок", "malyar"),
+        ("отделочник", "remont-kvartir"),
+        ("замки", "zamki"),
+        ("окна", "okna"),
+        ("решётка", "kovka"),
+        ("ламенат", "polovshchik"),
+        ("собрать кровать", "sborka-mebeli"),
+        ("собрать диван", "sborka-mebeli"),
+        ("повесить полку", "master-na-chas"),
+    ],
+)
+def test_a_job_is_read_as_the_right_trade(db: Session, q: str, slug: str) -> None:
+    db.execute(text("DELETE FROM master_search"))
+    assert _trade_of(db, q) == slug
+    # The chip narrows to the same trade, so it never leads to an empty page.
+    master = _master(db, "Сами Каримов", specs=(slug,))
+    _master(db, "Комрон Мирзоев", specs=("gruzchiki",))
+    result = search.search(db, _q(q=q), lang="ru")
+    assert [c.slug for c in result.items] == [master.slug]
+    assert result.specialty_hint is not None and result.specialty_hint.slug == slug
+
+
+def test_a_polite_word_before_a_name_is_skipped(db: Session) -> None:
+    ahmad = _master(db, "Ахмад Каримов", specs=("santekhnik",))
+    _master(db, "Рустам Азизов", specs=("santekhnik",))
+    assert _found(db, "усто ахмад") == {ahmad.slug}
+
+
+def test_the_whole_country_counts_visible_masters_only(db: Session) -> None:
+    db.execute(text("DELETE FROM master_search"))
+    _master(db, specs=("santekhnik",), cities=("dushanbe",))
+    hidden = _master(db, specs=("santekhnik",), cities=("dushanbe",))
+    hidden.hidden_at = utcnow()
+    blocked = _master(db, specs=("santekhnik",), cities=("dushanbe",))
+    db.get(User, blocked.user_id).blocked_at = utcnow()
+    db.flush()
+    assert _search(db, q="сантехник", c="khujand").country_total == 1

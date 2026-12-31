@@ -32,7 +32,8 @@
       <p class="text-sm text-muted">{{ t('profile.unconfirmed') }}</p>
       {% else %}
       <p class="text-sm">{{ t('profile.available') if profile.is_available else t('profile.unavailable') }}
-        {% if profile.experience_years is not none %} · {{ t('profile.experience', years=profile.experience_years) }}{% endif %}</p>
+        {% if profile.experience_years is not none %} · {{ t('profile.experience', years=profile.experience_years) }}{% endif %}
+        {%- if profile.completed %} · {{ t('profile.completed', n=profile.completed) }}{% endif %}</p>
       {% endif %}
     </div>
   </header>

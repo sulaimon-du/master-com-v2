@@ -19,3 +19,8 @@ def test_json_clients_and_media_keep_a_plain_404(client: TestClient) -> None:
     answer = client.get("/media/nope.webp", headers=HTML)
     assert answer.status_code == 404
     assert "application/json" in answer.headers["content-type"]
+
+
+def test_a_wrong_method_still_names_the_right_one(client: TestClient) -> None:
+    r = client.post("/search")
+    assert r.status_code == 405 and "GET" in r.headers["Allow"]

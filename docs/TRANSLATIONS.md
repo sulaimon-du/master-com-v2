@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1091 texts, 995 drafts to check.**
+**1094 texts, 998 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -392,7 +392,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `claim.approved` | Профиль ваш. | Профил аз они шумост. | draft |
 | `claim.approved_hint` | Проверьте данные профиля и включите «Принимаю заказы», когда будете готовы. | Маълумоти профилро санҷед ва вақте ки омода бошед, «Фармоиш қабул мекунам»-ро фаъол кунед. | draft |
 | `claim.back` | Вернуться к профилю | Ба профил баргаштан | draft |
-| `claim.calls` | Здесь вам звонили {n} раз. | Ин ҷо ба шумо {n} маротиба занг заданд. | draft |
+| `claim.calls` | Здесь вам звонили {n} {n\|раз\|раза\|раз}. | Ин ҷо ба шумо {n} маротиба занг заданд. | draft |
 | `claim.check_again` | Я подтвердил номер, проверить снова | Ман рақамро тасдиқ кардам, аз нав санҷед | draft |
 | `claim.edit` | Редактировать профиль | Таҳрири профил | draft |
 | `claim.err.bad_input` | Проверьте форму. | Шаклро санҷед. | draft |
@@ -729,9 +729,10 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `portfolio.visible_badge` | Видна всем | Ба ҳама намоён | draft |
 | `profile.areas` | Где работает | Дар куҷо кор мекунад | draft |
 | `profile.available` | Принимает заказы | Фармоиш қабул мекунад | draft |
+| `profile.completed` | {n} {n\|выполненная заявка\|выполненные заявки\|выполненных заявок} | {n} дархости иҷрошуда | draft |
 | `profile.contacts_signin` | Войдите, чтобы увидеть контакты | Барои дидани тамос ворид шавед | draft |
 | `profile.draft` | Черновик — анкета пока не публичная | Нусхаи пешакӣ — анкета ҳанӯз ҷамъиятӣ нест | draft |
-| `profile.experience` | опыт {years} лет | таҷриба {years} сол | draft |
+| `profile.experience` | опыт {years} {years\|год\|года\|лет} | таҷриба {years} сол | draft |
 | `profile.manage_portfolio` | Управлять портфолио | Идоракунии портфолио | draft |
 | `profile.notice_published` | Анкета опубликована. Теперь её видят все. | Анкета нашр шуд. Акнун ҳама онро мебинанд. | draft |
 | `profile.since` | На сайте с {date} | Дар сомона аз {date} | draft |
@@ -874,7 +875,9 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.photos_upload` | Загрузить | Бор кардан | draft |
 | `requests.reopen` | Вернуть в ленту | Ба лента баргардонед | draft |
 | `requests.responses` | Откликов: {n} | Ҷавобҳо: {n} | draft |
-| `requests.responses_empty` | Откликов пока нет. Подходящие мастера уже видят заявку. | Ҳоло посух нест. Устоҳои мувофиқ дархостро мебинанд. | draft |
+| `requests.responses_empty` | Откликов пока нет. | Ҳоло посух нест. | draft |
+| `requests.responses_empty_suits` | Откликов пока нет. Заявка подходит {n} {n\|мастеру\|мастерам\|мастерам}, они видят её в своей ленте. | Ҳоло посух нест. Дархост ба {n} усто мувофиқ аст, онҳо онро дар лентаи худ мебинанд. | draft |
+| `requests.responses_none_suit` | Подходящих мастеров пока нет. Когда мастер откликнется, отклик появится здесь. | Ҳоло устои мувофиқ нест. Вақте ки усто посух медиҳад, посух дар ин ҷо пайдо мешавад. | draft |
 | `requests.responses_title` | Отклики мастеров | Посухҳои устоҳо | draft |
 | `requests.save` | Сохранить | Захира кардан | draft |
 | `requests.specialty` | Что нужно сделать | Чӣ кор кардан лозим аст | draft |
