@@ -532,11 +532,12 @@ Site audit part 2, item 3.
 3. **Up to 20 lines in the master's order.** Buttons move a line up; no drag and drop, so it works without a script.
 4. **A step of the wizard after the specialties** (3 of 6) that can be skipped; later the same form is in the editor.
 5. **The block «Услуги и цены» follows the works**, for guests too, and is hidden when empty. The card in the results has one line: the service that matches the text, else the first.
-6. **No filter, sorting or average by price.** The words of a service are searched like the rest of the profile.
+6. **No filter, sorting or average by price.** The names of the services are in the search text. A word that names a trade still finds only masters of that trade (R-034 #1): «смеситель» finds plumbers, not a handyman who lists «Замена смесителя».
 7. **A price is a guide, not an offer** (terms §3). The texts say «профиль» instead of «анкета», like the site; `TERMS_VERSION` is `2027-01`, so everyone accepts once more.
 8. **Suggested service names of the mockup are not built:** they need a list of usual works per specialty that the owner has not given.
 9. **Deleting the account deletes the lines**, also when the profile is kept without personal data.
 10. **Rolling the migration back** turns a price per day in a request or a response into "by agreement": older versions have no such unit.
+11. **A draft with a price list is not replaced automatically** when its owner claims an imported profile with «Это я»; an admin looks at it, as with a draft that has a portfolio.
 
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); domain `ustoiman.tj` chosen for launch (week 12, not bought yet; one setting, R-031 #10).

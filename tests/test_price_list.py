@@ -1,17 +1,19 @@
 """Services and prices of a master (R-037)."""
 
 import re
+import threading
 from collections.abc import Iterator
 from decimal import Decimal
 from html import unescape
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.db import get_db
+from app.core.db import get_db, get_sessionmaker
+from app.core.time import utcnow
 from app.models import MasterProfile, MasterSearch, MasterService, User
 from app.schemas.master import ServiceInput
 from app.services import accounts, auth, claims, jobs, price_list, search
@@ -160,6 +162,109 @@ def test_a_day_is_a_unit_everywhere(db: Session) -> None:
         )
     ).all()
     assert len(checks) == 3 and all("'day'" in c for c in checks)
+
+
+def test_clients_and_masters_can_choose_a_day(web: TestClient, db: Session) -> None:
+    as_user(web, db, fs.user(db))
+    assert 'value="day"' in web.get("/requests/new").text
+    town = fs.city_without_districts(db)
+    request = fs.post(db, fs.user(db), city_id=town.id)
+    as_user(web, db, fs.master(db, city_ids=(town.id,))[0])
+    assert 'value="day"' in web.get(f"/requests/{request.id}").text
+
+
+# Two tabs at once: real commits, so these clean up after themselves.
+
+
+@pytest.fixture
+def tabs(migrated_engine) -> Iterator[tuple[sessionmaker[Session], int, int]]:  # type: ignore[no-untyped-def]
+    factory = get_sessionmaker()
+    with factory() as s:
+        user, master = fs.master(s, cities=("dushanbe",))
+        s.commit()
+        ids = (user.id, master.id)
+    yield (factory, *ids)
+    with factory() as s:
+        s.execute(delete(MasterProfile).where(MasterProfile.id == ids[1]))
+        s.execute(delete(User).where(User.id == ids[0]))
+        s.commit()
+
+
+def second_tab(
+    factory: sessionmaker[Session], master_id: int, act
+) -> tuple[threading.Thread, list[str]]:  # type: ignore[no-untyped-def]
+    """`act(session, master)` in another connection, with the profile read before the race."""
+    out: list[str] = []
+    read = threading.Event()
+
+    def run() -> None:
+        with factory() as s:
+            master = s.get(MasterProfile, master_id)
+            assert master is not None
+            read.set()
+            try:
+                act(s, master)
+                s.commit()
+                out.append("ok")
+            except PriceListError as exc:
+                out.append(exc.code)
+
+    thread = threading.Thread(target=run)
+    thread.start()
+    assert read.wait(10)
+    thread.join(timeout=0.5)
+    assert thread.is_alive()  # it waits for the first tab
+    return thread, out
+
+
+def test_two_tabs_do_not_pass_the_limit(tabs) -> None:  # type: ignore[no-untyped-def]
+    factory, _, master_id = tabs
+    with factory() as first:
+        master = first.get(MasterProfile, master_id)
+        for n in range(19):
+            price_list.save(first, master, service(f"Услуга {n}"))
+        first.commit()
+        price_list.save(first, master, service("Двадцатая"))
+        thread, out = second_tab(
+            factory, master_id, lambda s, m: price_list.save(s, m, service("Лишняя"))
+        )
+        first.commit()
+        thread.join(timeout=30)
+    assert out == ["limit"]
+
+
+def test_a_line_removed_in_another_tab_is_not_an_error(tabs) -> None:  # type: ignore[no-untyped-def]
+    factory, _, master_id = tabs
+    with factory() as first:
+        master = first.get(MasterProfile, master_id)
+        row = price_list.save(first, master, service("Осмотр"))
+        first.commit()
+        price_list.remove(first, master, row.id)
+        thread, out = second_tab(
+            factory,
+            master_id,
+            lambda s, m: price_list.save(s, m, service("Замер"), service_id=row.id),
+        )
+        first.commit()
+        thread.join(timeout=30)
+    assert out == ["not_found"]
+
+
+def test_nothing_is_added_to_a_profile_deleted_meanwhile(tabs) -> None:  # type: ignore[no-untyped-def]
+    factory, _, master_id = tabs
+    with factory() as first:
+        first.execute(
+            update(MasterProfile)
+            .where(MasterProfile.id == master_id)
+            .values(user_id=None, origin="admin", consent_at=utcnow(), published_at=None)
+        )
+        thread, out = second_tab(
+            factory, master_id, lambda s, m: price_list.save(s, m, service("Осмотр"))
+        )
+        first.commit()
+        thread.join(timeout=30)
+        assert out == ["not_found"]
+        assert price_list.services_of(first, master_id) == []
 
 
 # --- pages --------------------------------------------------------------------------------------
@@ -321,3 +426,13 @@ def test_a_draft_with_services_is_not_thrown_away(db: Session) -> None:
     assert claims.is_disposable_draft(db, draft)
     price_list.save(db, draft, service("Плитка"))
     assert not claims.is_disposable_draft(db, draft)
+
+
+def test_a_word_that_names_a_trade_still_means_the_trade(db: Session) -> None:
+    """R-034 #1 holds with a price list: «смеситель» asks for a plumber."""
+    db.execute(text("DELETE FROM master_search"))
+    _, plumber = fs.master(db, specs=("santekhnik",), cities=("dushanbe",))
+    _, painter = fs.master(db, specs=("malyar",), cities=("dushanbe",))
+    price_list.save(db, painter, service("Замена смесителя"))
+    query, _ = search.parse_query({"q": "смеситель"})
+    assert [c.slug for c in search.search(db, query, lang="ru").items] == [plumber.slug]

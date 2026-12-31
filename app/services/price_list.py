@@ -70,8 +70,13 @@ def _own(db: Session, master: MasterProfile, service_id: int) -> MasterService:
 
 
 def _lock(db: Session, master: MasterProfile) -> None:
-    """Two tabs adding at once must not pass the limit or share a position."""
-    db.execute(select(MasterProfile.id).where(MasterProfile.id == master.id).with_for_update())
+    """One change of a list at a time: two tabs must not pass the limit, share a position or
+    change a line that is being removed. The account may be deleted while this waits."""
+    owned = select(MasterProfile.id).where(
+        MasterProfile.id == master.id, MasterProfile.user_id == master.user_id
+    )
+    if db.scalar(owned.with_for_update()) is None:
+        raise PriceListError("not_found")
 
 
 def save(
@@ -108,6 +113,7 @@ def save(
 
 
 def remove(db: Session, master: MasterProfile, service_id: int) -> None:
+    _lock(db, master)
     db.delete(_own(db, master, service_id))
     db.flush()
     refresh_search(db, master)

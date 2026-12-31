@@ -92,7 +92,7 @@
 {% macro services_form() -%}
 <section id="services" class="card grid scroll-mt-4 gap-4">
   <h2 class="text-xl">{{ t('services.title') }}</h2>
-  <p class="text-sm text-muted">{{ t('services.hint') }}</p>
+  <p class="text-sm text-muted">{{ t('services.hint', n=services_max) }}</p>
   {% if services %}
   <ul>
     {% for s in services %}

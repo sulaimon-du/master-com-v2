@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1166 texts, 1070 drafts to check.**
+**1165 texts, 1069 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -623,7 +623,6 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `master.step4` | Телефон | Телефон | draft |
 | `master.step5` | Первый проект | Лоиҳаи аввал | draft |
 | `master.step_of` | Шаг {n} из {total} | Қадами {n} аз {total} | draft |
-| `master.steps` | Шаги | Қадамҳо | draft |
 | `master.telegram` | Telegram | Telegram | draft |
 | `master.telegram_hint` | Имя пользователя, например @master_ali | Номи корбар, масалан @master_ali | draft |
 | `master.view_public` | Открыть публичную страницу | Кушодани саҳифаи оммавӣ | draft |
@@ -1067,13 +1066,13 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `services.add` | Добавить услугу | Илова кардани хизмат | draft |
 | `services.amount` | Сумма, сомони | Маблағ, сомонӣ | draft |
 | `services.edit` | Изменить: {name} | Тағйир додан: {name} | draft |
-| `services.err.limit` | Можно добавить до 20 услуг. Уберите лишнюю. | То 20 хизмат илова кардан мумкин. Якеро нест кунед. | draft |
+| `services.err.limit` | Больше услуг добавить нельзя. Уберите лишнюю. | Дигар хизмат илова кардан мумкин нест. Якеро нест кунед. | draft |
 | `services.err.name` | Напишите название услуги, до 60 символов. | Номи хизматро нависед, то 60 аломат. | draft |
-| `services.err.price` | Укажите сумму больше нуля и за что она. Или выберите «Договорная» или «Бесплатно». | Маблағи аз сифр зиёд ва барои чӣ буданашро нависед. Ё «Бо созиш» ё «Ройгон»-ро интихоб кунед. | draft |
+| `services.err.price` | Напишите сумму цифрами, например 1 800 или 60,50, и выберите, за что она. Или выберите «Договорная» или «Бесплатно». | Маблағро бо рақам нависед, масалан 1 800 ё 60,50, ва интихоб кунед, ки барои чист. Ё «Бо созиш» ё «Ройгон»-ро интихоб кунед. | draft |
 | `services.free` | бесплатно | ройгон | draft |
 | `services.from` | от {sum} сомони | аз {sum} сомонӣ | draft |
 | `services.full` | Добавлено {n} услуг, это предел. Чтобы добавить новую, уберите лишнюю. | {n} хизмат илова шуд, ин ҳадди охирин аст. Барои иловаи нав якеро нест кунед. | draft |
-| `services.hint` | Что вы делаете и сколько это стоит примерно. Цена — ориентир для клиента, а не договор. До 20 строк. | Чӣ кор мекунед ва тахминан чанд пул аст. Нарх барои мизоҷ тахминӣ аст, шартнома нест. То 20 сатр. | draft |
+| `services.hint` | Что вы делаете и сколько это стоит примерно. Цена — ориентир для клиента, а не договор. До {n} строк. | Чӣ кор мекунед ва тахминан чанд пул аст. Нарх барои мизоҷ тахминӣ аст, шартнома нест. То {n} сатр. | draft |
 | `services.kind_exact` | Точная | Аниқ | draft |
 | `services.kind_free` | Бесплатно | Ройгон | draft |
 | `services.kind_from` | От | Аз | draft |
