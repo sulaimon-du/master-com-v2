@@ -700,6 +700,9 @@ def test_the_feed_page_keeps_its_filters(client: TestClient) -> None:
     assert f'name="s" value="{plumber}" checked' in page
     assert f'name="s" value="{electrician}">' in page
     assert '<input type="hidden" name="show" value="urgent">' in page
+    assert "Фильтры: 1" in page and "Показать все" in page
+    guest = client.get(f"/feed?s={plumber}")
+    assert guest.headers["location"] == f"/signin?next=/feed%3Fs%3D{plumber}"
     for rubbish in ("s=x", "s=" + "9" * 40, "p=%3Cb%3E", "show=%27", "s=" + "1&s=" * 200 + "1"):
         assert browser.get(f"/feed?{rubbish}").status_code == 200, rubbish[:20]
 

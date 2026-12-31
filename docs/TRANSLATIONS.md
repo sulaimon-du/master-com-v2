@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1247 texts, 1154 drafts to check.**
+**1248 texts, 1155 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -355,7 +355,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `bot.telegram_taken` | Этот Telegram уже привязан к другому аккаунту. | Ин Telegram аллакай ба ҳисоби дигар пайваст шудааст. | draft |
 | `bot.welcome` | Привет! Я бот UstoiMan. Чтобы войти на сайт, нажмите «Войти через Telegram» на странице входа. Чтобы привязать Telegram к аккаунту, откройте раздел «Аккаунт» на сайте. | Салом! Ман боти UstoiMan ҳастам. Барои ворид шудан ба сайт дар саҳифаи воридшавӣ «Ворид шудан бо Telegram»-ро пахш кунед. Барои пайваст кардани Telegram ба ҳисоб, бахши «Ҳисоб»-ро дар сайт кушоед. | draft |
 | `chat.about_request` | Заявка: {trades} | Дархост: {trades} | draft |
-| `chat.address_example` | Улица, дом, квартира | Кӯча, хона, ҳуҷра | draft |
+| `chat.address_example` | Улица, дом, квартира | Кӯча, хона, квартира | draft |
 | `chat.address_hint` | Адрес увидит только этот мастер. | Суроғаро танҳо ҳамин усто мебинад. | draft |
 | `chat.address_label` | Адрес | Суроға | draft |
 | `chat.address_send` | Отправить адрес | Фиристодани суроға | draft |
@@ -371,9 +371,10 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `chat.err.image` | Один из файлов не подошёл. | Яке аз файлҳо мувофиқ нест. | draft |
 | `chat.err.photos` | Выберите от 1 до 4 фото. | Аз 1 то 4 акс интихоб кунед. | draft |
 | `chat.err.read_only` | В эту переписку больше нельзя писать. Обновите страницу. | Ба ин мукотиба дигар навиштан мумкин нест. Саҳифаро нав кунед. | draft |
+| `chat.err.reload` | Эта страница устарела. Обновите её и попробуйте ещё раз. | Ин саҳифа кӯҳна шудааст. Онро нав кунед ва бори дигар кӯшиш кунед. | draft |
 | `chat.err.save` | Не удалось сохранить, попробуйте ещё раз. | Захира нашуд, бори дигар кӯшиш кунед. | draft |
 | `chat.err.text` | Сообщение должно быть не пустым и не длиннее 2000 символов. | Паём набояд холӣ бошад ва аз 2000 аломат дарозтар набошад. | draft |
-| `chat.err.too_big` | Файлы слишком большие. Выберите меньше фото. | Файлҳо хеле калонанд. Аксҳои камтар интихоб кунед. | draft |
+| `chat.err.too_big` | Фото слишком большие: можно до 10 МБ каждое. | Аксҳо хеле калонанд: ҳар кадом то 10 МБ мумкин аст. | draft |
 | `chat.hidden` | Сообщение скрыто модератором | Паём аз ҷониби модератор пинҳон карда шуд | draft |
 | `chat.master` | Мастер | Усто | draft |
 | `chat.messages` | Сообщения | Паёмҳо | draft |

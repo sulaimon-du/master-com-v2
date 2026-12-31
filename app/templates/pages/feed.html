@@ -23,7 +23,7 @@
     </div>
     {% if page.eligible %}
     <div class="chip-row">
-      {% if page.trades | length > 1 or page.places | length > 1 %}<button type="button" class="chip sheet-only" popovertarget="filters">{{ ic.icon('filters-bold', 'size-4') }}{{ t('search.filters') }}</button>{% endif %}
+      {% if page.trades | length > 1 or page.places | length > 1 %}<button type="button" class="chip sheet-only{{ ' chip-on' if page.ticked }}" popovertarget="filters">{{ ic.icon('filters-bold', 'size-4') }}{{ t('search.filters') }}{{ ': %d' % page.ticked if page.ticked }}</button>{% endif %}
       <nav class="contents" aria-label="{{ t('feed.show') }}">
         {% for value, href in chips %}{% set key = 'feed.show_' ~ (value or 'all') %}
         <a class="chip{{ ' chip-on' if value == page.show }}" href="{{ href }}"{% if value == page.show %} aria-current="true"{% endif %}>{{ t(key) }}</a>
@@ -90,6 +90,7 @@
       {{ choice('s', t('requests.specialty'), page.trades) }}
       {{ choice('p', t('search.district'), page.places) }}
       <button type="submit" class="btn btn-primary">{{ t('search.apply') }}</button>
+      {% if page.ticked %}<a class="link inline-flex min-h-11 items-center justify-center" href="{{ url_for('feed').path }}{{ '?show=' ~ page.show if page.show }}">{{ t('feed.reset') }}</a>{% endif %}
     </form>
     {% endif %}
     {% if page.projects < 5 %}

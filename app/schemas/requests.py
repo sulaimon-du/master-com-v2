@@ -142,6 +142,7 @@ class FeedPage(BaseModel):
     trades: list[FilterOption] = Field(default_factory=list)  # the master's own
     places: list[FilterOption] = Field(default_factory=list)
     narrowed: bool = False  # some filter is on
+    ticked: int = 0  # trades and places chosen beside the list
     projects: int = 0  # in the master's portfolio
     items: list[FeedCard] = Field(default_factory=list)
     next_cursor: str | None = None

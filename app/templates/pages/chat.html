@@ -45,10 +45,10 @@
     {% if view.read_only_reason %}
     <p role="status" class="notice">{% set key = 'chat.read_only.' ~ view.read_only_reason %}{{ t(key) }}</p>
     {% endif %}
-    <div id="chat-error" data-failed="{{ t('chat.err.failed') }}" data-too-big="{{ t('chat.err.too_big') }}">{% include "partials/chat_error.html" %}</div>
+    <div id="chat-error" data-failed="{{ t('chat.err.failed') }}" data-too-big="{{ t('chat.err.too_big') }}" data-too-many="{{ t('chat.err.photos') }}" data-reload="{{ t('chat.err.reload') }}">{% include "partials/chat_error.html" %}</div>
 
     {% if view.writable %}
-    <p id="chat-sending" role="status" class="px-2 text-sm text-muted" hidden>{{ t('chat.sending') }}</p>
+    <p id="chat-sending" role="status" class="px-2 text-sm text-muted empty:hidden" data-text="{{ t('chat.sending') }}"></p>
     {% if view.can_send_address %}
     <details class="chat-address"{% if typed_address is not none %} open{% endif %}>
       <summary class="chip w-fit">{{ ic.icon('send-address', 'size-5') }}{{ t('chat.address_send') }}</summary>
@@ -68,7 +68,7 @@
       {% if uploads_enabled %}
       <details class="chat-photo">
         <summary class="grid size-11 cursor-pointer place-items-center rounded-full" aria-label="{{ t('chat.photos_add') }}">{{ ic.icon('add-photo') }}</summary>
-        <form method="post" action="{{ base }}/photos" enctype="multipart/form-data" class="card" data-chat-form data-photo-form
+        <form method="post" action="{{ base }}/photos" enctype="multipart/form-data" class="card" data-chat-form data-photo-form data-max="{{ max_photos }}" data-max-bytes="{{ max_photo_bytes }}"
               hx-post="{{ base }}/photos" hx-encoding="multipart/form-data" hx-target="#chat-messages" hx-swap="beforeend" hx-sync="this:drop">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <label for="chat-photos" class="font-semibold">{{ t('chat.photos_label') }}</label>

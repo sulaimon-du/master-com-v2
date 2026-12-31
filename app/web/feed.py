@@ -151,7 +151,8 @@ def feed_page(
     p: Annotated[list[str] | None, Query()] = None,
 ) -> Response:
     if user is None:
-        return signin_redirect(FEED)
+        query = request.url.query
+        return signin_redirect(f"{FEED}?{query}" if 0 < len(query) < 500 else FEED)
     trades = [int(v) for v in s or [] if v.isascii() and v.isdigit() and len(v) < 10]
     chosen = FeedFilter(show=show, trades=trades, places=p or [])
     page = feed.feed(db, user, after, lang=current_lang(request), chosen=chosen)

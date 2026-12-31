@@ -296,6 +296,7 @@
 /* Around a conversation; outside the layers, because utilities on these elements would win. */
 body:has(.chat) { display: flex; flex-direction: column; }
 body:has(.chat) > footer { display: none; }
+html:has(.chat) { scroll-padding-block: 7rem 9rem; } /* clear of its top and its bottom row */
 body:has(.chat) > main { flex: 1; display: flex; width: 100%; max-width: 48rem; padding: 0; }
 @media (max-width: 47.99rem) {
   body:has(.chat) > header { display: none; }

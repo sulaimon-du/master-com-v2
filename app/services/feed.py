@@ -309,7 +309,8 @@ def feed(
         ],
         places=[FilterOption(value=p.value, name=p.name, on=not here or p in here) for p in places],
         narrowed=bool(show or trades or here),
-        projects=len(portfolio.public_collections(db, master.profile)),
+        ticked=len(trades) + len(here),
+        projects=portfolio.public_count(db, master.profile),
         items=[_card(db, r, specialties[r.id], photos[r.id], lang) for r in page],
         next_cursor=make_cursor(last.created_at, last.id) if last is not None else None,
     )

@@ -30,7 +30,7 @@ from app.models.user import User
 from app.schemas.chat import ThreadView
 from app.services import chat
 from app.services.chat import ChatError
-from app.services.images import ImageError, read_limited
+from app.services.images import MAX_UPLOAD_BYTES, ImageError, read_limited
 from app.services.requests import MAX_ADDRESS
 from app.services.storage import StorageError, get_storage
 from app.web._common import RequestId, not_found_page, see_other, signin_redirect
@@ -107,6 +107,7 @@ def _page(
         address_max=MAX_ADDRESS,
         text_max=MAX_TEXT,
         max_photos=MAX_PHOTOS,
+        max_photo_bytes=MAX_UPLOAD_BYTES,
         uploads_enabled=bool(get_settings().uploads_enabled),
     )
 
