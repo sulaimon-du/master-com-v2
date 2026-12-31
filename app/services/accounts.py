@@ -55,6 +55,7 @@ from app.models import (
     JobResponse,
     MasterArea,
     MasterProfile,
+    MasterService,
     MasterSpecialty,
     NotificationPref,
     OAuthFlow,
@@ -204,6 +205,7 @@ def _remove_profile(db: Session, profile: MasterProfile, files: DeletedFiles) ->
     db.execute(delete(PortfolioCollection).where(PortfolioCollection.master_id == profile.id))
     db.execute(delete(MasterSpecialty).where(MasterSpecialty.master_id == profile.id))
     db.execute(delete(MasterArea).where(MasterArea.master_id == profile.id))
+    db.execute(delete(MasterService).where(MasterService.master_id == profile.id))
     # The responses stay in the clients' requests; the master's words go with the name.
     db.execute(
         update(JobResponse)

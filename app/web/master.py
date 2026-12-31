@@ -1,6 +1,6 @@
-"""Master onboarding wizard (steps 1-4), profile editing and the avatar upload.
+"""Master onboarding wizard (steps 1-5), profile editing and the avatar upload.
 
-Step 5 (the first collection) lives in app/web/portfolio.py.
+Step 6 (the first collection) lives in app/web/portfolio.py.
 
 Every route acts on the signed-in user's own profile: there is no master ID in any URL or form,
 so one user cannot reach another's profile. Rules live in app/services/masters.py.
@@ -8,7 +8,7 @@ so one user cannot reach another's profile. Rules live in app/services/masters.p
 
 import contextlib
 import logging
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -19,11 +19,19 @@ from app.core.config import get_settings
 from app.core.db import DbSession
 from app.models import MasterProfile
 from app.models.user import User
-from app.schemas.master import BasicsForm, BasicsValues, ContactsValues
-from app.services import auth, master_forms, masters
+from app.schemas.master import (
+    BasicsForm,
+    BasicsValues,
+    ContactsValues,
+    ServiceInput,
+    ServiceValues,
+)
+from app.services import auth, master_forms, masters, price_list
 from app.services.images import ImageError, process_avatar, read_limited
 from app.services.masters import MasterError
+from app.services.price_list import PriceListError
 from app.services.storage import StorageError, get_storage, new_key
+from app.web._common import RequestId, parse_amount
 from app.web.auth import _attach_session, notice_page
 from app.web.cookies import SESSION, cookie_name
 from app.web.csrf import CSRFProtected
@@ -38,6 +46,7 @@ CurrentUser = Annotated[User | None, Depends(current_user)]
 STEP_TEMPLATES = {
     "basics": "pages/master/onboarding_basics.html",
     "specialties": "pages/master/onboarding_specialties.html",
+    "services": "pages/master/onboarding_services.html",
     "area": "pages/master/onboarding_area.html",
     "phone": "pages/master/onboarding_phone.html",
 }
@@ -88,6 +97,7 @@ def _page(
     basics: BasicsValues | None = None,
     contacts: ContactsValues | None = None,
     avatar_error: str | None = None,
+    service: ServiceValues | None = None,
     **extra: object,
 ) -> HTMLResponse:
     """One context for every wizard step and the edit page, so a form renders the same anywhere."""
@@ -114,6 +124,9 @@ def _page(
         or (master_forms.contacts_values(master) if master is not None else ContactsValues()),
         categories=master_forms.specialty_options(db, master, lang),
         cities=master_forms.area_options(db, master, lang),
+        services=price_list.services_of(db, master.id) if master is not None else [],
+        services_max=settings.limit("services"),
+        service=service or ServiceValues(),
         uploads_enabled=bool(settings.uploads_enabled),
         next_=next_,
         section=section,
@@ -278,10 +291,108 @@ def master_specialties_submit(
             request, db, user, master, "specialties", next_=next, status=422,
             error=_error_key(exc.code),
         )  # fmt: skip
-    return _after(next, "area")
+    return _after(next, "services")
 
 
-# --- step 3: work area ------------------------------------------------------------------------
+# --- step 3: services and prices (can be skipped) ---------------------------------------------
+
+SERVICES = "/master/onboarding/services"
+
+
+def _service_values(db: Session, master: MasterProfile, raw: str) -> ServiceValues | None:
+    """`?edit=`: the master's own line in the form; None for anything else."""
+    for s in price_list.services_of(db, master.id):
+        if raw == str(s.id):
+            amount = "" if s.amount is None else f"{s.amount:f}".removesuffix(".00")
+            return ServiceValues(
+                id=s.id, name=s.name, kind=s.kind, amount=amount, unit=s.unit or "fixed"
+            )
+    return None
+
+
+def _services_done(next_: str) -> RedirectResponse:
+    target = "/master/edit?saved=1#services" if next_ == "edit" else f"{SERVICES}#services"
+    return RedirectResponse(target, status_code=303)
+
+
+@router.get(SERVICES, name="master_services")
+def master_services(request: Request, db: DbSession, user: CurrentUser, edit: str = "") -> Response:
+    if user is None:
+        return _signin(SERVICES)
+    master = masters.master_for_user(db, user)
+    if master is None:
+        return _to_basics()
+    return _step_page(
+        request, db, user, master, "services", service=_service_values(db, master, edit)
+    )
+
+
+@router.post(SERVICES, name="master_services_submit", dependencies=[CSRFProtected])
+def master_services_submit(
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    name: Annotated[str, Form()] = "",
+    kind: Annotated[str, Form()] = "",
+    amount: Annotated[str, Form()] = "",
+    unit: Annotated[str, Form()] = "",
+    service_id: Annotated[str, Form()] = "",
+    next: str = "",
+) -> Response:
+    """Add a line, or change the master's own line `service_id`."""
+    if user is None:
+        return _signin(SERVICES)
+    master = masters.master_for_user(db, user)
+    if master is None:
+        return _to_basics()
+    ids = _ids([service_id] if service_id else [])
+    if ids is None:
+        return _not_found(request, user)
+    own_id = ids[0] if ids else None
+    try:
+        try:
+            typed = parse_amount(amount)
+        except ValueError:
+            typed = None  # refused below when the kind needs a sum
+        data = ServiceInput(name=name, kind=kind, amount=typed, unit=unit or None)
+        price_list.save(db, master, data, service_id=own_id)
+    except PriceListError as exc:
+        db.rollback()
+        if exc.code == "not_found":
+            return _not_found(request, user)
+        shown = ServiceValues(id=own_id, name=name[:60], kind=kind, amount=amount[:16], unit=unit)
+        return _step_page(
+            request, db, user, master, "services", next_=next, status=422, service=shown,
+            error=f"services.err.{exc.code}",
+        )  # fmt: skip
+    return _services_done(next)
+
+
+@router.post(
+    SERVICES + "/{service_id}/{action}", name="master_service_action", dependencies=[CSRFProtected]
+)
+def master_service_action(
+    service_id: RequestId,
+    action: Literal["remove", "up"],
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    next: str = "",
+) -> Response:
+    if user is None:
+        return _signin(SERVICES)
+    master = masters.master_for_user(db, user)
+    if master is None:
+        return _to_basics()
+    try:
+        (price_list.remove if action == "remove" else price_list.move_up)(db, master, service_id)
+    except PriceListError:
+        db.rollback()
+        return _not_found(request, user)
+    return _services_done(next)
+
+
+# --- step 4: work area ------------------------------------------------------------------------
 
 
 @router.get("/master/onboarding/area", name="master_area")
@@ -323,7 +434,7 @@ def master_area_submit(
     return _after(next, "phone")
 
 
-# --- step 4: phone and contacts ---------------------------------------------------------------
+# --- step 5: phone and contacts ---------------------------------------------------------------
 
 
 @router.get("/master/onboarding/phone", name="master_phone")
@@ -393,13 +504,16 @@ def finish_onboarding(db: Session, master: MasterProfile) -> RedirectResponse:
 
 
 @router.get("/master/edit", name="master_edit")
-def master_edit(request: Request, db: DbSession, user: CurrentUser) -> Response:
+def master_edit(request: Request, db: DbSession, user: CurrentUser, edit: str = "") -> Response:
     if user is None:
         return _signin("/master/edit")
     master = masters.master_for_user(db, user)
     if master is None:
         return _to_basics()
-    return _page(request, db, user, master, "pages/master/edit.html", next_="edit")
+    return _page(
+        request, db, user, master, "pages/master/edit.html", next_="edit",
+        service=_service_values(db, master, edit),
+    )  # fmt: skip
 
 
 @router.post("/master/avatar", name="master_avatar", dependencies=[CSRFProtected])

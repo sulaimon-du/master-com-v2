@@ -525,6 +525,20 @@ Second of the five design PRs.
 10. **The home page has a description and Open Graph tags** for search engines and messengers.
 11. **Words from the mockups:** the filter is «Свободны сейчас» (was «Принимают заказы сейчас»), as the quick filter on the home page already said; the block of masters is «Лучшие мастера» (was «Лучшие по рейтингу», R-034 #7). Its order is the same.
 
+## R-037 Services and prices in a profile (2027-01-01; the rules are the owner's, items 7-10 are Claude's)
+Site audit part 2, item 3.
+1. **A line is a service in the master's own words** (up to 60 characters) and a price: "from", exact, by agreement or free. The sum, in somoni, and its unit belong to the first two only.
+2. **Units:** whole job, m², running metre, piece, hour and the new **day**, which requests and responses get too.
+3. **Up to 20 lines in the master's order.** Buttons move a line up; no drag and drop, so it works without a script.
+4. **A step of the wizard after the specialties** (3 of 6) that can be skipped; later the same form is in the editor.
+5. **The block «Услуги и цены» follows the works**, for guests too, and is hidden when empty. The card in the results has one line: the service that matches the text, else the first.
+6. **No filter, sorting or average by price.** The names of the services are in the search text. A word that names a trade still finds only masters of that trade (R-034 #1): «смеситель» finds plumbers, not a handyman who lists «Замена смесителя».
+7. **A price is a guide, not an offer** (terms §3). The texts say «профиль» instead of «анкета», like the site; `TERMS_VERSION` is `2027-01`, so everyone accepts once more.
+8. **Suggested service names of the mockup are not built:** they need a list of usual works per specialty that the owner has not given.
+9. **Deleting the account deletes the lines**, also when the profile is kept without personal data.
+10. **Rolling the migration back** turns a price per day in a request or a response into "by agreement": older versions have no such unit.
+11. **A draft with a price list is not replaced automatically** when its owner claims an imported profile with «Это я»; an admin looks at it, as with a draft that has a portfolio.
+
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); domain `ustoiman.tj` chosen for launch (week 12, not bought yet; one setting, R-031 #10).
 - Visual direction: tentative pick in R-014; final confirmation pending.

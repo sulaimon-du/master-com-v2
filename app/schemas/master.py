@@ -1,6 +1,7 @@
 """Master profile input and output models; templates never get ORM rows."""
 
 from datetime import date
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -69,6 +70,35 @@ class PhotoView(BaseModel):
     deleted: bool
 
 
+class ServiceInput(BaseModel):
+    """One line of the price list as it was typed; the rules are in `services.price_list`."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str
+    kind: str
+    amount: Decimal | None = None
+    unit: str | None = None
+
+
+class ServiceView(BaseModel):
+    id: int
+    name: str
+    kind: str  # app.models.master.PRICE_KINDS
+    amount: Decimal | None  # somoni; set with `unit` for "from" and "exact"
+    unit: str | None
+
+
+class ServiceValues(BaseModel):
+    """What the add/change form shows."""
+
+    id: int | None = None  # the line being changed
+    name: str = ""
+    kind: str = "from"
+    amount: str = ""
+    unit: str = "fixed"
+
+
 class ProfileView(BaseModel):
     """Everything the public profile page shows. `contacts` is None for guests."""
 
@@ -87,6 +117,7 @@ class ProfileView(BaseModel):
     contacts: ContactsView | None
     is_draft: bool
     collections: list[CollectionCard] = []
+    services: list[ServiceView] = []
 
 
 class SpecialtyOption(BaseModel):

@@ -5,7 +5,7 @@
 {% block content %}
 <section class="mx-auto grid max-w-2xl gap-6">
   <h1 class="text-4xl">{{ t('master.onboarding_title') }}</h1>
-  {{ ws.steps(5) }}
+  {{ ws.steps(6) }}
   <form method="post" action="{{ url_for('master_collection_submit').path }}"{% if uploads_enabled %} enctype="multipart/form-data"{% endif %} class="card grid gap-4">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <h2 class="text-xl">{{ t('portfolio.step_title') }}</h2>

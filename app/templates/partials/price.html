@@ -1,0 +1,22 @@
+{# A line of a master's price list (R-037): "от 1 800 сомони" and "за м²". Import with context. #}
+{% macro amount(s) -%}
+{%- if s.kind == 'negotiable' %}{{ t('services.negotiable') }}
+{%- elif s.kind == 'free' %}{{ t('services.free') }}
+{%- elif s.kind == 'from' %}{{ t('services.from', sum=s.amount | money) }}
+{%- else %}{{ s.amount | money }} {{ t('requests.currency') }}{% endif -%}
+{%- endmacro %}
+{% macro unit(s) %}{% if s.unit %}{{ t(request_keys.unit[s.unit]) }}{% endif %}{% endmacro %}
+
+{% macro price_list(services) %}
+<section id="services" class="grid scroll-mt-4 gap-0.5" aria-labelledby="services-title">
+  <h2 id="services-title" class="text-2xl">{{ t('services.title') }}</h2>
+  <ul>
+    {% for s in services %}
+    <li class="flex justify-between gap-3 border-b border-line py-2.5">
+      <span class="min-w-0 break-words">{{ s.name }}</span>
+      <span class="shrink-0 text-end"><strong class="font-semibold">{{ amount(s) }}</strong>{% if s.unit %} <span class="block text-xs text-muted">{{ unit(s) }}</span>{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endmacro %}

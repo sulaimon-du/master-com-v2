@@ -1,4 +1,6 @@
 {# Form sections shared by the wizard steps and the edit page. Import with context. #}
+{% import "partials/price.html" as pr with context %}
+{% import "partials/icons.html" as ic %}
 {% macro action(route) -%}{{ url_for(route).path }}{% if next_ == 'edit' %}?next=edit{% endif %}{%- endmacro %}
 
 {% macro err(section_name) -%}
@@ -83,6 +85,69 @@
   {% endfor %}
   <button class="btn btn-primary" type="submit">{{ t('master.save') if next_ == 'edit' else t('master.next') }}</button>
 </form>
+{%- endmacro %}
+
+{# The price list: its lines, then one form that adds a line or changes one. Without JavaScript
+   the sum and the unit hide by CSS when the price has none. #}
+{% macro services_form() -%}
+<section id="services" class="card grid scroll-mt-4 gap-4">
+  <h2 class="text-xl">{{ t('services.title') }}</h2>
+  <p class="text-sm text-muted">{{ t('services.hint', n=services_max) }}</p>
+  {% if services %}
+  <ul>
+    {% for s in services %}
+    {% set base = url_for('master_services').path ~ '/' ~ s.id %}
+    {% set back = '?next=edit' if next_ == 'edit' else '' %}
+    <li class="flex min-h-14 items-center gap-1 border-b border-line">
+      <span class="grid min-w-0 flex-1 py-1.5"><strong class="break-words font-semibold">{{ s.name }}</strong><span>{{ pr.amount(s) }} {{ pr.unit(s) }}</span></span>
+      {% if not loop.first %}
+      <form method="post" action="{{ base }}/up{{ back }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="grid size-11 cursor-pointer place-items-center" type="submit" aria-label="{{ t('services.up', name=s.name) }}">{{ ic.icon('caret-bold', 'size-4 rotate-180') }}</button></form>
+      {% endif %}
+      <a class="grid size-11 place-items-center" href="{{ url_for('master_edit' if next_ == 'edit' else 'master_services').path }}?edit={{ s.id }}#service-form" aria-label="{{ t('services.edit', name=s.name) }}">{{ ic.icon('edit', 'size-5') }}</a>
+      <form method="post" action="{{ base }}/remove{{ back }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="grid size-11 cursor-pointer place-items-center" type="submit" aria-label="{{ t('services.remove', name=s.name) }}">{{ ic.icon('close', 'size-5') }}</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if services | length < services_max or service.id %}
+  <form id="service-form" method="post" action="{{ action('master_services_submit') }}" class="service-form grid scroll-mt-4 gap-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if service.id %}<input type="hidden" name="service_id" value="{{ service.id }}">{% endif %}
+    {{ err('services') }}
+    <div class="grid gap-1.5">
+      <label for="service-name" class="font-semibold">{{ t('services.name') }}</label>
+      <input id="service-name" name="name" maxlength="60" required value="{{ service.name }}" placeholder="{{ t('services.name_example') }}" class="input">
+    </div>
+    <fieldset class="grid gap-2">
+      <legend class="mb-2 font-semibold">{{ t('services.price') }}</legend>
+      <div class="flex flex-wrap gap-2">
+        {% for kind, key in (('from', 'services.kind_from'), ('exact', 'services.kind_exact'), ('negotiable', 'services.kind_negotiable'), ('free', 'services.kind_free')) %}
+        <label class="chip chip-radio"><input type="radio" name="kind" value="{{ kind }}"{% if service.kind == kind %} checked{% endif %}>{{ t(key) }}</label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <div class="priced grid gap-4">
+      <div class="grid gap-1.5">
+        <label for="service-amount" class="font-semibold">{{ t('services.amount') }}</label>
+        <input id="service-amount" name="amount" inputmode="decimal" maxlength="16" autocomplete="off" value="{{ service.amount }}" class="input">
+      </div>
+      <fieldset>
+        <legend class="mb-2 font-semibold">{{ t('services.unit') }}</legend>
+        <div class="flex flex-wrap gap-2">
+          {% for code, key in request_keys.unit.items() %}
+          <label class="chip chip-radio"><input type="radio" name="unit" value="{{ code }}"{% if service.unit == code %} checked{% endif %}>{{ t(key) }}</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+    </div>
+    <button class="btn btn-secondary" type="submit">{% if service.id %}{{ t('master.save') }}{% else %}{{ ic.icon('plus', 'size-5') }}{{ t('services.add') }}{% endif %}</button>
+  </form>
+  {% else %}
+  <p class="text-sm text-muted">{{ t('services.full', n=services_max) }}</p>
+  {% endif %}
+</section>
 {%- endmacro %}
 
 {% macro area_form() -%}

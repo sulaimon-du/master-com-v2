@@ -61,7 +61,7 @@
       <label for="{{ prefix }}-unit" class="text-sm">{{ t('requests.budget_unit') }}</label>
       <select id="{{ prefix }}-unit" name="budget_unit" class="input">
         <option value="">{{ t('requests.budget_none') }}</option>
-        {% for u in ['fixed', 'm2', 'running_m', 'piece', 'hour'] %}<option value="{{ u }}" {% if values.budget_unit == u %}selected{% endif %}>{{ t(request_keys.unit[u]) }}</option>{% endfor %}
+        {% for u in request_keys.unit %}<option value="{{ u }}" {% if values.budget_unit == u %}selected{% endif %}>{{ t(request_keys.unit[u]) }}</option>{% endfor %}
       </select>
     </div>
   </div>

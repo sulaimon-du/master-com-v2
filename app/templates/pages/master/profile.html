@@ -2,6 +2,7 @@
 {% import "partials/profile_collections.html" as pc with context %}
 {% import "partials/report_link.html" as rl with context %}
 {% import "partials/review_item.html" as rv with context %}
+{% import "partials/price.html" as pr with context %}
 {% block content %}
 <article class="mx-auto grid max-w-2xl gap-6">
   {% if notice == 'published' %}
@@ -88,6 +89,8 @@
   </section>
 
   {{ pc.grid(profile, is_owner) }}
+
+  {% if profile.services %}{{ pr.price_list(profile.services) }}{% endif %}
 
   {#- An unclaimed profile takes no responses, chat or reviews (R-016): no reviews block. #}
   {% if not unclaimed %}

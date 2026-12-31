@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% import "partials/master_forms.html" as mf with context %}
+{% import "partials/wizard_steps.html" as ws with context %}
+{% block title %}{{ t('services.title') }} · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="mx-auto grid max-w-2xl gap-6">
+  <h1 class="text-4xl">{{ t('master.onboarding_title') }}</h1>
+  {{ ws.steps(3) }}
+  {{ mf.services_form() }}
+  <a class="btn {{ 'btn-primary' if services else 'btn-secondary' }} no-underline" href="{{ url_for('master_area').path }}">{{ t('master.next') if services else t('master.skip') }}</a>
+</section>
+{% endblock %}

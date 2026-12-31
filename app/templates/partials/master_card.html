@@ -2,6 +2,7 @@
    line of facts (R-035). Takes a MasterCard and nothing else request-specific. Import with
    context (it uses `t` and `url_for`). Never shows contacts. `level`: of the name's heading. #}
 {% import "partials/avatar.html" as av %}
+{% import "partials/price.html" as pr with context %}
 {% macro hl(segments) -%}
 {%- for text, hit in segments -%}{%- if hit -%}<mark>{{ text }}</mark>{%- else -%}{{ text }}{%- endif -%}{%- endfor -%}
 {%- endmacro %}
@@ -24,6 +25,7 @@
         {%- if m.experience_years is not none %} · <span class="whitespace-nowrap">{{ t('profile.experience', years=m.experience_years) }}</span>{% endif -%}
       </p>
       {% if m.headline | selectattr(1) | list %}<p class="text-xs text-muted">{{ hl(m.headline) }}</p>{% endif %}
+      {% if m.service %}<p class="pt-0.5 text-sm/[1.125rem] break-words"><strong class="font-semibold">{{ pr.amount(m.service) }}{% if m.service.unit %} {{ pr.unit(m.service) }}{% endif %}</strong> · {{ m.service.name }}</p>{% endif %}
       {% if m.rating is not none or m.completed or m.unclaimed or not m.is_available %}
       <p class="flex flex-wrap gap-x-2 text-xs">
         {% if m.rating is not none %}<span class="font-semibold">{{ t('search.rating', rating='%.1f' % m.rating) }}</span>{% endif %}

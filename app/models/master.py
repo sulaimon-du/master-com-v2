@@ -18,7 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
-from app.models.common import IdPk, Timestamps, one_of, phone_ok
+from app.models.common import PRICE_UNITS, IdPk, Timestamps, not_blank, one_of, phone_ok
 
 # Plan limits live in config, not here (BRIEF §4.13); only the plan names are fixed.
 PLANS = ("free",)
@@ -26,6 +26,9 @@ PLANS = ("free",)
 # import: scraped from a public source (R-015).
 ORIGINS = ("self", "admin", "import")
 SLUG_RE = "^[a-z0-9-]{3,40}$"
+# How a price is given; the first two have an amount and a unit (R-037).
+PRICED_KINDS = ("from", "exact")
+PRICE_KINDS = (*PRICED_KINDS, "negotiable", "free")
 
 
 class MasterProfile(IdPk, Timestamps, Base):
@@ -141,5 +144,33 @@ class MasterArea(IdPk, Base):
             "district_id",
             unique=True,
             postgresql_where=text("district_id IS NOT NULL"),
+        ),
+    )
+
+
+class MasterService(IdPk, Base):
+    """A line of the master's price list, in their own words and order (R-037; the limit is in
+    the service). Amounts are in somoni."""
+
+    __tablename__ = "master_services"
+
+    master_id: Mapped[int] = mapped_column(
+        ForeignKey("master_profiles.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(60))
+    price_kind: Mapped[str] = mapped_column(String(10))
+    price_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    price_unit: Mapped[str | None] = mapped_column(String(10))
+    position: Mapped[int] = mapped_column(SmallInteger)
+
+    __table_args__ = (
+        CheckConstraint(not_blank("name"), name="name_not_blank"),
+        CheckConstraint(one_of("price_kind", PRICE_KINDS), name="kind"),
+        CheckConstraint(one_of("price_unit", PRICE_UNITS), name="unit"),
+        CheckConstraint("price_amount > 0", name="amount_positive"),
+        CheckConstraint(
+            f"({one_of('price_kind', PRICED_KINDS)}) = (price_amount IS NOT NULL)"
+            f" AND ({one_of('price_kind', PRICED_KINDS)}) = (price_unit IS NOT NULL)",
+            name="amount_with_kind",
         ),
     )

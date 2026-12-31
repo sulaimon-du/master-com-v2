@@ -12,7 +12,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 LANGS = ("ru", "tg")
 # Prices in requests and responses (R-013 C3).
-PRICE_UNITS = ("fixed", "m2", "running_m", "piece", "hour")
+PRICE_UNITS = ("fixed", "m2", "running_m", "piece", "hour", "day")
 # E.164 without spaces, e.g. +992901234567.
 PHONE_RE = "^[+][1-9][0-9]{6,14}$"
 # Slugs of reference data: lowercase Latin words joined by single hyphens.

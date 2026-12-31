@@ -22,7 +22,7 @@ from app.models.imports import (
     ProfileClaim,
 )
 from app.models.jobs import Job, NotificationPref
-from app.models.master import MasterArea, MasterProfile, MasterSpecialty
+from app.models.master import MasterArea, MasterProfile, MasterService, MasterSpecialty
 from app.models.place import City, District
 from app.models.portfolio import PortfolioCollection, PortfolioPhoto
 from app.models.request import JobRequest, JobResponse, RequestPhoto, RequestSpecialty
@@ -54,6 +54,7 @@ __all__ = [
     "MasterArea",
     "MasterProfile",
     "MasterSearch",
+    "MasterService",
     "MasterSpecialty",
     "NotificationPref",
     "OAuthFlow",

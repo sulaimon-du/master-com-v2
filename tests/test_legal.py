@@ -162,7 +162,18 @@ def test_privacy_section_7_keeps_encrypted_backups_14_days_in_r2_eu(web: TestCli
 
 @pytest.mark.parametrize("path", ["/privacy", "/terms"])
 def test_the_launch_edition_date_is_shown(web: TestClient, path: str) -> None:
-    assert "Редакция от 3 декабря 2026 г." in web.get(path).text
+    assert "Редакция от 1 января 2027 г." in web.get(path).text
+
+
+def test_a_price_is_a_guide_and_not_an_offer(web: TestClient) -> None:
+    """R-037: the terms say it for the price list, the responses and the budget."""
+    money = web.get("/terms").text.split('id="t-money"')[1].split("</section>")[0]
+    assert "Цены в профиле мастера" in money and "а не оферта и не договор" in money
+
+
+@pytest.mark.parametrize("path", ["/privacy", "/terms"])
+def test_the_texts_use_the_words_of_the_site(web: TestClient, path: str) -> None:
+    assert "нкет" not in web.get(path).text  # the site says «профиль»
 
 
 @pytest.mark.parametrize("path", ["/privacy", "/terms"])
@@ -284,13 +295,13 @@ def test_the_pages_open_for_a_user_who_has_not_accepted(
 
 
 @pytest.mark.terms_unaccepted
-@pytest.mark.parametrize("accepted", ["2026-11", "2026-12"])
+@pytest.mark.parametrize("accepted", ["2026-11", "2026-12", "2026-12-launch"])
 def test_the_new_version_asks_again_a_user_who_accepted_an_older_text(
     web: TestClient, db: Session, accepted: str
 ) -> None:
     # "2026-11": the week 11 placeholder pages; "2026-12": the drafts before the production
-    # rewrite of privacy §6-7 (week 12 Task 5).
-    assert consent.TERMS_VERSION == "2026-12-launch"
+    # rewrite of privacy §6-7 (week 12 Task 5); "2026-12-launch": before prices in profiles.
+    assert consent.TERMS_VERSION == "2027-01"
     user = fs.user(db)
     user.terms_version = accepted
     user.terms_accepted_at = utcnow()

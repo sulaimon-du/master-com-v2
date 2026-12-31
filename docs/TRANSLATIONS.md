@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1141 texts, 1045 drafts to check.**
+**1165 texts, 1069 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -27,7 +27,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `account.delete.reauth` | Для удаления аккаунта войдите ещё раз: вход должен быть не раньше чем 15 минут назад. | Барои нест кардани ҳисоб бори дигар ворид шавед: воридшавӣ бояд на зиёда аз 15 дақиқа пеш бошад. | draft |
 | `account.delete.removed_account` | Имя, почта, пароль, телефон, привязки Telegram и Google, все входы на устройствах. | Ном, почта, парол, телефон, пайвастҳои Telegram ва Google, ҳамаи воридшавӣ дар дастгоҳҳо. | draft |
 | `account.delete.removed_heading` | Что будет удалено | Чӣ нест карда мешавад | draft |
-| `account.delete.removed_profile` | Профиль мастера с фото и контактами. Если по нему были отклики, отзывы или переписка, он будет скрыт и обезличен. | Профили уста бо аксҳо ва тамосҳо. Агар ба он ҷавобҳо, шарҳҳо ё мукотиба бошанд, он пинҳон ва беном карда мешавад. | draft |
+| `account.delete.removed_profile` | Профиль мастера с фото и контактами. Если по нему были отклики, отзывы или переписка, он будет скрыт и обезличен. | Профили усто бо аксҳо ва тамосҳо. Агар ба он ҷавобҳо, шарҳҳо ё мукотиба бошанд, он пинҳон ва беном карда мешавад. | draft |
 | `account.delete.removed_requests` | Открытые заявки будут отменены; адреса, телефоны и фото во всех ваших заявках удалены. | Дархостҳои кушода бекор мешаванд; суроғаҳо, телефонҳо ва аксҳо дар ҳамаи дархостҳои шумо нест карда мешаванд. | draft |
 | `account.delete.removed_support` | Ваши обращения в поддержку. | Муроҷиатҳои шумо ба дастгирӣ. | draft |
 | `account.delete.submit` | Удалить аккаунт навсегда | Ҳисобро абадан нест кардан | draft |
@@ -52,7 +52,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `account.linked_failed` | Не удалось привязать Google. Попробуйте ещё раз. | Пайваст кардани Google муваффақ нашуд. Дубора кӯшиш кунед. | approved |
 | `account.linked_ok` | Google привязан к аккаунту. | Google ба ҳисоб пайваст шуд. | approved |
 | `account.linked_taken` | Этот Google-аккаунт уже привязан к другому аккаунту. | Ин ҳисоби Google аллакай ба ҳисоби дигар пайваст аст. | approved |
-| `account.master_become` | Я мастер | Ман уста ҳастам | draft |
+| `account.master_become` | Я мастер | Ман усто ҳастам | draft |
 | `account.master_edit` | Редактировать профиль | Таҳрири профил | draft |
 | `account.master_profile` | Мой профиль мастера | Профили устои ман | draft |
 | `account.methods` | Способы входа | Роҳҳои воридшавӣ | approved |
@@ -601,12 +601,13 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `master.missing_phone` | подтверждённого телефона | телефони тасдиқшуда | draft |
 | `master.missing_specialty` | хотя бы одной специальности | ақаллан як ихтисос | draft |
 | `master.next` | Далее | Минбаъд | draft |
-| `master.onboarding_title` | Профиль мастера | Профили уста | draft |
+| `master.onboarding_title` | Профиль мастера | Профили усто | draft |
 | `master.phone_needed` | Чтобы профиль увидели другие, подтвердите телефон в Telegram. | Барои дидани профил аз тарафи дигарон телефонро дар Telegram тасдиқ кунед. | draft |
 | `master.phone_title` | Телефон | Телефон | draft |
 | `master.primary` | основная | асосӣ | draft |
 | `master.save` | Сохранить | Захира кардан | draft |
 | `master.saved` | Сохранено. | Захира шуд. | draft |
+| `master.skip` | Пропустить | Гузаронидан | draft |
 | `master.slug` | Адрес профиля | Суроғаи профил | draft |
 | `master.slug_free` | Адрес свободен. | Суроға озод аст. | draft |
 | `master.slug_hint` | Латиница, цифры и дефис, от 3 до 40 символов. | Ҳарфҳои лотинӣ, рақам ва тире, аз 3 то 40 аломат. | draft |
@@ -621,7 +622,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `master.step3` | Район работы | Ҳудуди кор | draft |
 | `master.step4` | Телефон | Телефон | draft |
 | `master.step5` | Первый проект | Лоиҳаи аввал | draft |
-| `master.steps` | Шаги | Қадамҳо | draft |
+| `master.step_of` | Шаг {n} из {total} | Қадами {n} аз {total} | draft |
 | `master.telegram` | Telegram | Telegram | draft |
 | `master.telegram_hint` | Имя пользователя, например @master_ali | Номи корбар, масалан @master_ali | draft |
 | `master.view_public` | Открыть публичную страницу | Кушодани саҳифаи оммавӣ | draft |
@@ -919,6 +920,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.timing.flexible` | Не срочно | Фаврӣ нест | draft |
 | `requests.timing.urgent` | Срочно | Фаврӣ | draft |
 | `requests.timing_date` | Дата (если «к дате») | Сана (агар «то санаи муайян») | draft |
+| `requests.unit.day` | за день | барои як рӯз | draft |
 | `requests.unit.fixed` | за всю работу | барои тамоми кор | draft |
 | `requests.unit.hour` | за час | барои як соат | draft |
 | `requests.unit.m2` | за м² | барои як м² | draft |
@@ -1061,6 +1063,28 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `seo.profile_title_bare` | {name} · {app} | {name} · {app} | draft |
 | `seo.profile_title_no_city` | {name} — {specialty} · {app} | {name} — {specialty} · {app} | draft |
 | `seo.title` | {specialty} — {place}, мастеров: {n} · {app} | {specialty} дар {place} — {n} усто · {app} | draft |
+| `services.add` | Добавить услугу | Илова кардани хизмат | draft |
+| `services.amount` | Сумма, сомони | Маблағ, сомонӣ | draft |
+| `services.edit` | Изменить: {name} | Тағйир додан: {name} | draft |
+| `services.err.limit` | Больше услуг добавить нельзя. Уберите лишнюю. | Дигар хизмат илова кардан мумкин нест. Якеро нест кунед. | draft |
+| `services.err.name` | Напишите название услуги, до 60 символов. | Номи хизматро нависед, то 60 аломат. | draft |
+| `services.err.price` | Напишите сумму цифрами, например 1 800 или 60,50, и выберите, за что она. Или выберите «Договорная» или «Бесплатно». | Маблағро бо рақам нависед, масалан 1 800 ё 60,50, ва интихоб кунед, ки барои чист. Ё «Бо созиш» ё «Ройгон»-ро интихоб кунед. | draft |
+| `services.free` | бесплатно | ройгон | draft |
+| `services.from` | от {sum} сомони | аз {sum} сомонӣ | draft |
+| `services.full` | Добавлено {n} услуг, это предел. Чтобы добавить новую, уберите лишнюю. | {n} хизмат илова шуд, ин ҳадди охирин аст. Барои иловаи нав якеро нест кунед. | draft |
+| `services.hint` | Что вы делаете и сколько это стоит примерно. Цена — ориентир для клиента, а не договор. До {n} строк. | Чӣ кор мекунед ва тахминан чанд пул аст. Нарх барои мизоҷ тахминӣ аст, шартнома нест. То {n} сатр. | draft |
+| `services.kind_exact` | Точная | Аниқ | draft |
+| `services.kind_free` | Бесплатно | Ройгон | draft |
+| `services.kind_from` | От | Аз | draft |
+| `services.kind_negotiable` | Договорная | Бо созиш | draft |
+| `services.name` | Услуга | Хизмат | draft |
+| `services.name_example` | Например, штукатурка стен | Масалан, андоваи девор | draft |
+| `services.negotiable` | цена договорная | нарх бо созиш | draft |
+| `services.price` | Цена | Нарх | draft |
+| `services.remove` | Убрать: {name} | Нест кардан: {name} | draft |
+| `services.title` | Услуги и цены | Хизматҳо ва нархҳо | draft |
+| `services.unit` | За что | Барои чӣ | draft |
+| `services.up` | Поднять выше: {name} | Боло бардоштан: {name} | draft |
 | `signin.banned` | Вход по паролю с вашего адреса закрыт до {time} (время Душанбе): слишком много неверных паролей. Войти через Telegram или Google можно и сейчас. | Воридшавӣ бо рамз аз суроғаи шумо то {time} (вақти Душанбе) баста аст: рамзи нодуруст аз ҳад зиёд ворид шуд. Бо Telegram ё Google ҳоло ҳам ворид шудан мумкин аст. | draft |
 | `signin.email` | Почта | Почта | approved |
 | `signin.forgot` | Забыли пароль? | Рамзро фаромӯш кардед? | approved |

@@ -148,6 +148,7 @@ class Settings(BaseSettings):
             "specialties": 10,
             "primary_specialties": 3,
             "areas": 20,
+            "services": 20,
         }
     }
 

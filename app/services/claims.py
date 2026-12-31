@@ -48,6 +48,7 @@ from app.models import (
     JobRequest,
     JobResponse,
     MasterProfile,
+    MasterService,
     PortfolioCollection,
     ProfileClaim,
     Review,
@@ -179,7 +180,7 @@ def _own_profile(db: Session, user: User) -> MasterProfile | None:
 
 def is_disposable_draft(db: Session, own: MasterProfile) -> bool:
     """Builder answer 2: the user's own profile is a draft nobody has seen or used — made by
-    the user, not published, not hidden, with no portfolio, reviews, responses, chats,
+    the user, not published, not hidden, with no portfolio, price list, reviews, responses, chats,
     complaints and never chosen in a request — so it can go without asking anyone."""
     if own.origin != "self" or own.published_at is not None or own.hidden_at is not None:
         return False
@@ -188,6 +189,7 @@ def is_disposable_draft(db: Session, own: MasterProfile) -> bool:
     used = select(
         or_(
             exists().where(PortfolioCollection.master_id == own.id),
+            exists().where(MasterService.master_id == own.id),
             exists().where(Review.master_id == own.id),
             exists().where(JobResponse.master_id == own.id),
             exists().where(JobRequest.chosen_master_id == own.id),

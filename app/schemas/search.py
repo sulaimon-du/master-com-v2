@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from app.schemas.master import ServiceView
+
 Sort = Literal["relevance", "rating", "newest"]
 # A piece of a display string and whether it matched the query; templates wrap matches in
 # <mark> with autoescape, so a segment is always plain text.
@@ -43,6 +45,7 @@ class MasterCard(BaseModel):
     experience_years: int | None = None
     is_available: bool
     completed: int = 0  # requests finished through the site; shown from the first one
+    service: ServiceView | None = None  # the one the text names, else the first of the list
     unclaimed: bool = False  # imported, not yet claimed: shows "not confirmed" (R-015)
 
 
