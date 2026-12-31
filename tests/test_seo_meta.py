@@ -13,6 +13,7 @@ from app.core.db import get_sessionmaker
 from app.main import create_app
 from app.models import MasterProfile
 from app.services import masters, seo
+from tests.support import production_env
 from tests.test_profile_web import _add_collection, _make_master
 
 pytestmark = pytest.mark.usefixtures("clean_auth")
@@ -50,7 +51,13 @@ def _canonical(html: str) -> str:
 
 
 def _app(monkeypatch: pytest.MonkeyPatch, env: str) -> TestClient:
-    monkeypatch.setenv("APP_ENV", env)
+    if env == "production":
+        production_env(monkeypatch, site=SITE)
+    else:
+        monkeypatch.setenv("APP_ENV", env)
+        if env == "development":
+            # Development runs on a local address (a public https one is refused, a1 I3).
+            monkeypatch.setenv("SITE_URL", "http://localhost:8000")
     get_settings.cache_clear()
     return TestClient(create_app(Settings()), follow_redirects=False)  # type: ignore[call-arg]
 

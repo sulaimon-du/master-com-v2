@@ -77,6 +77,7 @@
   "error.not_found": "Страница не найдена.",
   "validation.name": "Укажите имя, до 80 символов.",
   "validation.email": "Проверьте адрес почты.",
+  "validation.email_latin": "Адрес почты пишется латиницей, например name@mail.tj: на адрес с другими буквами письмо не дойдёт.",
   "validation.password": "Пароль: от 10 до 128 символов.",
   "validation.password_required": "Введите пароль.",
   "email.confirm.subject": "Подтвердите почту: UstoiMan",

@@ -101,7 +101,7 @@ Guessing: one wrong guess has odds of 1 in 10^8, so one "Yes" by a victim gives 
 - **Admin first factor (audit 1 M6)** and **Argon2 under load (audit 1 M7)**: followups.
 
 ## Decisions for R-031 (PR A)
-R-031 is written in PR B's `docs/DECISIONS.md` (`week-12-launch`); code comments here cite it. These are PR A's decisions for it, numbered so the owner can confirm each one. When PR B merges, they are folded into R-031 there.
+R-031 is in `docs/DECISIONS.md`; code comments cite it. These are PR A's decisions for it, numbered so the owner can confirm each one. R-031 lines 21–26 sum up the main ones.
 
 **Task 1a (`537e0b4`)**
 1. **Rating:** one review per (author, master) counts: the author's newest *visible* review (latest `created_at`, then `id`). Older reviews stay on the profile but no longer count; if the newest is hidden, the previous visible one counts. The header shows the counted numbers, the list shows every visible review, so the two can differ. No delay between choosing and completing. `completed_requests_count` still counts every completed request. Migration 0015 recounts.

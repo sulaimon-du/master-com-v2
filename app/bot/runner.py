@@ -237,6 +237,9 @@ def main() -> None:
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
     init_sentry(settings, component="bot")
+    problem = settings.startup_problem("bot")
+    if problem:
+        raise SystemExit(problem)
     token = clean_setting(
         settings.telegram_bot_token.get_secret_value() if settings.telegram_bot_token else None
     )

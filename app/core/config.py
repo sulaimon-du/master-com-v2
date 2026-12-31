@@ -1,5 +1,6 @@
 import os
 import re
+from email.utils import getaddresses
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
@@ -11,6 +12,27 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 _HOST_RE = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)+$")
 _PATH_RE = re.compile(r"^(/[A-Za-z0-9._~-]+)*/?$")
 R2_VARS = ("R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET", "R2_PUBLIC_URL")
+# What a development SITE_URL may point at; anything else over https is a real deployment (a1 I3).
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}  # noqa: S104
+# One mailbox, e.g. `UstoiMan <no-reply@ustoiman.tj>` or `no-reply@ustoiman.tj`.
+_ADDR_RE = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
+_SMTP_HOST_RE = re.compile(r"^[A-Za-z0-9.:-]+$")
+# The processes of one deployment; each checks what it itself needs at startup.
+Service = Literal["web", "worker", "bot"]
+
+
+def mailbox_address(value: str) -> str | None:
+    """The address of one mailbox written as `addr` or `Name <addr>`, else None.
+
+    Refuses line breaks (header injection), lists and anything that is not a plain address.
+    """
+    if any(ch in value for ch in "\r\n\0") or "," in value or ";" in value:
+        return None
+    parsed = getaddresses([value], strict=True)
+    if len(parsed) != 1:
+        return None
+    address = parsed[0][1]
+    return address if _ADDR_RE.fullmatch(address) else None
 
 
 def _clean_https(value: str, name: str, *, allow_path: bool) -> str:
@@ -29,6 +51,14 @@ def _clean_https(value: str, name: str, *, allow_path: bool) -> str:
     if not _PATH_RE.fullmatch(path) or (path.strip("/") and not allow_path):
         raise ValueError(f"{name} has an invalid path")
     return f"https://{host}" + (f":{port}" if port is not None else "") + path.rstrip("/")
+
+
+def _host_matches(pattern: str, host: str) -> bool:
+    """TrustedHostMiddleware's rule: an exact name, or `*.example.com` for its subdomains."""
+    pattern = pattern.lower()
+    if pattern.startswith("*."):
+        return host.endswith(pattern[1:])
+    return pattern == host
 
 
 class Settings(BaseSettings):
@@ -57,6 +87,10 @@ class Settings(BaseSettings):
     # (Cloudflare in front). Unset: the connection address is used. Set it only when every
     # request passes through that proxy, or visitors could forge it (R-019).
     client_ip_header: str | None = None
+    # Production refuses CLIENT_IP_HEADER unless this is set too (audit a1 M3): the VPS has no
+    # proxy that overwrites such a header, so a copied staging value would let visitors pick
+    # their own address and skip every per-IP limit.
+    trust_client_ip_header: bool = False
     # Google sign-in (BRIEF §4.1). Both must be set to show the Google button.
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None
@@ -77,7 +111,8 @@ class Settings(BaseSettings):
     # Uploaded images (avatars, portfolio) are stored here when R2 is not configured.
     media_root: str = "media"
     # Cloudflare R2 (spec 2026-11-23 §D8). All five set: images go to the bucket and are served
-    # from R2_PUBLIC_URL (no trailing slash); otherwise local disk. Only the site needs them.
+    # from R2_PUBLIC_URL (no trailing slash); otherwise local disk (never in production, where
+    # storage fails closed). The site and the worker (it deletes photo files) need them.
     r2_endpoint: str | None = None
     r2_access_key_id: SecretStr | None = None
     r2_secret_access_key: SecretStr | None = None
@@ -90,6 +125,18 @@ class Settings(BaseSettings):
     # The release defaults to Render's RENDER_GIT_COMMIT when SENTRY_RELEASE is not set.
     sentry_dsn: SecretStr | None = None
     sentry_release: str | None = None
+    # Outgoing email (PRODUCT_RULES A4, audit a1 C1). SMTP_HOST set: email goes out through this
+    # relay in every environment. Unset: development and staging write it to the log, and in
+    # production the site and the worker refuse to start. No provider defaults here: the port
+    # follows SMTP_SECURITY (587 STARTTLS, 465 SSL); provider values live in .env.prod.example.
+    smtp_host: str | None = None
+    smtp_port: int | None = None
+    smtp_user: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_security: Literal["starttls", "ssl"] = "starttls"
+    email_from: str | None = None
+    # Replies to our emails go here (e.g. the support address); unset: no Reply-To header.
+    email_reply_to: str | None = None
     plan_limits: dict[str, dict[str, int]] = {
         "free": {
             "collections": 30,
@@ -122,6 +169,12 @@ class Settings(BaseSettings):
         "worker_wake_url",
         "admin_code_secret",
         "blocklist_secret",
+        "smtp_host",
+        "smtp_port",
+        "smtp_user",
+        "smtp_password",
+        "email_from",
+        "email_reply_to",
         mode="before",
     )
     @classmethod
@@ -141,7 +194,27 @@ class Settings(BaseSettings):
         # The endpoint is the account's S3 address: a host only. The public URL may have a path.
         return _clean_https(value, name, allow_path=name == "R2_PUBLIC_URL")
 
-    @field_validator("run_worker", mode="before")
+    @field_validator("smtp_security", mode="before")
+    @classmethod
+    def _blank_is_starttls(cls, value: object) -> object:
+        return "starttls" if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("smtp_host")
+    @classmethod
+    def _smtp_host(cls, value: str | None) -> str | None:
+        if value is not None and not _SMTP_HOST_RE.fullmatch(value):
+            raise ValueError("SMTP_HOST must be a plain host name or address")
+        return value
+
+    @field_validator("email_from", "email_reply_to")
+    @classmethod
+    def _one_mailbox(cls, value: str | None, info) -> str | None:  # type: ignore[no-untyped-def]
+        if value is not None and mailbox_address(value) is None:
+            name = info.field_name.upper()
+            raise ValueError(f"{name} must be one address, like: UstoiMan <no-reply@example.com>")
+        return value
+
+    @field_validator("run_worker", "trust_client_ip_header", mode="before")
     @classmethod
     def _blank_is_off(cls, value: object) -> object:
         return False if isinstance(value, str) and not value.strip() else value
@@ -176,16 +249,78 @@ class Settings(BaseSettings):
                 "UPLOADS_ENABLED is true on staging/production but R2 is not fully configured; "
                 "missing: " + ", ".join(missing)
             )
+        if self.smtp_host is not None and self.email_from is None:
+            raise ValueError("EMAIL_FROM must be set when SMTP_HOST is set")
+        site = urlsplit(self.site_url)
+        site_host = (site.hostname or "").lower()
+        # a1 I3: APP_ENV defaults to development, which fails open (no __Host- cookies, no HSTS,
+        # /docs public, links printed to the log). A real https address never runs as that.
+        if (
+            self.app_env == "development"
+            and site.scheme == "https"
+            and site_host not in _LOCAL_HOSTS
+        ):
+            raise ValueError(
+                "SITE_URL is a public https:// address but APP_ENV is development (or not set): "
+                "set APP_ENV=production (or staging)"
+            )
         if self.app_env == "production":
-            parts = urlsplit(self.site_url)
-            if parts.scheme != "https" or (parts.hostname or "").lower() in {
-                "localhost",
-                "127.0.0.1",
-                "::1",
-                "0.0.0.0",  # noqa: S104
-            }:
+            if site.scheme != "https" or site_host in _LOCAL_HOSTS:
                 raise ValueError("SITE_URL must be a public https:// URL in production")
+            key = self.secret_key.get_secret_value()
+            if len(key.encode()) < 32 or "change-me" in key:
+                raise ValueError("SECRET_KEY must be a random value of at least 32 bytes")
+            # a1 M2: TrustedHostMiddleware is the last line against Host-header tricks.
+            if "*" in self.allowed_hosts or not any(
+                _host_matches(pattern, site_host) for pattern in self.allowed_hosts
+            ):
+                raise ValueError(
+                    "ALLOWED_HOSTS must list the SITE_URL host in production, without '*'"
+                )
+            if (self.client_ip_header or "").strip() and not self.trust_client_ip_header:
+                raise ValueError(
+                    "CLIENT_IP_HEADER is set in production: leave it empty behind Caddy, or set "
+                    "TRUST_CLIENT_IP_HEADER=1 only if a proxy in front overwrites that header"
+                )
         return self
+
+    def startup_problem(self, service: Service) -> str | None:
+        """Why this production service must not start, naming the variables (never values).
+
+        Per service, because each gets only what it needs (R-021, compose.prod.yml): the site and
+        the worker send email, make or check admin codes and delete photo files from R2; only the
+        site keys the blocklist. The bot does none of it, unless it runs the worker too
+        (RUN_WORKER, staging style).
+        """
+        if self.app_env != "production":
+            return None
+        works = service in ("web", "worker") or (service == "bot" and self.run_worker)
+        missing: list[str] = []
+        if works:
+            smtp = {
+                "SMTP_HOST": self.smtp_host,
+                "SMTP_USER": self.smtp_user,
+                "SMTP_PASSWORD": self.smtp_password,
+                "EMAIL_FROM": self.email_from,
+            }
+            missing += [name for name, value in smtp.items() if value is None]
+            if self.admin_code_secret is None:
+                missing.append("ADMIN_CODE_SECRET")
+            # Review C1: without R2 a delete would hit a local disk and leave the files in R2.
+            missing += self.r2_missing
+        if service == "web" and self.blocklist_secret is None:
+            missing.append("BLOCKLIST_SECRET")
+        if not missing:
+            return None
+        return f"APP_ENV=production: the {service} service cannot start without " + ", ".join(
+            missing
+        )
+
+    @property
+    def smtp_port_or_default(self) -> int:
+        if self.smtp_port is not None:
+            return self.smtp_port
+        return 465 if self.smtp_security == "ssl" else 587
 
     def limit(self, name: str, plan: str = "free") -> int:
         return self.plan_limits[plan][name]

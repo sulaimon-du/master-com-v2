@@ -351,7 +351,12 @@ def test_production_refuses_a_local_or_non_https_site_url(monkeypatch, value) ->
 
 
 def test_production_accepts_an_https_site_url_and_development_any(monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    assert _settings(monkeypatch, APP_ENV="production", SITE_URL="https://ustoi.example")
+    assert _settings(
+        monkeypatch,
+        APP_ENV="production",
+        SITE_URL="https://ustoi.example",
+        ALLOWED_HOSTS='["ustoi.example"]',
+    )
     assert _settings(monkeypatch, APP_ENV="development", SITE_URL="http://localhost:8000")
 
 

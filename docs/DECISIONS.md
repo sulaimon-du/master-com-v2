@@ -412,8 +412,53 @@ Week 11 (spec `docs/superpowers/specs/2026-11-29-week-11-claim-support-pwa-legal
 52. **Chat mark-read writes only when the marker is at least 30 s old or a message came after it**, so an idle open tab polling every 5 s costs no writes; unread marks and the notification throttle stay exact.
 53. **A withdrawn master keeps a link to their read-only chat:** "My responses" lists withdrawn responses whose thread has messages (without request details when the request is no longer available), and the request page links the thread while the request is still open in their feed.
 
+## R-031 Security audit, email, production VPS and backups (week 12, 2026-12-03; DRAFT, Claude's calls, owner to confirm)
+Week 12 (spec `docs/superpowers/specs/2026-12-03-week-12-audit-prod-backups-launch-design.md`, its builder-check answers 1–4). The owner approved the plan («Остальное ок», «почту подключим»); the details below are Claude's calls. Answer by number. PR A's detailed decisions are in `docs/SECURITY_AUDIT.md`, «Decisions for R-031 (PR A)» 1–17 (cited below as A1–A17); lines 21–26 sum up the main ones.
+
+**Email (Task 2)**
+1. **SMTP through the standard library, provider Brevo** (free tier, 300 emails a day, EU company): no new dependency, the provider can be swapped by settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURITY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`). STARTTLS is required (never plain text); timeout 10 s; errors are logged by type only and never raise. Closes PRODUCT_RULES A4 and audit a1 C1. Brevo is a new data processor, named in privacy §6.
+2. **Sign-up, confirmation and reset emails are sent after the response** (`BackgroundTasks`), not inside the request and not as a job: a send inside the request would let response timing reveal whether an account exists, and a job would store the raw one-time link in the `jobs` table and the backups. Trade-off: a crash between the answer and the send loses that email; the user presses "send again". Notification emails stay worker jobs.
+3. **Email links and the Google `redirect_uri` are built from `SITE_URL`**, never from the request's Host (a1 M2, a3 M2).
+
+**Startup checks (Tasks 2–3)**
+4. **Production refuses to start with unsafe settings**, and the checks are per service: the site needs SMTP, `ADMIN_CODE_SECRET`, `BLOCKLIST_SECRET` and R2; the worker needs SMTP, `ADMIN_CODE_SECRET` and R2 (its jobs delete photo files); the bot needs nothing extra. Production storage fails closed: without R2, `get_storage()` raises instead of falling back to a local disk, where a delete would "succeed" and leave the photo public in R2 (PR B review C1). Every process checks `SECRET_KEY` (≥ 32 bytes, not the example), `SITE_URL` (https, not local), `ALLOWED_HOSTS` (no `*`, contains the `SITE_URL` host) and R2 when uploads are on. Messages name variables, never values. The old "unconfigured" sender stays as a safety net that logs no address or link.
+5. **`APP_ENV=development` (also the default) is refused when `SITE_URL` is a public https address** (a1 I3): a production `.env` without `APP_ENV` fails closed. A dev server behind an https tunnel needs `APP_ENV=staging`.
+6. **Production refuses `CLIENT_IP_HEADER`** unless `TRUST_CLIENT_IP_HEADER=1` (a1 M3).
+
+**DNS, storage and hosting (builder answers 1 and 4)**
+7. **The ustoiman.tj zone moves to Cloudflare DNS (free); the site's A/AAAA records are DNS only (grey cloud)**, so visitors reach Caddy directly, R-019 holds and `CLIENT_IP_HEADER` stays empty. Brevo's SPF, DKIM and DMARC records go in the same zone. If the .tj registrar cannot change nameservers, the fallback is the bucket's `r2.dev` URL (Cloudflare rate-limits it) and records at the registrar; then the privacy text's media address changes and `TERMS_VERSION` is bumped.
+8. **Photos are served from `https://media.ustoiman.tj`**, an R2 custom domain; `R2_PUBLIC_URL` feeds the CSP and the startup checks. No `www.` site.
+9. **Production buckets (media and backups) use R2's EU jurisdiction**, so privacy §6 says "EU" truthfully. Each token opens one bucket; none can delete a bucket.
+10. **Hetzner CX22 in Germany, Docker Compose, Caddy 2 with automatic HTTPS**; services `caddy`, `web`, `bot` (webhook), `worker`, `db`, `backup`; only Caddy publishes ports; the domain is the single setting `SITE_DOMAIN`.
+11. **The image is built on the VPS from git** (no registry); `deploy.sh` pulls, builds with `APP_COMMIT`, backs up, migrates in a one-off container and only then restarts. A registry-based deploy (GitHub Actions → GHCR) is a followup. Rollback is "revert the PR and deploy"; `deploy.sh` cannot check out an older commit because it pulls first.
+12. **Trusted proxy = the compose network's fixed subnets** (`172.30.0.0/24`, `fd00:30::/64` in `FORWARDED_ALLOW_IPS`); Caddy has no `trusted_proxies`, so a forged `X-Forwarded-For` is replaced (a1 I1). Audit a3 M5's suggestion of `trusted_proxies` in Caddy is declined on purpose: Caddy is the edge.
+13. **IPv6 on the compose network (needs Docker 27+)**: without it Docker forwards IPv6 visitors from the gateway address and they would all share one rate-limit key.
+14. **Docker logs stay on the VPS disk, rotated** (`local` driver, 5 × 10 MB per container) **with every access log off** (uvicorn `--no-access-log`, no Caddy access log) **and Caddy's error log stripped of the request** (no visitor IP, URI or headers; Go's `http.stdlib` messages dropped; checked live on a 502). This **softens BRIEF §7** ("logs never on disk") so the owner can still debug; the logs hold app messages only, never tokens or visitors' addresses from request lines.
+
+**Backups (Task 4, builder answers 2 and 3)**
+15. **Postgres only**: nightly `pg_dump -Fc`, encrypted with `age` (public key on the server, private key generated on and kept by the owner, never on the server), in the R2 EU backup bucket, kept 14 days by the date in the key name, never the newest. The `backup` container turns `unhealthy` after a failed night or when the last good backup is more than 26 hours old. Photos rely on R2's durability; the loss scenarios are residual risks in `docs/SECURITY_AUDIT.md`; a photo copy job is a followup.
+16. **Schedule: the compose service `backup` runs a loop at 03:00 Asia/Dushanbe (22:00 UTC)**, not host cron: nothing to set up on the host, it restarts with the stack, gets only the backup settings, and a failed night shows as `unhealthy`. Key names are in UTC. A backup is also taken before every deploy.
+17. **The backup token is R2 "Object Read & Write" on its bucket only**: R2 has no write-only token, and pruning needs list and delete. Because it can delete backups, only the `backup` service gets it: compose blanks `BACKUP_*`, `AGE_RECIPIENT` and `POSTGRES_PASSWORD` in `web`, `bot` and `worker` (PR B review I1). The owner's restore uses a separate read-only token.
+18. **Restore test: run locally against MinIO** (Chainguard image pinned by digest; MinIO no longer publishes on Docker Hub) with throwaway keys, recorded in `docs/LAUNCH.md` §15. **The owner's restore test on real R2 after the first production backup is a mandatory launch step** (LAUNCH.md §12).
+19. **Production starts with an empty database**: reference seed plus the CSV import; no demo accounts or staging data (the demo command refuses production).
+
+**Privacy (Task 5)**
+20. **Privacy §6–7 name the production providers**: Hetzner (Germany) with Postgres on the server, Cloudflare R2 (EU) for photos at `media.ustoiman.tj` and for nightly encrypted backups kept 14 days (the newest is never deleted, so if backups stop it stays until the next one), Brevo (EU) for email, server logs rotated with no access log. Edition date 3 December 2026, `TERMS_VERSION` `2026-12-launch`: everyone accepts again. Updates R-030 #44 and #48.
+
+**Audit decisions (Task 1, from the triage)**
+21. (A1) **One review per author–master pair counts toward the rating and the review count** — the newest; older ones stay visible. No completion delay (it would hurt same-day jobs) (a2 I1).
+22. (A2) **Request limits: 5 created a day per user (counted on success), 10 a day per IP, at most 10 open requests per client**; friendly 429/409, no notification jobs on refusal (a2 I2, a3 I1).
+23. (A5–A7) **Portfolio photos soft-deleted more than 30 days ago are purged** with their files by a periodic job; chat and request photos are cached for a day, not "immutable"; hiding a chat message deletes its photo files (a2 I3, a3 I4).
+24. (A4) **At most 20 automatic hides a day** (removal requests and `wrong_number` complaints together); past it, requests queue for an admin without hiding and the admins get an alert (a3 I5).
+25. (A3) **IPv6 rate limits key on the /64**, through one helper used by every IP limiter (a3 I5, a2 M4).
+26. (A11–A13, A17) **Telegram linking finishes on the site, by code**: the bot's "Yes" no longer links; it sends an 8-digit code (10 minutes) to that chat, and the signed-in owner of the link types it on the page where the link started. 5 wrong codes burn the link. The phone request comes after linking (a1 I2, a3 M4). The forwarded Telegram sign-in link (a1 M4) is accepted as a residual risk.
+
+**PR B review fixes**
+27. **Sign-up, resend and forgot-password accept only addresses the SMTP sender accepts** (plain ASCII, the `mailbox_address` rule): a Cyrillic or other non-ASCII address gets a friendly ru/tg message on the form instead of an account that never receives its confirmation (review M7). Sign-in keeps the looser check, so nothing stored earlier is locked out.
+28. **`deploy.sh` checks more than the site**: a stopped `db` whose data volume exists is started and backed up (only a server without the volume skips the backup), and after the switch `bot` and `worker` must be running and not restarting (review M2, M4).
+
 ## Open
-- Final name and positioning (round 6): working name **UstoiMan** (R-023); final name and domain still open.
+- Final name and positioning (round 6): working name **UstoiMan** (R-023); domain `ustoiman.tj` chosen for launch (week 12, not bought yet; one setting, R-031 #10).
 - Visual direction: tentative pick in R-014; final confirmation pending.
 - Logo designer: postponed by the owner.
 - n8n: not in v1; candidate for post-launch internal ops automation.
