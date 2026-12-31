@@ -519,6 +519,12 @@ def _specialties(db: Session, request_ids: list[int]) -> dict[int, list[Specialt
     return result
 
 
+def specialty_names(db: Session, request_ids: list[int], *, lang: str) -> dict[int, list[str]]:
+    """Specialty names of several requests, in the catalog's order."""
+    found = _specialties(db, request_ids)
+    return {i: [_pick(lang, s) for s in specialties] for i, specialties in found.items()}
+
+
 def _photos(db: Session, request_ids: list[int]) -> dict[int, list[RequestPhoto]]:
     result: dict[int, list[RequestPhoto]] = {i: [] for i in request_ids}
     for photo in db.scalars(

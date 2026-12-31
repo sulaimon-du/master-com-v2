@@ -23,20 +23,21 @@ Message content never goes into a job payload, a log or an error.
 import contextlib
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 
-from sqlalchemy import exists, func, select, true, update
+from sqlalchemy import ColumnElement, and_, case, exists, func, or_, select, true, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.time import utcnow
 from app.models import ChatMessage, ChatThread, JobRequest, JobResponse, MasterProfile, User
 from app.models.chat import MAX_PHOTOS, MAX_TEXT
-from app.schemas.chat import MessageView, ReadOnlyReason, ThreadCard, ThreadView
+from app.schemas.chat import ChatListItem, MessageView, ReadOnlyReason, ThreadCard, ThreadView
 from app.services import jobs
+from app.services import requests as request_svc
 from app.services.auth import is_active
 from app.services.images import ErrorCode, ImageError, process_portfolio
-from app.services.storage import Storage, new_key
+from app.services.storage import Storage, get_storage, new_key
 
 ChatCode = Literal[
     "not_found",  # no such thread for this user (foreign, unknown, or the user is inactive)
@@ -370,6 +371,111 @@ def threads_for_request(db: Session, client: User, request_id: int) -> list[Thre
             )
         )
     return cards
+
+
+# --- the list of chats ------------------------------------------------------------------------
+
+LIST_LIMIT = 100
+PREVIEW = 120  # characters of the last message
+
+
+def _own_threads(user: User) -> ColumnElement[bool]:
+    """Threads of the user's requests and of their master profile. Two lookups, each by an index:
+    one condition over both tables would read every thread of the site."""
+    as_client = (
+        select(ChatThread.id)
+        .join(JobRequest, JobRequest.id == ChatThread.request_id)
+        .where(JobRequest.client_id == user.id)
+    )
+    as_master = (
+        select(ChatThread.id)
+        .join(MasterProfile, MasterProfile.id == ChatThread.master_id)
+        .where(MasterProfile.user_id == user.id)
+    )
+    return ChatThread.id.in_(as_client.union(as_master))
+
+
+def _news(user: User, read_at: ColumnElement[Any]) -> ColumnElement[bool]:
+    """The other side wrote after this side last looked; hidden messages do not count."""
+    return (
+        exists()
+        .where(
+            ChatMessage.thread_id == ChatThread.id,
+            ChatMessage.sender_id != user.id,
+            ChatMessage.hidden_at.is_(None),
+            or_(read_at.is_(None), ChatMessage.created_at > read_at),
+        )
+        .correlate(ChatThread, JobRequest)
+    )
+
+
+def any_unread(user: User) -> ColumnElement[bool]:
+    """For the mark on "Chats" in the menu. Every page asks, so each side is a lookup of its own
+    (see `_own_threads`)."""
+    threads = select(ChatThread.id).where(ChatThread.last_message_at.is_not(None))
+    as_client = threads.join(JobRequest, JobRequest.id == ChatThread.request_id).where(
+        JobRequest.client_id == user.id, _news(user, ChatThread.client_read_at)
+    )
+    as_master = threads.join(MasterProfile, MasterProfile.id == ChatThread.master_id).where(
+        MasterProfile.user_id == user.id, _news(user, ChatThread.master_read_at)
+    )
+    return or_(exists(as_client), exists(as_master))
+
+
+def chats_of(db: Session, user: User, *, lang: str) -> list[ChatListItem]:
+    """The user's conversations, as a client and as a master, latest message first. A thread that
+    was only opened is left out."""
+    if not is_active(user):
+        return []
+    last_id = (
+        select(func.max(ChatMessage.id))
+        .where(ChatMessage.thread_id == ChatThread.id)
+        .correlate(ChatThread)
+        .scalar_subquery()
+    )
+    read_at = case(
+        (JobRequest.client_id == user.id, ChatThread.client_read_at),
+        else_=ChatThread.master_read_at,
+    )
+    rows = db.execute(
+        select(ChatThread, ChatMessage, JobRequest, MasterProfile, _news(user, read_at))
+        .join(JobRequest, JobRequest.id == ChatThread.request_id)
+        .join(MasterProfile, MasterProfile.id == ChatThread.master_id)
+        .join(ChatMessage, and_(ChatMessage.thread_id == ChatThread.id, ChatMessage.id == last_id))
+        .where(_own_threads(user))
+        .order_by(ChatThread.last_message_at.desc().nulls_last(), ChatThread.id.desc())
+        .limit(LIST_LIMIT)
+    ).all()
+    others = {r.client_id for _, _, r, _, _ in rows} | {p.user_id for _, _, _, p, _ in rows}
+    accounts = {u.id: u for u in db.scalars(select(User).where(User.id.in_(others - {None})))}
+    trades = request_svc.specialty_names(db, [r.id for _, _, r, _, _ in rows], lang=lang)
+    storage = get_storage()
+    found = []
+    for thread, message, request, profile, unread in rows:
+        is_client = request.client_id == user.id
+        other = accounts.get(profile.user_id if is_client else request.client_id)
+        name = profile.display_name if is_client else (other.name if other else None)
+        hidden = message.hidden_at is not None
+        shown = is_client and not _gone(other) and profile.hidden_at is None
+        found.append(
+            ChatListItem(
+                request_id=thread.request_id,
+                master_id=thread.master_id,
+                other_name=_name(other, name),
+                other_deleted=_gone(other),
+                avatar_url=storage.url(profile.avatar_key)
+                if shown and profile.avatar_key
+                else None,
+                specialties=trades[request.id],
+                last_message_at=thread.last_message_at or message.created_at,
+                kind=message.kind,
+                mine=message.sender_id == user.id,
+                hidden=hidden,
+                text=None if hidden or message.text is None else message.text[:PREVIEW],
+                unread=unread,
+            )
+        )
+    return found
 
 
 def photo_url(

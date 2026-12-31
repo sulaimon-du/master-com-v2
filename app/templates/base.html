@@ -1,5 +1,13 @@
 <!doctype html>
-<html lang="{{ lang | default('ru') }}">
+{% import "partials/shell.html" as shell with context -%}
+{%- set here = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') %}
+{#- A page whose URL carries its language (SEO pages) links to its other-language URL;
+    every other page switches the cookie and comes back. #}
+{%- set lang_href = lang_links if lang_links else {
+  'ru': url_for('set_lang', code='ru').path ~ '?next=' ~ (here | urlencode),
+  'tg': url_for('set_lang', code='tg').path ~ '?next=' ~ (here | urlencode),
+} -%}
+<html lang="{{ lang | default('ru') }}"{% if theme %} data-theme="{{ theme }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -26,8 +34,12 @@
       manifest without cookies otherwise, even from the same origin). #}
   <link rel="manifest" href="{{ url_for('manifest').path }}" crossorigin="use-credentials">
   {#- Variant 11 surface colours, as in the manifest (app/web/pwa.py). #}
+  {% if theme -%}
+  <meta name="theme-color" content="{{ '#151515' if theme == 'dark' else '#FFFFFF' }}">
+  {%- else -%}
   <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)">
+  {%- endif %}
   <link rel="apple-touch-icon" href="{{ url_for('static', path='icons/apple-touch-icon.png').path }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/fonts.css').path | versioned }}">
   <link rel="stylesheet" href="{{ url_for('static', path='css/app.css').path | versioned }}">
@@ -37,37 +49,16 @@
 </head>
 <body class="min-h-dvh" hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'>
   <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 btn btn-secondary">{{ t('nav.skip') }}</a>
-  <header class="border-b border-line bg-surface">
-    <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-      <a href="/" class="text-lg font-bold no-underline">{{ app_name }}</a>
-      {% if user %}
-        <nav aria-label="{{ t('nav.menu') }}" class="flex flex-wrap items-center justify-end gap-2">
-          {% if nav_master %}
-          <a class="btn btn-secondary no-underline" href="{{ url_for('feed').path }}">{{ t('nav.feed') }}</a>
-          <a class="btn btn-secondary no-underline" href="{{ url_for('responses_mine').path }}">{{ t('nav.responses') }}</a>
-          {% endif %}
-          <a class="btn btn-secondary no-underline" href="{{ url_for('account_page').path }}">{{ t('nav.account') }}</a>
-        </nav>
-      {% else %}
-        <a class="btn btn-secondary no-underline" href="{{ url_for('signin_page').path }}">{{ t('nav.signin') }}</a>
-      {% endif %}
-    </div>
-  </header>
-  <main id="main" class="mx-auto max-w-6xl px-4 py-8">
+  {{ shell.header(lang_href) }}
+  <main id="main" class="mx-auto max-w-6xl px-4 pt-5 pb-8 md:pt-8 md:pb-16">
     {% block content %}{% endblock %}
   </main>
-  <footer class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 pb-8">
-    {%- set here = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') %}
-    {#- A page whose URL carries its language (SEO pages) links to its other-language URL;
-        every other page switches the cookie and comes back. #}
-    {%- set lang_href = lang_links if lang_links else {
-      'ru': url_for('set_lang', code='ru').path ~ '?next=' ~ (here | urlencode),
-      'tg': url_for('set_lang', code='tg').path ~ '?next=' ~ (here | urlencode),
-    } %}
+  <footer class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 border-t border-line px-4 py-6">
     <nav aria-label="{{ t('footer.lang') }}" class="flex gap-4 text-sm text-muted">
       <a href="{{ lang_href.ru }}" hreflang="ru" {% if lang == 'ru' %}aria-current="true" class="font-semibold text-ink"{% endif %} lang="ru">{{ t('lang.ru') }}</a>
       <a href="{{ lang_href.tg }}" hreflang="tg" {% if lang == 'tg' %}aria-current="true" class="font-semibold text-ink"{% endif %} lang="tg">{{ t('lang.tg') }}</a>
     </nav>
+    {{ shell.theme_switch(here) }}
     <nav aria-label="{{ t('footer.info') }}" class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" id="footer-links">
       <a class="link" href="{{ url_for('privacy_page_tg' if lang == 'tg' else 'privacy_page').path }}">{{ t('footer.privacy') }}</a>
       <a class="link" href="{{ url_for('terms_page_tg' if lang == 'tg' else 'terms_page').path }}">{{ t('footer.terms') }}</a>
@@ -75,6 +66,7 @@
       <span class="text-muted">{{ t('footer.email') }}: <span class="break-all" id="footer-email">{{ contact_email }}</span></span>
     </nav>
   </footer>
+  {% block bottom_bar %}{{ shell.bottom_bar() }}{% endblock %}
   {#- Page scripts that need htmx or Alpine: after them in document order (all `defer`). #}
   {% block scripts %}{% endblock %}
 </body>

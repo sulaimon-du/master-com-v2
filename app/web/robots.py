@@ -23,6 +23,9 @@ DISALLOW = (
     "/password/",
     "/confirm",
     "/partials/",
+    "/chats",
+    "/theme/",
+    "/lang/",
     "/admin",
 )
 # Other software's pages, which this site never had: a few requests for them ban the address

@@ -34,7 +34,7 @@ from app.services.images import ImageError, read_limited
 from app.services.storage import StorageError, get_storage
 from app.web._common import RequestId, not_found_page, see_other, signin_redirect
 from app.web.csrf import CSRFProtected
-from app.web.deps import current_user
+from app.web.deps import current_lang, current_user
 from app.web.render import render
 
 log = logging.getLogger(__name__)
@@ -104,6 +104,14 @@ def _page(
         max_photos=MAX_PHOTOS,
         uploads_enabled=bool(get_settings().uploads_enabled),
     )
+
+
+@router.get("/chats", name="chats_page")
+def chats_page(request: Request, db: DbSession, user: CurrentUser) -> Response:
+    if user is None:
+        return signin_redirect("/chats")
+    chats = chat.chats_of(db, user, lang=current_lang(request))
+    return render(request, "pages/chats.html", user=user, chats=chats)
 
 
 @router.get("/requests/{request_id}/chat/{master_id}", name="chat_page")

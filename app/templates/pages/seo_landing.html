@@ -28,7 +28,7 @@
   </section>
   {% else %}
   <p class="font-semibold">{{ t('search.found', n=view.result.total) }}</p>
-  <div class="grid gap-4 md:grid-cols-2">
+  <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
     {% for m in view.result.items %}{{ mc.card(m) }}{% endfor %}
   </div>
   {% if view.result.pages > 1 %}

@@ -1,0 +1,81 @@
+{# The header's menu and the bottom bar of phones (R-035). Import with context. #}
+{% import "partials/icons.html" as ic %}
+{%- set path = request.url.path %}
+{%- set tab = 'home' if path == '/'
+  else 'search' if path == '/search'
+  else 'request' if path == '/requests/new'
+  else 'feed' if path == '/feed'
+  else 'chats' if path == '/chats' or '/chat/' in path
+  else 'responses' if path == '/responses/mine'
+  else 'master' if path.startswith('/master/') and not nav_master
+  else 'profile' if path.startswith(('/account', '/signin', '/register', '/master/'))
+  else '' %}
+
+{# "page": this very page; "true": a page inside this section. #}
+{% macro current(href, name) %}{% if tab == name %} aria-current="{{ 'page' if path == href else 'true' }}"{% endif %}{% endmacro %}
+
+{% macro unread_mark() %}{% if nav_unread %}<span class="size-2.5 rounded-full border border-line-strong bg-signal" aria-hidden="true"></span><span class="sr-only">({{ t('nav.unread') }})</span>{% endif %}{% endmacro %}
+
+{% macro menu_link(href, name, text) -%}
+<a class="nav-link" href="{{ href }}"{{ current(href, name) }}>{{ text }}</a>
+{%- endmacro %}
+
+{% macro header(lang_href) %}
+{%- set other = 'ru' if lang == 'tg' else 'tg' %}
+<header class="border-b border-line bg-surface">
+  <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 px-4 py-1 lg:gap-x-6 md:py-2.5">
+    <a href="/" class="flex min-h-11 items-center text-lg font-bold no-underline">{{ app_name }}</a>
+    <nav aria-label="{{ t('nav.menu') }}" class="hidden flex-1 items-center gap-x-3 whitespace-nowrap md:flex lg:gap-x-5">
+      {{ menu_link(url_for('search_page').path, 'search', t('nav.find')) }}
+      {% if nav_master %}
+      {{ menu_link(url_for('feed').path, 'feed', t('nav.feed')) }}
+      {{ menu_link(url_for('responses_mine').path, 'responses', t('nav.responses')) }}
+      {% else %}
+      {{ menu_link(url_for('master_basics').path, 'master', t('nav.for_masters')) }}
+      {% endif %}
+    </nav>
+    <div class="ms-auto flex items-center gap-x-1 md:gap-x-3 lg:gap-x-4">
+      <a class="nav-link {{ 'justify-end' if user else 'justify-center' }}" href="{{ lang_href[other] }}" hreflang="{{ other }}" lang="{{ other }}">
+        <span class="md:hidden" aria-hidden="true">{{ t(lang_short[other]) }}</span><span class="max-md:sr-only">{{ t(lang_name[other]) }}</span></a>
+      {% if user %}
+      <span class="hidden items-center gap-x-3 md:flex lg:gap-x-4">
+        <a class="nav-link gap-1.5" href="{{ url_for('chats_page').path }}"{{ current(url_for('chats_page').path, 'chats') }}>{{ t('nav.chats') }} {{ unread_mark() }}</a>
+        {{ menu_link(url_for('account_page').path, 'profile', t('nav.profile')) }}
+      </span>
+      {% else %}
+      <a class="nav-link font-semibold" href="{{ url_for('signin_page').path }}">{{ t('nav.signin') }}</a>
+      {% endif %}
+      <a class="btn btn-accent hidden min-h-11 no-underline md:inline-flex" href="{{ url_for('request_new').path }}">{{ t('nav.request') }}</a>
+    </div>
+  </div>
+</header>
+{% endmacro %}
+
+{% macro bar_link(href, name, text, mark=false) -%}
+<a class="bar-link" href="{{ href }}"{{ current(href, name) }}>
+  <span class="relative">{{ ic.icon(name ~ '-on' if tab == name and name != 'feed' else name) }}{% if mark %}<span class="absolute -end-0.5 -top-0.5">{{ unread_mark() }}</span>{% endif %}</span>{{ text }}</a>
+{%- endmacro %}
+
+{% macro bottom_bar() %}
+<nav id="bottom-bar" aria-label="{{ t('nav.menu') }}" class="bottom-bar md:hidden">
+  {{ bar_link('/', 'home', t('nav.home')) }}
+  {{ bar_link(url_for('search_page').path, 'search', t('nav.search')) }}
+  {% if nav_master %}
+  {{ bar_link(url_for('feed').path, 'feed', t('nav.feed')) }}
+  {% else %}
+  <a class="bar-link text-ink" href="{{ url_for('request_new').path }}"{% if tab == 'request' %} aria-current="page"{% endif %}>
+    <span class="grid h-6 w-8 place-items-center rounded-lg bg-signal text-on-signal">{{ ic.icon('plus-bold', 'size-4') }}</span>{{ t('nav.new_request') }}</a>
+  {% endif %}
+  {{ bar_link(url_for('chats_page').path, 'chats', t('nav.chats'), nav_unread) }}
+  {{ bar_link(url_for('account_page').path, 'profile', t('nav.profile')) }}
+</nav>
+{% endmacro %}
+
+{# The theme: the device's, light or dark (R-012). `here` is the page to come back to. #}
+{% macro theme_switch(here) %}
+<nav aria-label="{{ t('theme.title') }}" class="flex flex-wrap gap-2">
+  {% for code, name, key in themes %}
+  <a class="chip{% if (theme or 'auto') == code %} chip-on{% endif %}" href="{{ url_for('set_theme', code=code).path }}?next={{ here | urlencode }}"{% if (theme or 'auto') == code %} aria-current="true"{% endif %}>{{ ic.icon(name, 'size-5') }}{{ t(key) }}</a>
+  {% endfor %}
+</nav>
+{% endmacro %}

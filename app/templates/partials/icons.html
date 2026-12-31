@@ -1,0 +1,6 @@
+{# Icons of the site (R-035): one file, app/static/icons/ui.svg, drawn with the text colour.
+   `icon('home')` is decoration: the words next to it, or the button's aria-label, say what it is.
+   Sizes: 24 px in menus and icon buttons, 20 px in buttons and fields, 16 px (`-bold`) in chips. #}
+{% macro icon(name, size='size-6') -%}
+<svg class="{{ size }} shrink-0" fill="currentColor" aria-hidden="true" focusable="false"><use href="{{ '/static/icons/ui.svg' | versioned }}#{{ name }}"></use></svg>
+{%- endmacro %}

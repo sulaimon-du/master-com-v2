@@ -32,6 +32,8 @@ from app.web.cookies import (
     OAUTH,
     OAUTH_MAX_AGE,
     SESSION,
+    THEME,
+    THEMES,
     cookie_name,
     delete_cookie,
     set_cookie,
@@ -711,4 +713,16 @@ def set_lang(code: str, next: str | None = None) -> RedirectResponse:
     # Back to the page the visitor was on, if it is on this site.
     response = RedirectResponse(safe_next(next, default="/"), status_code=303)
     set_cookie(response, LANG, code, get_settings(), max_age=LANG_MAX_AGE)
+    return response
+
+
+@router.get("/theme/{code}", name="set_theme")
+def set_theme(request: Request, code: str, next: str | None = None) -> RedirectResponse:
+    """Light, dark, or (any other value) whatever the device asks for."""
+    settings = get_settings()
+    response = RedirectResponse(safe_next(next, default="/"), status_code=303)
+    if code in THEMES:
+        set_cookie(response, THEME, code, settings, max_age=LANG_MAX_AGE)
+    elif cookie_name(THEME, settings) in request.cookies:
+        delete_cookie(response, THEME, settings)
     return response

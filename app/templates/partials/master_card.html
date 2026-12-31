@@ -1,44 +1,37 @@
-{# A master in a list (search, SEO and home pages). Takes a MasterCard and nothing else request-specific.
-   Import with context (it uses `t` and `url_for`). Never shows contacts.
-   `compact` (home tiles): an h3 title, at most 2 specialties and 3 photos, fills its grid cell. #}
+{# A master in a list (search, SEO and home pages): photos of works first, then the name and one
+   line of facts (R-035). Takes a MasterCard and nothing else request-specific. Import with
+   context (it uses `t` and `url_for`). Never shows contacts. `level`: of the name's heading. #}
+{% import "partials/avatar.html" as av %}
 {% macro hl(segments) -%}
 {%- for text, hit in segments -%}{%- if hit -%}<mark>{{ text }}</mark>{%- else -%}{{ text }}{%- endif -%}{%- endfor -%}
 {%- endmacro %}
 
-{% macro card(m, compact=false) -%}
-{%- set photos = m.photos[:3] if compact else m.photos -%}
-{%- set specialties = m.specialties[:2] if compact else m.specialties -%}
-<article class="card grid gap-3{% if compact %} h-full content-start{% endif %}">
-  <div class="flex items-start gap-3">
-    {% if m.avatar_url %}
-    <img src="{{ m.avatar_url }}" alt="" width="56" height="56" loading="lazy" class="size-14 shrink-0 rounded-full object-cover">
-    {% endif %}
-    <div class="grid min-w-0 gap-0.5">
-      {% if compact %}
-      <h3 class="text-xl break-words"><a class="link" href="{{ url_for('master_profile', slug=m.slug).path }}">{{ hl(m.display_name) }}</a></h3>
-      {% if m.headline %}<p class="line-clamp-2 text-muted">{{ hl(m.headline) }}</p>{% endif %}
-      {% else %}
-      <h2 class="text-xl"><a class="link" href="{{ url_for('master_profile', slug=m.slug).path }}">{{ hl(m.display_name) }}</a></h2>
-      {% if m.headline %}<p class="text-muted">{{ hl(m.headline) }}</p>{% endif %}
+{% macro card(m, level=2) -%}
+<article class="group relative grid content-start gap-2.5">
+  {% if m.photos %}
+  <ul class="grid grid-cols-3 gap-0.5 overflow-hidden rounded-card">
+    {% for p in m.photos %}<li><img src="{{ p.url }}" alt="{{ t('search.photo_alt', title=p.title) }}" width="240" height="240" loading="lazy" class="aspect-square w-full bg-surface-2 object-cover"></li>{% endfor %}
+  </ul>
+  {% endif %}
+  <div class="flex gap-2.5">
+    {{ av.avatar(m.avatar_url, m.display_name | map(attribute=0) | join) }}
+    <div class="grid min-w-0 content-start">
+      <h{{ level }} class="text-sm/[1.125rem] break-words"><a class="no-underline after:absolute after:inset-0 group-hover:underline" href="{{ url_for('master_profile', slug=m.slug).path }}">{{ hl(m.display_name) }}</a></h{{ level }}>
+      <p class="text-xs text-muted">
+        {%- for s in m.specialties %}{{ hl(s) }}{% if not loop.last %}, {% endif %}{% endfor %}
+        {%- if m.area %}{% if m.specialties %} · {% endif %}{{ m.area }}{% endif %}
+        {%- if m.experience_years is not none %} · {{ t('profile.experience', years=m.experience_years) }}{% endif -%}
+      </p>
+      {% if m.headline | selectattr(1) | list %}<p class="text-xs text-muted">{{ hl(m.headline) }}</p>{% endif %}
+      {% if m.rating is not none or m.completed or m.unclaimed or not m.is_available %}
+      <p class="flex flex-wrap gap-x-2 text-xs">
+        {% if m.rating is not none %}<span class="font-semibold">{{ t('search.rating', rating='%.1f' % m.rating) }}</span>{% endif %}
+        {% if m.completed %}<span>{{ t('profile.completed', n=m.completed) }}</span>{% endif %}
+        {% if m.unclaimed %}<span class="text-muted">{{ t('profile.unconfirmed') }}</span>
+        {% elif not m.is_available %}<span class="text-muted">{{ t('profile.unavailable') }}</span>{% endif %}
+      </p>
       {% endif %}
-      {% if m.unclaimed %}<p class="text-sm text-muted">{{ t('profile.unconfirmed') }}</p>{% endif %}
     </div>
   </div>
-  {% if specialties %}
-  <ul class="flex flex-wrap gap-2">
-    {% for s in specialties %}<li class="pill text-sm">{{ hl(s) }}</li>{% endfor %}
-  </ul>
-  {% endif %}
-  {% if photos %}
-  <ul class="grid {{ 'grid-cols-3' if compact else 'grid-cols-4' }} gap-1">
-    {% for url in photos %}<li><img src="{{ url }}" alt="" width="120" height="120" loading="lazy" class="aspect-square w-full rounded-md object-cover"></li>{% endfor %}
-  </ul>
-  {% endif %}
-  <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-    {% if m.area %}<span>{{ m.area }}</span>{% endif %}
-    {% if m.rating is not none %}<span>{{ t('search.rating', rating='%.1f' % m.rating) }}</span>{% endif %}
-    {% if m.completed %}<span>{{ t('profile.completed', n=m.completed) }}</span>{% endif %}
-    {% if not m.unclaimed %}<span>{{ t('profile.available') if m.is_available else t('profile.unavailable') }}</span>{% endif %}
-  </p>
 </article>
 {%- endmacro %}

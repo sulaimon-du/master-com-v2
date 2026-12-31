@@ -43,6 +43,23 @@ class MessageView(BaseModel):
     photo_count: int
 
 
+class ChatListItem(BaseModel):
+    """One conversation in the user's list of chats, with its last message."""
+
+    request_id: int
+    master_id: int
+    other_name: str | None
+    other_deleted: bool
+    avatar_url: str | None  # the master's; a client has no picture
+    specialties: list[str]
+    last_message_at: datetime
+    kind: str
+    mine: bool
+    hidden: bool
+    text: str | None  # the start of a text message; None for photos and hidden messages
+    unread: bool
+
+
 class ThreadCard(BaseModel):
     """One thread on the client's request page."""
 

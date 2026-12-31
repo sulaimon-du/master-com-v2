@@ -14,6 +14,8 @@ SESSION = "mc_session"
 CSRF = "mc_csrf"
 OAUTH = "mc_oauth"
 LANG = "mc_lang"
+# "light" or "dark"; without it the page follows the device (R-012, R-035).
+THEME = "mc_theme"
 # The admin panel (week 10): its own session cookie and the challenge between the two screens.
 ADMIN = "admin"
 ADMIN_CHALLENGE = "admin_challenge"
@@ -24,6 +26,8 @@ KNOWN = "mc_known"
 
 # The page a sign-in through Telegram or Google returns to (R-034).
 NEXT = "mc_next"
+
+THEMES = ("light", "dark")
 
 CSRF_MAX_AGE = 60 * 60 * 24 * 90
 OAUTH_MAX_AGE = 60 * 10

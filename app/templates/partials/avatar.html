@@ -1,0 +1,8 @@
+{# A person's round picture; without one, a black circle with the initials of the name. #}
+{% macro avatar(url, name, size='size-8') -%}
+{%- if url -%}
+<img src="{{ url }}" alt="" width="96" height="96" loading="lazy" class="{{ size }} shrink-0 rounded-full object-cover">
+{%- else -%}
+<span class="{{ size }} grid shrink-0 place-items-center rounded-full bg-ink text-xs font-semibold text-bg" aria-hidden="true">{{ name | initials }}</span>
+{%- endif -%}
+{%- endmacro %}
