@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1181 texts, 1088 drafts to check.**
+**1193 texts, 1100 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -835,12 +835,14 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `report.to_site` | На главную | Ба саҳифаи асосӣ | draft |
 | `requests.address` | Точный адрес | Суроғаи дақиқ | draft |
 | `requests.address_hint` | Необязательно. Адрес видите только вы. | Ихтиёрӣ. Суроғаро танҳо шумо мебинед. | draft |
+| `requests.address_later` | Точный адрес никто не видит. Вы отправите его выбранному мастеру сами. | Суроғаи дақиқро касе намебинад. Шумо онро ба устои интихобшуда худатон мефиристед. | draft |
 | `requests.address_private` | Мастера адрес не видят. | Усторон суроғаро намебинанд. | draft |
 | `requests.back` | К моим заявкам | Ба дархостҳои ман | draft |
 | `requests.budget` | Бюджет | Буҷет | draft |
 | `requests.budget_amount` | Сумма | Маблағ | draft |
 | `requests.budget_hint` | Необязательно: сумма и за что она. | Ихтиёрӣ: маблағ ва барои чӣ. | draft |
 | `requests.budget_none` | Не указывать | Нишон дода нашавад | draft |
+| `requests.budget_skip` | Можно пропустить: мастера предложат свою цену. | Гузаронидан мумкин аст: устоҳо нархи худро пешниҳод мекунанд. | draft |
 | `requests.budget_unit` | За что | Барои чӣ | draft |
 | `requests.choose` | Выбрать этого мастера | Ин усторо интихоб кардан | draft |
 | `requests.choose_after` | Другие мастера увидят, что мастер уже выбран, и новых откликов не будет. Договоритесь о цене и времени в чате или по телефону. | Устоҳои дигар мебинанд, ки усто аллакай интихоб шудааст, ва посухҳои нав намеоянд. Дар бораи нарх ва вақт дар чат ё бо телефон маслиҳат кунед. | draft |
@@ -876,6 +878,8 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.done.reviewed` | Спасибо! Ваш отзыв опубликован на странице мастера. | Ташаккур! Шарҳи шумо дар саҳифаи усто нашр шуд. | draft |
 | `requests.done.saved` | Изменения сохранены. | Тағйирот захира шуд. | draft |
 | `requests.done.withdrawn` | Отклик отозван. | Посух бозпас гирифта шуд. | draft |
+| `requests.draft_back` | Вы вошли, черновик на месте. Проверьте заявку и опубликуйте её. | Шумо ворид шудед, сиёҳнавис дар ҷояш аст. Дархостро санҷед ва нашр кунед. | draft |
+| `requests.draft_lost` | Черновик не найден: он хранится 24 часа. Заполните заявку ещё раз. | Сиёҳнавис ёфт нашуд: он 24 соат нигоҳ дошта мешавад. Дархостро аз нав пур кунед. | draft |
 | `requests.edit_locked` | Заявку нельзя изменить: на неё уже откликнулись. Её можно снять и создать новую. | Дархостро тағйир додан мумкин нест: ба он аллакай ҷавоб додаанд. Онро бозпас гирифта, дархости нав эҷод кардан мумкин аст. | draft |
 | `requests.edit_title` | Изменить заявку | Тағйир додани дархост | draft |
 | `requests.end` | Снять заявку | Бозпас гирифтани дархост | draft |
@@ -908,13 +912,13 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.master_unavailable` | Мастер больше недоступен. | Уста дигар дастрас нест. | draft |
 | `requests.mine_empty` | Заявок пока нет. | Ҳоло дархост нест. | draft |
 | `requests.mine_title` | Мои заявки | Дархостҳои ман | draft |
-| `requests.new_lead` | Опишите работу: подходящие мастера увидят заявку и откликнутся. | Кореро тасвир кунед: усторони мувофиқ дархостро мебинанд ва ҷавоб медиҳанд. | draft |
 | `requests.new_title` | Новая заявка | Дархости нав | draft |
 | `requests.paused` | Заявка убрана из ленты: получено 15 откликов. Верните её, чтобы получить ещё. | Дархост аз лента хориҷ шуд: 15 ҷавоб гирифта шуд. Барои ҷавобҳои бештар онро баргардонед. | draft |
 | `requests.photo_delete` | Удалить фото | Нест кардани акс | draft |
 | `requests.photos_add` | Добавить фото | Илова кардани акс | draft |
 | `requests.photos_empty` | Фото не добавлены. | Акс илова нашудааст. | draft |
 | `requests.photos_hint` | До {max} фото: JPEG, PNG или WebP, до 10 МБ каждое. | То {max} акс: JPEG, PNG ё WebP, ҳар кадом то 10 МБ. | draft |
+| `requests.photos_later` | Фото можно добавить сразу после публикации. | Суратҳоро фавран пас аз нашр илова кардан мумкин аст. | draft |
 | `requests.photos_title` | Фото | Акс | draft |
 | `requests.photos_upload` | Загрузить | Бор кардан | draft |
 | `requests.reopen` | Вернуть в ленту | Ба лента баргардонед | draft |
@@ -924,13 +928,19 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.responses_none_suit` | Подходящих мастеров пока нет. Когда мастер откликнется, отклик появится здесь. | Ҳоло устои мувофиқ нест. Вақте ки усто посух медиҳад, посух дар ин ҷо пайдо мешавад. | draft |
 | `requests.responses_title` | Отклики мастеров | Посухҳои устоҳо | draft |
 | `requests.save` | Сохранить | Захира кардан | draft |
-| `requests.specialty` | Что нужно сделать | Чӣ кор кардан лозим аст | draft |
+| `requests.signin_later` | Вход понадобится только на этом шаге. Черновик сохранится. | Воридшавӣ танҳо дар ҳамин қадам лозим мешавад. Сиёҳнавис нигоҳ дошта мешавад. | draft |
+| `requests.specialty` | Специальность | Ихтисос | draft |
 | `requests.specialty_hint` | Выберите от 1 до 3 специальностей. | Аз 1 то 3 ихтисос интихоб кунед. | draft |
 | `requests.status.cancelled` | Закрыта | Баста шуд | draft |
 | `requests.status.closed` | Закрыта | Баста шуд | draft |
 | `requests.status.completed` | Выполнена | Иҷро шуд | draft |
 | `requests.status.master_chosen` | Мастер выбран | Усто интихоб шуд | draft |
 | `requests.status.open` | Открыта | Кушода | draft |
+| `requests.step1` | Что нужно сделать? | Чӣ кор кардан лозим? | draft |
+| `requests.step2` | Где и когда? | Дар куҷо ва кай? | draft |
+| `requests.step3` | Есть бюджет? | Буҷет доред? | draft |
+| `requests.step_back` | Назад | Бозгашт | draft |
+| `requests.step_next` | Дальше | Давом | draft |
 | `requests.submit` | Опубликовать заявку | Нашри дархост | draft |
 | `requests.their_price` | Цена мастера | Нархи усто | draft |
 | `requests.timing` | Когда нужно | Кай лозим аст | draft |
@@ -938,6 +948,8 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.timing.flexible` | Не срочно | Фаврӣ нест | draft |
 | `requests.timing.urgent` | Срочно | Фаврӣ | draft |
 | `requests.timing_date` | Дата (если «к дате») | Сана (агар «то санаи муайян») | draft |
+| `requests.trade_choose` | Выбрать специальность | Интихоби ихтисос | draft |
+| `requests.trades` | Подойдёт | Мувофиқ аст | draft |
 | `requests.unit.day` | за день | барои як рӯз | draft |
 | `requests.unit.fixed` | за всю работу | барои тамоми кор | draft |
 | `requests.unit.hour` | за час | барои як соат | draft |

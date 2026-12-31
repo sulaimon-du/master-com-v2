@@ -1,7 +1,8 @@
-{# The request form fields, shared by "new request" and the edit section. Import with context.
-   `values` holds the strings as typed; `options` the choices. Autoescaped; no inline code. #}
+{# The request form fields: all of them in the edit section, in three steps on "new request"
+   (R-041). Import with context. `values` holds the strings as typed; `options` the choices.
+   Autoescaped; no inline code. The data-* marks are for request-form.js. #}
 {% import "partials/icons.html" as ic %}
-{% macro fields(values, options, prefix='f') -%}
+{% macro trades(values, options) -%}
 <fieldset class="grid gap-2">
   <legend class="text-sm font-semibold">{{ t('requests.specialty') }}</legend>
   <p class="text-sm text-muted">{{ t('requests.specialty_hint') }}</p>
@@ -21,7 +22,9 @@
   </div>
   {% endfor %}
 </fieldset>
+{%- endmacro %}
 
+{% macro place(values, options, prefix) -%}
 <div class="grid gap-4 sm:grid-cols-2">
   <div class="grid gap-1.5">
     <label for="{{ prefix }}-city" class="text-sm font-semibold">{{ t('requests.city') }}</label>
@@ -30,32 +33,36 @@
       {% for c in options.cities %}<option value="{{ c.id }}" {% if (c.id | string) == values.city %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
     </select>
   </div>
-  <div class="grid gap-1.5">
+  <div class="grid gap-1.5" data-district>
     <label for="{{ prefix }}-district" class="text-sm font-semibold">{{ t('requests.district') }}</label>
     <select id="{{ prefix }}-district" name="district" class="input" aria-describedby="{{ prefix }}-district-hint">
       <option value="">{{ t('requests.district_none') }}</option>
       {% for g in options.district_groups %}
-      <optgroup label="{{ g.city }}">
+      <optgroup label="{{ g.city }}" data-city="{{ g.city_id }}">
         {% for d in g.districts %}<option value="{{ d.id }}" {% if (d.id | string) == values.district %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
       </optgroup>
       {% endfor %}
     </select>
-    <p id="{{ prefix }}-district-hint" class="text-sm text-muted">{{ t('requests.district_hint') }}</p>
+    <p id="{{ prefix }}-district-hint" class="text-sm text-muted" data-district-hint>{{ t('requests.district_hint') }}</p>
   </div>
 </div>
+{%- endmacro %}
 
+{% macro description(values, prefix, trades_url=none) -%}
 <div class="grid gap-1.5">
   <label for="{{ prefix }}-description" class="text-sm font-semibold">{{ t('requests.description') }}</label>
-  <textarea id="{{ prefix }}-description" name="description" rows="5" required minlength="{{ description_min }}" maxlength="{{ description_max }}" class="input" aria-describedby="{{ prefix }}-description-hint">{{ values.description }}</textarea>
+  <textarea id="{{ prefix }}-description" name="description" rows="5" required minlength="{{ description_min }}" maxlength="{{ description_max }}" class="input"{% if trades_url %} hx-post="{{ trades_url }}" hx-params="description" hx-trigger="input changed delay:500ms" hx-target="#request-trades" hx-sync="this:replace"{% endif %} aria-describedby="{{ prefix }}-description-hint">{{ values.description }}</textarea>
   <p id="{{ prefix }}-description-hint" class="text-sm text-muted">{{ t('requests.description_hint', min=description_min, max=description_max) }}</p>
 </div>
+{%- endmacro %}
 
+{% macro budget(values, prefix, hint=none) -%}
 <fieldset class="grid gap-2">
   <legend class="text-sm font-semibold">{{ t('requests.budget') }}</legend>
-  <p class="text-sm text-muted">{{ t('requests.budget_hint') }}</p>
+  <p class="text-sm text-muted">{{ hint or t('requests.budget_hint') }}</p>
   <div class="grid gap-4 sm:grid-cols-2">
     <div class="grid gap-1.5">
-      <label for="{{ prefix }}-amount" class="text-sm">{{ t('requests.budget_amount') }}</label>
+      <label for="{{ prefix }}-amount" class="text-sm">{{ t('requests.budget_amount') }}, {{ t('requests.currency') }}</label>
       <input id="{{ prefix }}-amount" name="budget_amount" type="text" inputmode="decimal" maxlength="16" value="{{ values.budget_amount }}" class="input">
     </div>
     <div class="grid gap-1.5">
@@ -67,26 +74,39 @@
     </div>
   </div>
 </fieldset>
+{%- endmacro %}
 
+{% macro timing(values, prefix) -%}
 <fieldset class="grid gap-2">
-  <legend class="text-sm font-semibold">{{ t('requests.timing') }}</legend>
+  <legend class="mb-2 text-sm font-semibold">{{ t('requests.timing') }}</legend>
   <div class="flex flex-wrap gap-2">
     {% for k in ['urgent', 'date', 'flexible'] %}
-    <label class="pill inline-flex min-h-11 items-center gap-2">
+    <label class="chip chip-radio">
       <input type="radio" name="timing" value="{{ k }}" {% if values.timing == k %}checked{% endif %}>
-      {{ ic.icon(request_keys.timing_icon[k], 'size-5') }}{{ t(request_keys.timing[k]) }}
+      {{ ic.icon(request_keys.timing_icon[k], 'size-4') }}{{ t(request_keys.timing[k]) }}
     </label>
     {% endfor %}
   </div>
-  <div class="grid gap-1.5 sm:max-w-xs">
+  <div class="grid gap-1.5 sm:max-w-xs" data-date>
     <label for="{{ prefix }}-date" class="text-sm">{{ t('requests.timing_date') }}</label>
     <input id="{{ prefix }}-date" name="timing_date" type="date" value="{{ values.timing_date }}" class="input">
   </div>
 </fieldset>
+{%- endmacro %}
 
+{% macro address(values, prefix) -%}
 <div class="grid gap-1.5">
   <label for="{{ prefix }}-address" class="text-sm font-semibold">{{ t('requests.address') }}</label>
   <input id="{{ prefix }}-address" name="address" type="text" maxlength="{{ address_max }}" value="{{ values.address }}" class="input" aria-describedby="{{ prefix }}-address-hint">
   <p id="{{ prefix }}-address-hint" class="text-sm text-muted">{{ t('requests.address_hint') }}</p>
 </div>
+{%- endmacro %}
+
+{% macro fields(values, options, prefix='f') -%}
+{{ trades(values, options) }}
+{{ place(values, options, prefix) }}
+{{ description(values, prefix) }}
+{{ budget(values, prefix) }}
+{{ timing(values, prefix) }}
+{{ address(values, prefix) }}
 {%- endmacro %}

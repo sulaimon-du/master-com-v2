@@ -8,7 +8,6 @@ to the client and otherwise the master's view (`app.web.feed`), or a 404 (spec D
 
 import logging
 from typing import Annotated, Literal
-from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, File, Form, Path, Query, Request
 from fastapi.datastructures import UploadFile
@@ -22,7 +21,7 @@ from app.core.db import DbSession
 from app.models.request import MAX_REQUEST_PHOTOS
 from app.models.user import User
 from app.schemas.requests import FormValues, RequestInput, RequestView
-from app.services import chat, feed, request_options, requests, reviews
+from app.services import chat, feed, request_drafts, request_options, requests, reviews
 from app.services.auth import is_active
 from app.services.images import ImageError, read_limited
 from app.services.requests import DESCRIPTION_RANGE, MAX_ADDRESS, RequestCode, RequestError
@@ -35,6 +34,7 @@ from app.web._common import (
     see_other,
     signin_redirect,
 )
+from app.web.cookies import DRAFT, cookie_name, delete_cookie, set_cookie
 from app.web.csrf import CSRFProtected
 from app.web.deps import client_ip, current_lang, current_user
 from app.web.feed import master_request_page
@@ -55,6 +55,11 @@ FileError = tuple[int, str]
 RowId = Annotated[int, Path(ge=1, le=2_147_483_647)]
 # Refusals of a new request that are not about the form: the day's limit and the open cap.
 CREATE_STATUS = {"rate_limited": 429, "rate_limited_ip": 429, "too_many_open": 409}
+
+
+# The step of the form that holds what a refusal is about (R-041).
+STEP = {"specialty": 1, "description": 1, "place": 2, "district_required": 2, "timing": 2}
+LAST_STEP = 3
 
 
 def _err(code: str) -> str:
@@ -142,7 +147,7 @@ def _to_input(values: FormValues) -> RequestInput:
         raise RequestError(_FIELD_CODE.get(field, "place")) from exc
 
 
-def _values_of(view: RequestView) -> FormValues:
+def _values_of(view: RequestView | RequestInput) -> FormValues:
     return FormValues(
         specialty=[str(i) for i in view.specialty_ids],
         city=str(view.city_id),
@@ -173,19 +178,25 @@ def _form_context(db: Session, request: Request) -> dict[str, object]:
 def _new_page(
     request: Request,
     db: Session,
-    user: User,
+    user: User | None,
     values: FormValues,
     *,
     status: int = 200,
-    error: str | None = None,
+    error: RequestCode | None = None,
+    start: int = 1,
+    notice: str | None = None,
 ) -> HTMLResponse:
+    """`start` is the step the form opens at; a refusal opens the one that holds the mistake."""
     return render(
         request,
         "pages/requests/new.html",
         user=user,
         status=status,
         values=values,
-        error=error,
+        error=_err(error) if error else None,
+        start=STEP.get(error, LAST_STEP) if error else start,
+        notice=notice,
+        trades=request_options.trades_for(db, values.description, lang=current_lang(request)),
         **_form_context(db, request),
     )
 
@@ -247,6 +258,10 @@ def _detail_page(
 detail_page = _detail_page  # the review forms show this page again when they refuse
 
 
+def _draft_key(request: Request) -> str | None:
+    return request.cookies.get(cookie_name(DRAFT, get_settings()))
+
+
 @router.get(NEW, name="request_new")
 def request_new(
     request: Request,
@@ -255,32 +270,55 @@ def request_new(
     c: Annotated[str | None, Query()] = None,
     s: Annotated[str | None, Query()] = None,
     q: Annotated[str | None, Query()] = None,
+    draft: Annotated[str | None, Query()] = None,
 ) -> Response:
-    values = request_options.prefill_values(db, c, s, q)
-    if user is None:
-        # Keep only what was understood, so the form is prefilled after sign-in.
-        kept = {k: v for k, v, ok in (("c", c, values.city), ("s", s, values.specialty)) if ok}
-        if values.description:
-            kept["q"] = values.description
-        return signin_redirect(NEW + (f"?{urlencode(kept)}" if kept else ""))
-    return _new_page(request, db, user, values)
+    """Open to guests: signing in is asked for only when the request is published (R-041)."""
+    if draft is None:
+        return _new_page(request, db, user, request_options.prefill_values(db, c, s, q))
+    # The way back from the sign-in. The request is shown once more, never published by itself.
+    kept = request_drafts.load(db, _draft_key(request))
+    if kept is None:
+        return _new_page(request, db, user, FormValues(), notice="requests.draft_lost")
+    notice = "requests.draft_back" if user else None
+    return _new_page(request, db, user, _values_of(kept), start=LAST_STEP, notice=notice)
 
 
 @router.post(NEW, name="request_create", dependencies=[CSRFProtected])
 def request_create(
     request: Request, db: DbSession, user: CurrentUser, values: FormData
 ) -> Response:
-    if user is None:
-        return signin_redirect(NEW)
+    key, ip = _draft_key(request), client_ip(request)
     try:
-        created = requests.create_request(db, user, _to_input(values), ip=client_ip(request))
+        data = _to_input(values)
+        if user is None:
+            key = request_drafts.save(db, data, ip=ip, old=key)
+        else:
+            created = requests.create_request(db, user, data, ip=ip)
+            request_drafts.discard(db, key)
     except RequestError as exc:
         db.rollback()  # a refused request counts toward no limit and queues nothing
         if exc.code in ("not_found", "inactive"):
             return not_found_page(request, user)
         status = CREATE_STATUS.get(exc.code, 422)
-        return _new_page(request, db, user, values, status=status, error=_err(exc.code))
-    return see_other(request_url(created.id, "?done=created"))
+        return _new_page(request, db, user, values, status=status, error=exc.code)
+    if user is None:
+        response = signin_redirect(f"{NEW}?draft=1")
+        max_age = int(request_drafts.KEPT.total_seconds())
+        set_cookie(response, DRAFT, str(key), get_settings(), max_age=max_age)
+        return response
+    response = see_other(request_url(created.id, "?done=created"))
+    if key:
+        delete_cookie(response, DRAFT, get_settings())
+    return response
+
+
+@router.post(f"{NEW}/trades", name="request_trades", dependencies=[CSRFProtected])
+def request_trades(
+    request: Request, db: DbSession, description: Annotated[str, Form()] = ""
+) -> Response:
+    """The trades the typed description names, for the form's first step (HTMX)."""
+    trades = request_options.trades_for(db, _text(description), lang=current_lang(request))
+    return render(request, "partials/request_trades.html", trades=trades)
 
 
 @router.get(MINE, name="requests_mine")

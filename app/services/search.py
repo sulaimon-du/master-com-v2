@@ -224,6 +224,12 @@ _TASK_WORDS = frozenset(
 )
 
 
+# Words of a description that sound like a trade and are not: «под ключ», Tajik «дар» ("in").
+_FALSE_TRADES = frozenset(translit(word) for word in ["ключ", "дар"])
+MAX_TRADES = 3
+MAX_TRADE_TEXT = 1000  # characters of a description that are read
+
+
 def query_words(q: str | None) -> list[str]:
     """At most 6 distinct transliterated words of 2+ characters."""
     if not q:
@@ -606,6 +612,18 @@ class _Catalog:
         if score < HINT_THRESHOLD or _top([text], self.places)[0] >= score:
             return None
         return best
+
+
+def trades_in(db: Session, text: str) -> list[int]:
+    """Ids of up to MAX_TRADES specialties a description names, in the order of its words."""
+    words = translit(text[:MAX_TRADE_TEXT].replace("\x00", "").translate(_UNSAFE)).split()
+    words = [w for w in dict.fromkeys(words) if len(w) > MIN_WORD]
+    words = [w for w in words if w not in _TASK_WORDS and w not in _FALSE_TRADES]
+    if not words:
+        return []
+    catalog = _Catalog(_specialty_candidates(db), _place_candidates(db))
+    named = (catalog.trade(w) for w in words)
+    return list(dict.fromkeys(t.id for t in named if t is not None))[:MAX_TRADES]
 
 
 # --- search -----------------------------------------------------------------------------------

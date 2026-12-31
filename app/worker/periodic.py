@@ -38,7 +38,7 @@ from app.models.jobs import (
     SUPPORT_CLOSE,
     Job,
 )
-from app.models.request import JobRequest
+from app.models.request import JobRequest, RequestDraft
 from app.services import imports, ip_bans, jobs, portfolio, support
 from app.services.auth import ADMIN_SESSION_IDLE, SESSION_IDLE
 
@@ -154,7 +154,8 @@ def stale_requests(db: Session, now: datetime) -> tuple[list[int], list[int]]:
 def purge_auth(db: Session, now: datetime) -> int:
     """Delete expired sign-in rows: sessions past their absolute or idle limit (admin sessions
     idle for 30 minutes), one-time links, Google sign-in flows, Telegram sign-ins and admin sign-in
-    challenges past `expires_at`. Returns the number deleted.
+    challenges past `expires_at`, and the drafts of guests kept for a sign-in (R-041).
+    Returns the number deleted.
     """
     statements = (
         delete(AuthSession).where(
@@ -170,6 +171,7 @@ def purge_auth(db: Session, now: datetime) -> int:
         delete(TelegramSignin).where(TelegramSignin.expires_at <= now),
         delete(TelegramLinkConfirm).where(TelegramLinkConfirm.expires_at <= now),
         delete(AdminLoginChallenge).where(AdminLoginChallenge.expires_at <= now),
+        delete(RequestDraft).where(RequestDraft.expires_at <= now),
     )
     return sum(db.execute(s).rowcount for s in statements)  # type: ignore[attr-defined]
 

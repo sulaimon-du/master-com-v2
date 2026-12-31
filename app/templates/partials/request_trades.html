@@ -1,0 +1,4 @@
+{# Trades a description names, as buttons (R-041): request-form.js ticks the same trade in the list
+   below. `trades` holds IdChoice rows. Without a script the box around it stays hidden. #}
+{% for s in trades %}<button type="button" class="chip" data-specialty="{{ s.id }}" aria-pressed="false">{{ s.name }}</button>
+{% endfor %}

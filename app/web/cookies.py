@@ -27,6 +27,9 @@ KNOWN = "mc_known"
 # The page a sign-in through Telegram or Google returns to (R-034).
 NEXT = "mc_next"
 
+# The key of a guest's request draft: services/request_drafts.py (R-041).
+DRAFT = "mc_draft"
+
 THEMES = ("light", "dark")
 
 CSRF_MAX_AGE = 60 * 60 * 24 * 90

@@ -566,6 +566,15 @@ Sixth of the design PRs, first half of "request in 3 steps + sign-in".
 3. **A client reads «Цена мастера»** above a response's price; it said «Ваша цена».
 4. **Sign-in by the mockup:** Telegram first, then Google, then the email form; on computers a photo stands beside it (CC0, `docs/demo_photo_credits.md`).
 
+## R-041 A request in three steps, sign-in last (2027-01-01; item 7 is the owner's audit part 2, the details are Claude's)
+Second half of "request in 3 steps + sign-in".
+1. **Three steps in one form:** what, where and when, budget with a summary. One page switches between them, so the phone's "back" goes one step back and nothing reloads on a slow connection. Without a script the steps follow each other as one form.
+2. **A guest fills in everything; the sign-in comes with "publish".** The checked request is kept for 24 hours in `request_drafts`. The browser holds a random key in an HttpOnly cookie, the table its hash. After the sign-in the request is shown again and **the client publishes it**: nothing is posted by opening a page. Another browser, or a new request in the same one, does not show it. At most 50 drafts a day from one address.
+3. **«Подойдёт»** names up to three trades found in the description, by the same catalog as the search. None is ticked for the client: a wrong guess would send the request to the wrong masters.
+4. **The address is not asked for any more** when posting, as in the mockup: nobody saw it anyway. It can still be written down in the request's own page.
+5. **Differs from the mockup:** photos are added after publishing, as before. Uploads from people who are not signed in would open the storage to anyone.
+6. **Privacy page:** the cookie and the 24 hours are named. The edition and `TERMS_VERSION` stay: it is one more technical cookie, and the data is what the person is about to post.
+
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); domain `ustoiman.tj` chosen for launch (week 12, not bought yet; one setting, R-031 #10).
 - Visual direction: tentative pick in R-014; final confirmation pending.

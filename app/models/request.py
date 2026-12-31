@@ -5,6 +5,7 @@ Classes are JobRequest and JobResponse so they never shadow FastAPI's Request an
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import (
     CheckConstraint,
@@ -21,6 +22,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -182,3 +184,14 @@ class JobResponse(IdPk, Timestamps, Base):
         ),
         CheckConstraint("price_amount > 0", name="price_positive"),
     )
+
+
+class RequestDraft(Base):
+    """A guest's request kept for a day while they sign in (R-041). The browser holds the key in a
+    cookie, the row only its SHA-256; not linked to an account, never with an address."""
+
+    __tablename__ = "request_drafts"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
