@@ -2,29 +2,28 @@
    HTMX send append them to #chat-messages. `base` is the thread's URL. Photos go through the
    access-checked photo route, never a storage URL. #}
 {% import "partials/icons.html" as ic %}
-{% import "partials/report_link.html" as rl with context %}
+{% macro meta(m) %}
+<span class="bubble-meta"><time datetime="{{ m.created_at.isoformat() }}">{{ m.created_at | message_time }}</time>
+  {%- if not m.mine and not m.hidden %}<a class="-my-3.5 inline-flex min-h-11 items-center underline underline-offset-2" href="/report/chat_message/{{ m.id }}">{{ t('report.link') }}</a>{% endif %}</span>
+{% endmacro %}
 {% for m in messages %}
-<li data-message-id="{{ m.id }}" class="grid gap-1 {{ 'justify-items-end' if m.mine else 'justify-items-start' }}">
-  <div class="card grid max-w-[85%] gap-2 {{ 'bg-surface-2' if m.mine }}">
-    <p class="text-sm text-muted">
-      {%- if m.mine %}{{ t('chat.you') }}{% elif m.sender_deleted %}{{ t('chat.deleted_user') }}{% else %}{{ m.sender_name or t('chat.no_name') }}{% endif %}
-      · <time datetime="{{ m.created_at.isoformat() }}">{{ m.created_at|local_datetime }}</time></p>
-    {% if m.hidden %}
-    <p class="italic text-muted">{{ t('chat.hidden') }}</p>
-    {% elif m.kind == 'photo' %}
-    <ul class="grid grid-cols-2 gap-2">
-      {% for i in range(m.photo_count) %}
-      <li><a href="{{ base }}/photo/{{ m.id }}/{{ i }}" rel="noreferrer" target="_blank">
-        <img src="{{ base }}/photo/{{ m.id }}/{{ i }}?thumb=1" alt="{{ t('chat.photo_alt', n=(i + 1)|string) }}" width="160" height="160" loading="lazy" class="aspect-square w-full rounded-lg object-cover"></a></li>
-      {% endfor %}
-    </ul>
-    {% elif m.kind == 'address' %}
-    <p class="icon-line text-sm font-semibold">{{ ic.icon('pin', 'size-5') }}{{ t('chat.address_label') }}</p>
-    <p class="whitespace-pre-line break-words">{{ m.text }}</p>
-    {% else %}
-    <p class="whitespace-pre-line break-words">{{ m.text }}</p>
-    {% endif %}
-  </div>
-  {% if not m.mine and not m.hidden %}<p class="-mt-1">{{ rl.report_link('chat_message', m.id, small=true) }}</p>{% endif %}
+<li data-message-id="{{ m.id }}" class="bubble{{ ' bubble-mine' if m.mine }}{{ ' bubble-photos' if m.photo_count }}">
+  <span class="sr-only">{% if m.mine %}{{ t('chat.you') }}{% elif m.sender_deleted %}{{ t('chat.deleted_user') }}{% else %}{{ m.sender_name or t('chat.no_name') }}{% endif %}:</span>
+  {% if m.hidden %}
+  <p class="italic opacity-80">{{ t('chat.hidden') }}</p>
+  {% elif m.kind == 'photo' %}
+  <ul class="{{ 'grid grid-cols-2 gap-1' if m.photo_count > 1 }}">
+    {% for i in range(m.photo_count) %}
+    <li><a href="{{ base }}/photo/{{ m.id }}/{{ i }}" rel="noreferrer" target="_blank">
+      <img src="{{ base }}/photo/{{ m.id }}/{{ i }}?thumb=1" alt="{{ t('chat.photo_alt', n=(i + 1)|string) }}" width="200" height="{{ 150 if m.photo_count == 1 else 200 }}" loading="lazy" class="{{ 'aspect-[4/3]' if m.photo_count == 1 else 'aspect-square' }} w-full rounded-lg object-cover"></a></li>
+    {% endfor %}
+  </ul>
+  {% elif m.kind == 'address' %}
+  <p class="icon-line font-semibold">{{ ic.icon('pin', 'size-5') }}{{ t('chat.address_label') }}</p>
+  <p class="whitespace-pre-line wrap-anywhere">{{ m.text }}</p>
+  {% else %}
+  <p class="whitespace-pre-line wrap-anywhere">{{ m.text }}</p>
+  {% endif %}
+  {{ meta(m) }}
 </li>
 {% endfor %}

@@ -31,6 +31,7 @@ from app.schemas.chat import ThreadView
 from app.services import chat
 from app.services.chat import ChatError
 from app.services.images import ImageError, read_limited
+from app.services.requests import MAX_ADDRESS
 from app.services.storage import StorageError, get_storage
 from app.web._common import RequestId, not_found_page, see_other, signin_redirect
 from app.web.csrf import CSRFProtected
@@ -45,12 +46,12 @@ CurrentUser = Annotated[User | None, Depends(current_user)]
 MasterId = Annotated[int, Path(ge=1, le=2_147_483_647)]
 MessageId = Annotated[int, Path(ge=1, le=2_147_483_647)]
 PhotoIndex = Annotated[int, Path(ge=0, lt=MAX_PHOTOS)]
-After = Annotated[int, Query(ge=0, le=2_147_483_647)]
+PollAfter = Annotated[int, Query(ge=0, le=2_147_483_647)]
 Uploads = Annotated[list[UploadFile] | None, File()]
 
 PHOTO_HEADERS = {"Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer"}
 # Codes the person can fix by typing again (422); the rest are states that moved (409).
-_FORM_CODES = {"text", "photos", "image"}
+_FORM_CODES = {"text", "photos", "image", "address_text", "save"}
 
 
 def chat_url(request_id: int, master_id: int, tail: str = "") -> str:
@@ -85,6 +86,7 @@ def _page(
     file_number: int = 0,
     image_code: str | None = None,
     typed: str = "",
+    typed_address: str | None = None,
 ) -> HTMLResponse:
     messages = chat.messages_since(db, user, view.id)
     chat.mark_read(db, user, view.id)
@@ -94,12 +96,15 @@ def _page(
         user=user,
         status=status,
         view=view,
+        head=chat.header(db, user, view, lang=current_lang(request)),
         messages=messages,
         base=chat_url(view.request_id, view.master_id),
         error=error,
         file_number=file_number,
         image_code=image_code,
         typed=typed,
+        typed_address=typed_address,
+        address_max=MAX_ADDRESS,
         text_max=MAX_TEXT,
         max_photos=MAX_PHOTOS,
         uploads_enabled=bool(get_settings().uploads_enabled),
@@ -150,7 +155,7 @@ def chat_messages(
     user: CurrentUser,
     request_id: RequestId,
     master_id: MasterId,
-    after: After = 0,
+    after: PollAfter = 0,
 ) -> Response:
     if user is None:
         return not_found_page(request, user)
@@ -179,6 +184,7 @@ def _refused(
     exc: ChatError,
     *,
     typed: str = "",
+    typed_address: str | None = None,
 ) -> Response:
     """A friendly 409/422: the error alone for HTMX (into #chat-error), else the whole page."""
     db.rollback()
@@ -211,10 +217,20 @@ def _refused(
         file_number=exc.file_number,
         image_code=exc.image_code,
         typed=typed,
+        typed_address=typed_address,
     )
 
 
-def _sent(view: ThreadView) -> RedirectResponse:
+After = Annotated[int | None, Form(ge=0, le=2_147_483_647)]  # the last message on the page
+
+
+def _sent(
+    request: Request, db: Session, user: User, view: ThreadView, message_id: int, after: int | None
+) -> Response:
+    """The page again; for HTMX only what is new. Without `after` (no polling script) that is
+    this message alone: never the first page, which would append the whole history again."""
+    if _is_htmx(request):
+        return _fragment(request, db, user, view, after if after is not None else message_id - 1)
     return see_other(chat_url(view.request_id, view.master_id, "#chat-end"))
 
 
@@ -235,7 +251,7 @@ def chat_send(
     request_id: RequestId,
     master_id: MasterId,
     text: Annotated[str, Form()] = "",
-    after: Annotated[int | None, Form(ge=0, le=2_147_483_647)] = None,
+    after: After = None,
 ) -> Response:
     if user is None:
         return signin_redirect(chat_url(request_id, master_id))
@@ -247,12 +263,7 @@ def chat_send(
         message = chat.send_text(db, user, view.id, typed)
     except ChatError as exc:
         return _refused(request, db, user, view, exc, typed=typed)
-    if _is_htmx(request):
-        # Without `after` (no polling script), only what is new from this send: never the
-        # first page, which would append the whole history again.
-        since = after if after is not None else message.id - 1
-        return _fragment(request, db, user, view, since)
-    return _sent(view)
+    return _sent(request, db, user, view, message.id, after)
 
 
 @router.post(
@@ -261,7 +272,13 @@ def chat_send(
     dependencies=[CSRFProtected],
 )
 def chat_address(
-    request: Request, db: DbSession, user: CurrentUser, request_id: RequestId, master_id: MasterId
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    request_id: RequestId,
+    master_id: MasterId,
+    address: Annotated[str, Form()] = "",
+    after: After = None,
 ) -> Response:
     if user is None:
         return signin_redirect(chat_url(request_id, master_id))
@@ -269,10 +286,10 @@ def chat_address(
     if view is None:
         return not_found_page(request, user)
     try:
-        chat.send_address(db, user, view.id)
+        message = chat.send_address(db, user, view.id, address)
     except ChatError as exc:
-        return _refused(request, db, user, view, exc)
-    return _sent(view)
+        return _refused(request, db, user, view, exc, typed_address=_text(address))
+    return _sent(request, db, user, view, message.id, after)
 
 
 # --- photos -----------------------------------------------------------------------------------
@@ -299,6 +316,7 @@ def chat_photos(
     request_id: RequestId,
     master_id: MasterId,
     photos: Uploads = None,
+    after: After = None,
 ) -> Response:
     if not get_settings().uploads_enabled:
         return not_found_page(request, user)
@@ -324,7 +342,7 @@ def chat_photos(
     except (StorageError, OSError, SQLAlchemyError):  # the service already removed its files
         db.rollback()
         log.warning("could not store chat photos")
-        return _page(request, db, user, view, status=422, error="chat.err.save")
+        return _refused(request, db, user, view, ChatError("save"))
     keys = chat.photo_files(message)
     try:
         db.commit()
@@ -332,8 +350,8 @@ def chat_photos(
         db.rollback()
         _delete_files(keys)  # the message is gone: so must be its files
         log.warning("could not save chat photos")
-        return _page(request, db, user, view, status=422, error="chat.err.save")
-    return _sent(view)
+        return _refused(request, db, user, view, ChatError("save"))
+    return _sent(request, db, user, view, message.id, after)
 
 
 @router.get("/requests/{request_id}/chat/{master_id}/photo/{message_id}/{index}", name="chat_photo")

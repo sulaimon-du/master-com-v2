@@ -4,8 +4,11 @@
 // - Asks `data-poll-url?after=<last id>` every 5 s; after 2 minutes without a new message every
 //   30 s; never while the tab is hidden (and once at once when it shows again); never again
 //   after a 401, 403 or 404 (signed out, or no longer a side of the thread).
-// - The text form posts through HTMX with the last id shown, so the answer is only what is new;
-//   a refusal (409/422) is swapped into #chat-error instead of the list.
+// - Text, photos and the address post through HTMX with the last id shown, so the answer is only
+//   what is new; a refusal (409/422/503) is swapped into #chat-error instead of the list, and a
+//   send that never arrived says so there. What was typed stays until it is sent.
+// - The camera opens the phone's own picker and sends as soon as photos are chosen.
+// - The page follows new messages only when the reader is at its end.
 // - A message that arrives twice (a poll and a send crossing) is shown once.
 (function () {
   "use strict";
@@ -78,32 +81,99 @@
       }
     });
 
+    function atEnd() {
+      var page = document.documentElement;
+      return page.scrollHeight - window.innerHeight - window.scrollY < 120;
+    }
+
+    function toEnd() {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+    }
+
+    var follow = true;
+    list.addEventListener("htmx:beforeSwap", function (evt) {
+      // Signed out meanwhile: the answer is another page, which does not belong in the list.
+      var asked = evt.detail.requestConfig.path.split("?")[0];
+      if (new URL(evt.detail.xhr.responseURL).pathname !== asked) {
+        evt.detail.shouldSwap = false;
+        stopped = true;
+        window.location.reload();
+        return;
+      }
+      follow = evt.detail.requestConfig.verb !== "get" || atEnd();
+    });
     list.addEventListener("htmx:afterSwap", function () {
       dedupe();
-      list.lastElementChild && list.lastElementChild.scrollIntoView({ block: "end" });
+      if (follow) toEnd();
     });
 
-    var form = document.querySelector("[data-chat-form]");
-    if (form) {
+    var error = document.getElementById("chat-error");
+    var sending = document.getElementById("chat-sending");
+
+    function say(text) {
+      var line = document.createElement("p");
+      line.className = "notice notice-error";
+      line.setAttribute("role", "alert");
+      line.textContent = text;
+      error.replaceChildren(line);
+    }
+
+    document.querySelectorAll("[data-chat-form]").forEach(function (form) {
       form.addEventListener("htmx:configRequest", function (evt) {
         evt.detail.parameters.after = lastId();
       });
-      form.addEventListener("htmx:beforeSwap", function (evt) {
-        var status = evt.detail.xhr.status;
-        if (status === 409 || status === 422) {
-          evt.detail.shouldSwap = true;
-          evt.detail.isError = false;
-          evt.detail.target = document.getElementById("chat-error");
-          evt.detail.swapOverride = "innerHTML";
-        }
+      form.addEventListener("htmx:beforeRequest", function () {
+        if (form.hasAttribute("data-photo-form")) sending.hidden = false;
       });
+      // On the list, the target: the refusal is sent to #chat-error instead.
       form.addEventListener("htmx:afterRequest", function (evt) {
+        var status = evt.detail.xhr ? evt.detail.xhr.status : 0;
+        if (form.hasAttribute("data-photo-form")) {
+          sending.hidden = true;
+          form.reset(); // the same photo can be chosen again
+        }
         if (evt.detail.successful) {
           form.reset();
-          document.getElementById("chat-error").replaceChildren();
+          error.replaceChildren();
+          if (form.closest(".chat-address")) form.closest(".chat-address").open = false;
+          if (form.hasAttribute("data-text-form")) form.elements.text.focus();
           lastNew = Date.now();
           schedule();
+        } else if (status === 413) {
+          say(error.dataset.tooBig);
+        } else if (!evt.detail.xhr.getResponseHeader("HX-Retarget")) {
+          say(error.dataset.failed);
         }
+        toEnd();
+      });
+    });
+    document.body.addEventListener("htmx:beforeSwap", function (evt) {
+      if (evt.detail.xhr.getResponseHeader("HX-Retarget") !== "#chat-error") return;
+      evt.detail.shouldSwap = true;
+      evt.detail.isError = false;
+      evt.detail.target = error;
+      evt.detail.swapOverride = "innerHTML";
+    });
+
+    var photos = document.querySelector("[data-photo-form]");
+    if (photos) {
+      photos.closest("details").querySelector("summary").addEventListener("click", function (evt) {
+        evt.preventDefault();
+        if (sending.hidden) photos.elements.photos.click();
+      });
+      photos.elements.photos.addEventListener("change", function () {
+        if (photos.elements.photos.files.length) photos.requestSubmit();
+      });
+    }
+
+    // With a keyboard Enter sends and Shift+Enter starts a new line; on a phone Enter is a new
+    // line, as its button is beside the field.
+    var text = document.querySelector("[data-text-form] textarea");
+    if (text && window.matchMedia("(pointer: fine)").matches) {
+      text.addEventListener("keydown", function (evt) {
+        if (evt.key !== "Enter" || evt.shiftKey || evt.isComposing) return;
+        evt.preventDefault();
+        if (text.value.trim()) text.form.requestSubmit();
       });
     }
 
@@ -116,8 +186,7 @@
       }
     });
 
-    var end = document.getElementById("chat-end");
-    if (end) end.scrollIntoView({ block: "end" });
+    toEnd();
     schedule();
   }
 
