@@ -1,5 +1,5 @@
 // Copies vendored JS and self-hosted fonts into app/static. Runs at build time; no CDN at runtime (CSP: 'self' only).
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,12 +15,11 @@ copyFileSync(nm("htmx.org", "dist", "htmx.min.js"), out("js", "htmx.min.js"));
 // Alpine CSP build: no eval/new Function, so the page CSP can stay strict (script-src 'self').
 copyFileSync(nm("@alpinejs", "csp", "dist", "cdn.min.js"), out("js", "alpine-csp.min.js"));
 
-// Our own small Alpine components (CSP build: no inline code, so they live in static files).
-copyFileSync(join(root, "assets", "js", "gallery.js"), out("js", "gallery.js"));
-copyFileSync(join(root, "assets", "js", "admin.js"), out("js", "admin.js"));
-copyFileSync(join(root, "assets", "js", "chat-poll.js"), out("js", "chat-poll.js"));
-copyFileSync(join(root, "assets", "js", "support-poll.js"), out("js", "support-poll.js"));
-copyFileSync(join(root, "assets", "js", "sw-register.js"), out("js", "sw-register.js"));
+// Our own small scripts (CSP: no inline code, so they live in static files). All of them: a list
+// here once left new scripts out of the image.
+for (const file of readdirSync(join(root, "assets", "js")).filter((f) => f.endsWith(".js"))) {
+  copyFileSync(join(root, "assets", "js", file), out("js", file));
+}
 
 // Subsets we need: cyrillic-ext carries the Tajik letters ғ ӣ қ ӯ ҳ ҷ.
 const SUBSETS = ["cyrillic-ext", "cyrillic", "latin-ext", "latin"];

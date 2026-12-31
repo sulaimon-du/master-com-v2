@@ -1,17 +1,17 @@
 {# Portfolio grid on the public profile: square tiles, cover = first visible photo. #}
 {% macro grid(profile, is_owner) -%}
-<section id="works" aria-labelledby="works-title" class="grid scroll-mt-4 gap-3">
-  <h2 id="works-title" class="text-2xl">{{ t('profile.works') }}</h2>
+<section id="works" aria-labelledby="works-title" class="grid scroll-mt-4 content-start gap-3">
+  <h2 id="works-title" class="sr-only">{{ t('profile.works') }}</h2>
   {% if profile.collections %}
-  <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+  <ul class="works-grid">
     {% for c in profile.collections %}
     <li>
-      <a href="/m/{{ profile.slug }}/c/{{ c.id }}" class="grid gap-1 no-underline">
+      <a href="/m/{{ profile.slug }}/c/{{ c.id }}" class="group grid content-start gap-0.5 no-underline">
         {% if c.cover_thumb_url %}
-        <img src="{{ c.cover_thumb_url }}" alt="" width="400" height="400" loading="lazy" class="aspect-square w-full rounded-xl object-cover">
+        <img src="{{ c.cover_thumb_url }}" alt="" width="400" height="400" loading="lazy" class="aspect-square w-full bg-surface-2 object-cover">
         {% endif %}
-        <span class="font-semibold">{{ c.title }}</span>
-        <span class="text-sm text-muted">{{ t('portfolio.photos_count') }} {{ c.photo_count }}</span>
+        <span class="works-text mt-1.5 break-words font-semibold group-hover:underline">{{ c.title }}</span>
+        <span class="works-text text-xs text-muted">{{ t('profile.photos', n=c.photo_count) }}</span>
       </a>
     </li>
     {% endfor %}

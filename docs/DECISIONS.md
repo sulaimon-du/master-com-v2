@@ -539,6 +539,16 @@ Site audit part 2, item 3.
 10. **Rolling the migration back** turns a price per day in a request or a response into "by agreement": older versions have no such unit.
 11. **A draft with a price list is not replaced automatically** when its owner claims an imported profile with «Это я»; an admin looks at it, as with a draft that has a portfolio.
 
+## R-038 Profile and gallery from the mockups (2027-01-01; the look is approved in R-034 #9, the details below are Claude's)
+Fourth of the design PRs.
+1. **Works come first**, two in a row with the photo to the edges on phones; contacts, prices and words about stand beside them on computers and after them on phones. Reviews are last.
+2. **The facts under the name are only what the site knows**: experience, number of projects, completed requests from the first one, a phone confirmed through the bot (when it is the one shown). An unclaimed profile has none, only «Не подтверждено мастером».
+3. **On phones a contact bar takes the place of the site's bar**, as drawn: «Позвонить» and one messenger (Telegram, else WhatsApp). A guest gets «Войдите, чтобы увидеть контакты», because the numbers are for signed-in people. The owner keeps the usual bar.
+4. **«Отправить заявку» and «Хочу так же» of the mockups are not there yet:** a request to one chosen master is the owner's decision (site audit part 2, item 1).
+5. **"Share"** opens the phone's own menu or copies the link; the button is shown only where that works.
+6. **The gallery** has arrows, a counter and thumbnails on black. Without a script the photos still scroll and the thumbnails are links.
+7. **The picture of a shared link is the first work**, in full size, then the avatar.
+
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); domain `ustoiman.tj` chosen for launch (week 12, not bought yet; one setting, R-031 #10).
 - Visual direction: tentative pick in R-014; final confirmation pending.

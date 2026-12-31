@@ -220,9 +220,33 @@
     min-height: 48px; font-size: .75rem; line-height: 1rem; text-decoration: none; color: var(--mc-muted);
   }
   .bar-link[aria-current] { color: var(--mc-text); font-weight: 600; }
+  .contact-bar { display: flex; gap: 8px; padding: 10px 16px max(10px, env(safe-area-inset-bottom)); }
+  .contact-bar .btn { flex: 1 1 0; min-width: 0; padding-inline: .75rem; }
+  /* A master's page: works, then contacts, prices and words about; beside the works on computers. */
+  .profile-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  .profile-aside { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1.5rem; }
+  .works-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 2px; margin-inline: -1rem; }
+  .works-text { padding-inline: 1rem .5rem; }
+  .works-grid > li:nth-child(even) .works-text { padding-inline-start: .5rem; }
+  .share-said { position: absolute; max-width: 100%; overflow-wrap: anywhere; inset-inline-end: 0; top: 48px; border-radius: 8px; background: var(--mc-text); color: var(--mc-bg); font-size: .75rem; }
+  .share-said:not(:empty) { padding: 6px 10px; }
+  /* The photo gallery: the photo on black, white round buttons over it. */
+  .gallery { margin-inline: -1rem; }
+  .gallery:first-child { margin-top: -1.25rem; }
+  .gallery-strip { display: flex; height: min(65dvh, 520px); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; background: #0B0B0B; }
+  .gallery-strip:focus-visible { outline: 3px solid var(--color-signal); outline-offset: -3px; }
+  .gallery-strip figure { flex: none; width: 100%; height: 100%; scroll-snap-align: center; }
+  .gallery-strip img { width: 100%; height: 100%; object-fit: contain; }
+  .gallery-button { position: absolute; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #FFFFFF; color: #111111; cursor: pointer; }
+  .gallery-button[hidden] { display: none; }
+  .gallery-button:focus-visible { outline: 3px solid var(--color-signal); outline-offset: 2px; }
+  .gallery-next { background: var(--color-signal); }
+  .gallery-thumb { display: block; opacity: .6; border-bottom: 3px solid transparent; }
+  .gallery-thumb[aria-current] { opacity: 1; border-color: var(--color-signal); }
+  .gallery-thumb img { width: 72px; height: 72px; object-fit: cover; }
   /* The page ends above the bar, and what the keyboard reaches is scrolled clear of it. */
   html:has(.bottom-bar) { scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
-  body:has(.bottom-bar) { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  body:has(.bottom-bar) { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
   .link { color: var(--mc-text); text-decoration: underline; text-underline-offset: 3px; }
   /* The legal texts (/terms, /privacy): long static prose. */
   .legal-text section { display: grid; gap: .75rem; }
@@ -234,6 +258,10 @@
 @media (min-width: 48rem) {
   body:has(.bottom-bar) { padding-bottom: 0; }
   html:has(.bottom-bar) { scroll-padding-bottom: 0; }
+  .works-grid { margin-inline: 0; }
+  .works-text, .works-grid > li:nth-child(even) .works-text { padding-inline: 0 .5rem; }
+  .gallery, .gallery:first-child { margin-inline: 0; margin-top: 0; }
+  .gallery-strip { border-radius: var(--radius-card); }
   .chip-row { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; }
   .search-box { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) auto; padding: 6px; }
   .search-box-where { grid-column: auto; order: 0; margin: 0; padding-top: 0; border-top: 0; border-inline-start: 1px solid var(--mc-border); }
@@ -242,6 +270,11 @@
   .panel-title { font-size: 2.75rem; }
   .tile span { bottom: 12px; padding: 6px 14px; font-size: .875rem; line-height: 1.125rem; }
   .results-title { font: 700 2.25rem/2.5rem var(--font-display); letter-spacing: -0.01em; }
+}
+
+@media (min-width: 64rem) {
+  .profile-grid { grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto 1fr; gap: 2.5rem; }
+  .profile-aside { grid-column: 2; grid-row: 1 / span 2; }
 }
 
 @media (prefers-reduced-motion: reduce) {

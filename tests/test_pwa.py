@@ -294,8 +294,6 @@ def test_register_script_is_built_from_assets() -> None:
     source = (ROOT / "assets" / "js" / "sw-register.js").read_text(encoding="utf-8")
     assert "'serviceWorker' in navigator" in source or '"serviceWorker" in navigator' in source
     assert 'register("/sw.js", { scope: "/"' in source
-    vendor = (ROOT / "scripts" / "vendor.mjs").read_text(encoding="utf-8")
-    assert '"sw-register.js"' in vendor
 
 
 # --- versioned static URLs (review I2) ----------------------------------------------------------

@@ -306,6 +306,7 @@ def _cards(db: Session, master: MasterProfile, *, public: bool) -> list[Collecti
                 title=collection.title,
                 description=collection.description,
                 cover_thumb_url=storage.url(rows[0].thumb_key) if rows else None,
+                cover_url=storage.url(rows[0].storage_key) if rows else None,
                 photo_count=len(rows),
                 hidden=collection.hidden_at is not None,
             )
