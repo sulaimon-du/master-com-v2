@@ -85,7 +85,7 @@ def telegram_signin_submit(request: Request, db: DbSession, token: str) -> Respo
 CODE_PATH = "/account/telegram/code"
 LINKED_PATH = "/account/telegram/linked"
 # Where "Continue" on the linked page goes back to (a fixed list, never a URL from the client).
-BACK = {"onboarding": "/master/onboarding/phone"}
+BACK = {"onboarding": "/master/onboarding/phone", "edit": "/master/edit/phone"}
 
 
 def _back(value: str) -> str:

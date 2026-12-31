@@ -159,15 +159,15 @@
   </section>
 
   {% if view.editable %}
-  <section class="grid gap-3" aria-labelledby="edit-title">
-    <h2 id="edit-title" class="text-2xl">{{ t('requests.edit_title') }}</h2>
-    {{ pf.error_notice(form_error) }}
-    <form method="post" action="/requests/{{ view.id }}/edit" class="card grid gap-5">
+  <details id="edit" class="grid gap-3"{% if form_error %} open{% endif %}>
+    <summary class="btn btn-secondary w-full sm:w-auto">{{ ic.icon('edit', 'size-5') }}{{ t('requests.edit_title') }}</summary>
+    <form method="post" action="/requests/{{ view.id }}/edit#edit" class="card mt-3 grid gap-5">
+      {{ pf.error_notice(form_error) }}
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {{ rf.fields(values, options, 'e') }}
       <button class="btn btn-primary" type="submit">{{ t('requests.save') }}</button>
     </form>
-  </section>
+  </details>
   {% elif view.status == 'open' %}
   <p class="notice">{{ t('requests.edit_locked') }}</p>
   {% endif %}

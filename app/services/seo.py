@@ -338,6 +338,22 @@ def home_meta(lang: str) -> PageMeta:
     )
 
 
+FOR_MASTERS = "/for-masters"
+
+
+def for_masters_meta(lang: str) -> PageMeta:
+    app = get_settings().app_name
+    return _page_meta(
+        title=translate(lang, "for_masters.meta_title", app=app),
+        description=translate(lang, "for_masters.meta_description", app=app),
+        path=FOR_MASTERS,
+        lang=lang,
+        og_type="website",
+        image="/static/icons/icon-512.png",
+        index=True,
+    )
+
+
 def profile_meta(view: ProfileView, *, lang: str) -> PageMeta:
     app = get_settings().app_name
     specialty = view.specialties[0].name if view.specialties else None

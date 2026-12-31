@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% import "partials/icons.html" as ic %}
+{% import "partials/master_forms.html" as mf with context %}
+{% set titles = {'basics': 'master.basics_title', 'specialties': 'master.specialties_title', 'services': 'services.title', 'area': 'master.area_title', 'phone': 'master.contacts_title'} %}
+{% block title %}{{ t(titles[section]) }} · {{ app_name }}{% endblock %}
+{% block scripts %}{{ mf.section_scripts(section) }}{% endblock %}
+{% block content %}
+{# One section of the profile (R-042). Saving returns to the list of sections. #}
+<section class="mx-auto grid w-full max-w-2xl grid-cols-1 gap-6">
+  {{ ic.back(url_for('master_edit').path, t('master.edit_title')) }}
+  <h1 class="text-4xl">{{ t(titles[section]) }}</h1>
+  {% if saved %}<p role="status" class="notice notice-ok">{{ t('master.saved') }}</p>{% endif %}
+  {% if section == 'basics' %}
+  {{ mf.avatar() }}
+  {{ mf.basics_form(show_bio=true) }}
+  {% elif section == 'specialties' %}
+  {{ mf.specialties_form() }}
+  {% elif section == 'services' %}
+  {{ mf.services_form() }}
+  {% elif section == 'area' %}
+  {{ mf.area_form() }}
+  {% else %}
+  {{ mf.phone_status() }}
+  {{ mf.contacts_form() }}
+  {% endif %}
+</section>
+{% endblock %}

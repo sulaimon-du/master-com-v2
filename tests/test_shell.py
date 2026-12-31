@@ -162,8 +162,9 @@ def test_the_menu_says_where_you_are(web: TestClient, db: Session) -> None:
     assert current(bar(web.get("/account").text)) == [("/account", "page")]
     assert ("/responses/mine", "page") in current(header(web.get("/responses/mine").text))
     as_user(web, db, fs.user(db))
+    assert ("/for-masters", "page") in current(header(web.get("/for-masters").text))
     page = web.get("/master/onboarding/basics").text
-    assert ("/master/onboarding/basics", "page") in current(header(page))
+    assert ("/for-masters", "true") in current(header(page))
     assert current(bar(page)) == []
 
 

@@ -1,28 +1,44 @@
 {% extends "base.html" %}
 {% import "partials/icons.html" as ic %}
-{% import "partials/master_forms.html" as mf with context %}
 {% block title %}{{ t('master.edit_title') }} · {{ app_name }}{% endblock %}
+{# The profile as a list of sections (R-042): each opens on a page of its own. #}
+{% macro row(href, icon, title, text) -%}
+<li class="border-b border-line last:border-0">
+  <a class="flex min-h-16 items-center gap-3 px-4 py-3 no-underline" href="{{ href }}">
+    {{ ic.icon(icon) }}
+    <span class="grid min-w-0 flex-1"><strong class="font-semibold">{{ title }}</strong>
+      <span class="truncate text-sm text-muted">{{ text or t('master.section_empty') }}</span></span>
+    {{ ic.icon('next', 'size-5') }}
+  </a>
+</li>
+{%- endmacro %}
 {% block content %}
-<section class="mx-auto grid max-w-2xl gap-6">
+{% set trades = categories | map(attribute='specialties') | sum(start=[]) | selectattr('selected') | map(attribute='name') | join(', ') %}
+{% set places = [] %}
+{% for c in cities %}{% if c.whole %}{% set _ = places.append(c.name) %}{% endif %}{% for d in c.districts if d.selected %}{% set _ = places.append(d.name) %}{% endfor %}{% endfor %}
+{% macro section(name) -%}{{ url_for('master_edit_section', section=name).path }}{%- endmacro %}
+<section class="mx-auto grid w-full max-w-2xl grid-cols-1 gap-6">
   <h1 class="text-4xl">{{ t('master.edit_title') }}</h1>
   {% if saved %}<p role="status" class="notice notice-ok">{{ t('master.saved') }}</p>{% endif %}
-  <div class="card grid gap-2">
-    <p>{{ t('master.status_published') if state.published else t('master.status_draft') }}</p>
-    {% if state.missing %}
-    <p class="text-sm text-muted">{{ t('master.missing') }}</p>
-    <ul class="list-disc ps-5 text-sm">
-      {% for m in state.missing %}<li>{{ t(m) }}</li>{% endfor %}
-    </ul>
-    {% endif %}
-    <p><a class="back-link" href="/m/{{ state.slug }}">{{ ic.icon('eye', 'size-5') }}{{ t('master.view_public') }}</a></p>
-    <p><a class="back-link" href="{{ url_for('portfolio_page').path }}">{{ ic.icon('photos', 'size-5') }}{{ t('portfolio.manage') }}</a></p>
+  <div class="notice{{ ' notice-ok' if state.published else ' notice-warning' }}">
+    <div class="grid gap-2">
+      <p>{{ t('master.status_published') if state.published else t('master.status_draft') }}</p>
+      {% if state.missing %}
+      <p>{{ t('master.missing') }}</p>
+      <ul class="list-disc ps-5">
+        {% for m in state.missing %}{% set where = {'master.missing_phone': 'phone', 'master.missing_specialty': 'specialties', 'master.missing_area': 'area'}.get(m) %}<li>{% if where %}<a class="underline underline-offset-2" href="{{ section(where) }}">{{ t(m) }}</a>{% else %}{{ t(m) }}{% endif %}</li>{% endfor %}
+      </ul>
+      {% endif %}
+    </div>
   </div>
-  {{ mf.avatar() }}
-  {{ mf.basics_form(show_bio=true) }}
-  {{ mf.specialties_form() }}
-  {{ mf.services_form() }}
-  {{ mf.area_form() }}
-  {{ mf.phone_status() }}
-  {{ mf.contacts_form() }}
+  <ul class="card p-0">
+    {{ row(section('basics'), 'profile', t('master.basics_title'), basics.headline or basics.display_name) }}
+    {{ row(section('specialties'), 'works', t('master.specialties_title'), trades) }}
+    {{ row(section('services'), 'budget', t('services.title'), services | map(attribute='name') | join(', ')) }}
+    {{ row(section('area'), 'pin', t('master.area_title'), places | join(', ')) }}
+    {{ row(section('phone'), 'phone', t('master.contacts_title'), user.phone if user.phone_verified else t('master.phone_unverified')) }}
+    {{ row(url_for('portfolio_page').path, 'photos', t('portfolio.manage'), t('master.section_works')) }}
+  </ul>
+  <p><a class="btn btn-secondary no-underline" href="/m/{{ state.slug }}">{{ ic.icon('eye', 'size-5') }}{{ t('master.view_public') }}</a></p>
 </section>
 {% endblock %}

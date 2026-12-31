@@ -1,10 +1,12 @@
 """Read models for the master onboarding and edit forms (no writes here)."""
 
+from collections import defaultdict
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import City, District, MasterArea, MasterProfile, MasterSpecialty, Specialty
-from app.models.catalog import Category
+from app.models.catalog import Category, SpecialtySynonym
 from app.schemas.master import (
     BasicsValues,
     CategoryOption,
@@ -41,10 +43,19 @@ def contacts_values(master: MasterProfile) -> ContactsValues:
     )
 
 
-def specialty_options(db: Session, master: MasterProfile | None, lang: str) -> list[CategoryOption]:
-    """Active catalog only, grouped by direction. Inactive picks are never listed or ticked."""
+def specialty_options(
+    db: Session,
+    master: MasterProfile | None,
+    lang: str,
+    *,
+    posted: tuple[list[int], list[int]] | None = None,
+) -> list[CategoryOption]:
+    """Active catalog only, grouped by direction. Inactive picks are never listed or ticked.
+    `posted` (trades, main ones) is a refused choice: it is shown again instead of the saved one."""
     chosen: dict[int, bool] = {}
-    if master is not None:
+    if posted is not None:
+        chosen = {i: i in posted[1] for i in posted[0] + posted[1]}
+    elif master is not None:
         chosen = dict(
             db.execute(
                 select(MasterSpecialty.specialty_id, MasterSpecialty.is_primary).where(
@@ -58,6 +69,11 @@ def specialty_options(db: Session, master: MasterProfile | None, lang: str) -> l
         .where(Category.is_active, Specialty.is_active)
         .order_by(Category.sort_order, Category.id, Specialty.sort_order, Specialty.id)
     ).all()
+    synonyms: dict[int, list[str]] = defaultdict(list)
+    for specialty_id, text in db.execute(
+        select(SpecialtySynonym.specialty_id, SpecialtySynonym.text).order_by(SpecialtySynonym.id)
+    ):
+        synonyms[specialty_id].append(text)
     groups: dict[int, CategoryOption] = {}
     for category, specialty in rows:
         group = groups.setdefault(
@@ -67,6 +83,9 @@ def specialty_options(db: Session, master: MasterProfile | None, lang: str) -> l
             SpecialtyOption(
                 id=specialty.id,
                 name=_pick(specialty, lang),
+                words=" ".join(
+                    [specialty.name_ru, specialty.name_tg, *synonyms[specialty.id]]
+                ).lower(),
                 selected=specialty.id in chosen,
                 primary=chosen.get(specialty.id, False),
             )

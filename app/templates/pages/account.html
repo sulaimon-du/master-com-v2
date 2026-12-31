@@ -74,7 +74,7 @@
         <a class="btn btn-secondary no-underline" href="{{ url_for('responses_mine').path }}">{{ ic.icon('responses', 'size-5') }}{{ t('responses.mine_title') }}</a>
       </div>
       {% else %}
-      <a class="btn btn-secondary no-underline" href="{{ url_for('master_basics').path }}">{{ ic.icon('profile', 'size-5') }}{{ t('account.master_become') }}</a>
+      <a class="btn btn-secondary no-underline" href="{{ url_for('for_masters').path }}">{{ ic.icon('profile', 'size-5') }}{{ t('account.master_become') }}</a>
       {% endif %}
     </div>
   </div>

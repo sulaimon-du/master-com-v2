@@ -1,4 +1,5 @@
 import io
+import re
 from pathlib import Path
 
 import pytest
@@ -74,6 +75,7 @@ def _upload(client: TestClient, data: bytes, name: str = "a.png", next_: str = "
         "/master/onboarding/area",
         "/master/onboarding/phone",
         "/master/edit",
+        "/master/edit/basics",
         "/master/slug-check?slug=abc",
     ],
 )
@@ -223,7 +225,9 @@ def test_inactive_specialty_is_not_listed_or_ticked(client: TestClient) -> None:
         db.commit()
     try:
         page = client.get("/master/onboarding/specialties").text
-        assert f'value="{spec}"' not in page
+        assert f'name="specialty" value="{spec}"' not in page
+        assert f'name="primary" value="{spec}"' not in page
+        assert 'name="specialty" value=' in page
     finally:
         with get_sessionmaker()() as db:
             db.get(Specialty, spec).is_active = True
@@ -279,25 +283,83 @@ def test_finish_publishes_after_late_verification(client: TestClient) -> None:
     assert _master(uid).published_at is not None
 
 
-def test_edit_page_sections_and_next_edit(client: TestClient) -> None:
+def test_the_editor_is_a_list_of_sections(client: TestClient) -> None:
     uid = _signed_in(client)
     _ready(client)
-    page = client.get("/master/edit")
-    assert page.status_code == 200
-    assert "?next=edit" in page.text and 'name="bio"' in page.text
+    hub = client.get("/master/edit").text
+    for section in ("basics", "specialties", "services", "area", "phone"):
+        assert f'href="/master/edit/{section}"' in hub, section
+        page = client.get(f"/master/edit/{section}")
+        assert page.status_code == 200 and "?next=edit" in page.text, section
+        assert 'href="/master/edit"' in page.text  # the way back to the list
+    assert "<textarea" not in hub and 'name="specialty"' not in hub
+    assert client.get("/master/edit/nothing").status_code in (404, 422)
+
     r = post(client, "/master/onboarding/basics?next=edit", {**BASICS, "bio": "Про меня"})
     assert r.status_code == 303 and r.headers["location"] == "/master/edit?saved=1"
     assert _master(uid).bio == "Про меня"
     assert "Сохранено" in client.get("/master/edit?saved=1").text
     r = post(client, "/master/onboarding/area?next=edit", {})
-    assert r.status_code == 422 and 'name="bio"' in r.text  # error shown on the edit page
+    assert r.status_code == 422 and 'role="alert"' in r.text
+    assert 'name="district"' in r.text and 'name="bio"' not in r.text  # the section, not the lot
     r = post(client, "/master/onboarding/phone?next=edit", {"instagram": "ali.master"})
     assert r.headers["location"] == "/master/edit?saved=1"
 
 
+def test_the_list_says_what_is_in_each_section(client: TestClient) -> None:
+    _signed_in(client)
+    post(client, "/master/onboarding/basics", BASICS)
+    hub = client.get("/master/edit").text
+    assert hub.count("не заполнено") == 3  # specialties, services, area
+    _ready(client)
+    with get_sessionmaker()() as db:
+        chosen = db.scalars(select(MasterSpecialty.specialty_id)).first()
+        name = db.get(Specialty, chosen).name_ru
+    assert name in client.get("/master/edit").text
+
+
+@pytest.mark.parametrize("where", ["/master/onboarding/specialties", "/master/edit/specialties"])
+def test_trades_can_be_searched_by_their_other_names(client: TestClient, where: str) -> None:
+    _signed_in(client)
+    _ready(client)
+    page = client.get(where).text
+    assert "trade-picker.js" in page and "data-trade-picker" in page
+    row = page.split('data-name="Плиточник"')[1].split(">")[0]
+    assert "кафел" in row.lower()  # a synonym of the catalog
+    assert "Выбрано {n} из 10, основных {m} из 3" in page
+    assert "style=" not in page.split("<main")[1]
+
+
+def test_a_refused_choice_of_trades_comes_back(client: TestClient) -> None:
+    _signed_in(client)
+    _ready(client)
+    with get_sessionmaker()() as db:
+        ids = [str(i) for i in db.scalars(select(Specialty.id).order_by(Specialty.id).limit(11))]
+    for where in ("", "?next=edit"):
+        r = post(
+            client,
+            f"/master/onboarding/specialties{where}",
+            {"specialty": ids, "primary": ids[:2]},
+        )
+        assert r.status_code == 422 and "Выбрано больше, чем разрешено" in r.text
+        for name, wanted in (("specialty", 11), ("primary", 2)):
+            boxes = re.findall(rf'<input type="checkbox" name="{name}"[^>]*>', r.text)
+            assert sum("checked" in box for box in boxes) == wanted
+
+
+def test_the_phone_section_of_the_editor_stays_in_the_editor(client: TestClient) -> None:
+    _signed_in(client)
+    post(client, "/master/onboarding/basics", BASICS)
+    r = post(client, "/master/onboarding/phone/check?next=edit")
+    assert r.headers["location"] == "/master/edit/phone"  # nothing was saved: it says nothing
+    hub = client.get("/master/edit").text
+    for section in ("phone", "specialties", "area"):  # what is missing leads to its section
+        assert hub.count(f'href="/master/edit/{section}"') == 2, section
+
+
 def test_account_page_entry_button(client: TestClient) -> None:
     _signed_in(client)
-    assert "/master/onboarding/basics" in client.get("/account").text
+    assert "/for-masters" in client.get("/account").text
     post(client, "/master/onboarding/basics", BASICS)
     page = client.get("/account").text
     assert "/master/edit" in page and "/m/ali-rahimov" in page
@@ -352,7 +414,7 @@ def test_avatar_upload_404_when_uploads_disabled(client: TestClient, monkeypatch
     get_settings.cache_clear()
     assert _upload(client, _png()).status_code == 404
     assert 'name="upload"' not in client.get("/master/onboarding/basics").text
-    assert 'name="upload"' not in client.get("/master/edit").text
+    assert 'name="upload"' not in client.get("/master/edit/basics").text
     assert _master(uid).avatar_key is None
 
 

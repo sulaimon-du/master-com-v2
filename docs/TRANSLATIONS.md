@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1194 texts, 1101 drafts to check.**
+**1224 texts, 1131 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -492,6 +492,23 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `footer.privacy` | Политика конфиденциальности | Сиёсати махфият | draft |
 | `footer.support` | Задать вопрос | Савол додан | draft |
 | `footer.terms` | Условия | Шартҳо | draft |
+| `for_masters.create` | Создать профиль | Сохтани профил | draft |
+| `for_masters.email` | Начать с почтой | Оғоз бо почта | draft |
+| `for_masters.have_account` | Уже есть аккаунт? | Аллакай ҳисоб доред? | draft |
+| `for_masters.imported_link` | Найти свой профиль | Ёфтани профили худ | draft |
+| `for_masters.imported_text` | Найдите себя в поиске, откройте профиль и нажмите «{button}». | Худро дар ҷустуҷӯ ёбед, профилро кушоед ва «{button}»-ро пахш кунед. | draft |
+| `for_masters.imported_title` | Мой профиль уже есть на сайте | Профили ман аллакай дар сайт ҳаст | draft |
+| `for_masters.lead` | Профиль с фото, заявки по вашей специальности и району. Бесплатно. | Профил бо аксҳо, дархостҳо аз рӯи ихтисос ва ноҳияи шумо. Ройгон. | draft |
+| `for_masters.meta_description` | Создайте бесплатный профиль мастера на {app}: покажите фото работ и получайте заявки по своей специальности и району в Таджикистане. | Дар {app} профили ройгони усто созед: акси корҳоро нишон диҳед ва дар Тоҷикистон аз рӯи ихтисос ва ноҳияи худ дархост гиред. | draft |
+| `for_masters.meta_title` | Мастерам: заявки и профиль с фото работ · {app} | Ба устоҳо: дархостҳо ва профил бо акси корҳо · {app} | draft |
+| `for_masters.step1_text` | Имя, специальность, район. | Ном, ихтисос, ноҳия. | draft |
+| `for_masters.step1_title` | Расскажите о себе | Дар бораи худ нақл кунед | draft |
+| `for_masters.step2_text` | Быстрее всего через Telegram. | Аз ҳама тез тавассути Telegram. | draft |
+| `for_masters.step2_title` | Подтвердите телефон | Телефонро тасдиқ кунед | draft |
+| `for_masters.step3_text` | Можно позже. | Баъдтар ҳам мумкин аст. | draft |
+| `for_masters.step3_title` | Добавьте фото работ | Акси корҳоро илова кунед | draft |
+| `for_masters.telegram` | Начать через Telegram | Оғоз тавассути Telegram | draft |
+| `for_masters.title` | Ваши работы найдут клиентов | Корҳои шумо мизоҷ меёбанд | draft |
 | `forgot.sent_text` | Если аккаунт с этой почтой есть, мы отправили ссылку для смены пароля. Она действует один час. | Агар ҳисоб бо ин почта бошад, мо пайванди иваз кардани рамзро фиристодем. Он як соат эътибор дорад. | approved |
 | `forgot.sent_title` | Проверьте почту | Почтаи худро санҷед | approved |
 | `forgot.submit` | Отправить ссылку | Пайвандро фиристед | approved |
@@ -607,9 +624,14 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `master.onboarding_title` | Профиль мастера | Профили усто | draft |
 | `master.phone_needed` | Чтобы профиль увидели другие, подтвердите телефон в Telegram. | Барои дидани профил аз тарафи дигарон телефонро дар Telegram тасдиқ кунед. | draft |
 | `master.phone_title` | Телефон | Телефон | draft |
+| `master.phone_unverified` | телефон не подтверждён | телефон тасдиқ нашудааст | draft |
 | `master.primary` | основная | асосӣ | draft |
+| `master.primary_off` | Сделать основной | Асосӣ кардан | draft |
+| `master.primary_on` | Основная | Асосӣ | draft |
 | `master.save` | Сохранить | Захира кардан | draft |
 | `master.saved` | Сохранено. | Захира шуд. | draft |
+| `master.section_empty` | не заполнено | пур нашудааст | draft |
+| `master.section_works` | проекты и фото | лоиҳаҳо ва аксҳо | draft |
 | `master.skip` | Пропустить | Гузаронидан | draft |
 | `master.slug` | Адрес профиля | Суроғаи профил | draft |
 | `master.slug_free` | Адрес свободен. | Суроға озод аст. | draft |
@@ -628,6 +650,14 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `master.step_of` | Шаг {n} из {total} | Қадами {n} аз {total} | draft |
 | `master.telegram` | Telegram | Telegram | draft |
 | `master.telegram_hint` | Имя пользователя, например @master_ali | Номи корбар, масалан @master_ali | draft |
+| `master.trade_all` | Все специальности | Ҳамаи ихтисосҳо | draft |
+| `master.trade_count` | Выбрано {n} из {max}, основных {m} из {primary} | {n} аз {max} интихоб шуд, асосӣ {m} аз {primary} | draft |
+| `master.trade_example` | Например, плитка | Масалан, кафел | draft |
+| `master.trade_full` | Уже {max} из {max}. Уберите одну, чтобы добавить другую. | Аллакай {max} аз {max}. Барои иловаи дигар яктоашро нест кунед. | draft |
+| `master.trade_none` | Ничего не нашлось. Попробуйте другое слово или откройте весь список. | Чизе ёфт нашуд. Калимаи дигарро санҷед ё тамоми рӯйхатро кушоед. | draft |
+| `master.trade_picked` | Это уже есть в вашем списке ниже. | Ин аллакай дар рӯйхати шумо, дар поён ҳаст. | draft |
+| `master.trade_press` | Нажмите на свою специальность в списке, чтобы добавить её. | Барои илова кардан ихтисоси худро дар рӯйхат пахш кунед. | draft |
+| `master.trade_search` | Найдите специальность | Ихтисосро ёбед | draft |
 | `master.view_public` | Открыть публичную страницу | Кушодани саҳифаи оммавӣ | draft |
 | `master.whatsapp` | WhatsApp | WhatsApp | draft |
 | `master.whatsapp_hint` | Номер, например +992 90 123 45 67 | Рақам, масалан +992 90 123 45 67 | draft |

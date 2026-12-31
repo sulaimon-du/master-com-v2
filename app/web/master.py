@@ -26,13 +26,13 @@ from app.schemas.master import (
     ServiceInput,
     ServiceValues,
 )
-from app.services import auth, master_forms, masters, price_list
+from app.services import auth, master_forms, masters, price_list, seo
 from app.services.images import ImageError, process_avatar, read_limited
 from app.services.masters import MasterError
 from app.services.price_list import PriceListError
 from app.services.storage import StorageError, get_storage, new_key
 from app.web._common import RequestId, parse_amount
-from app.web.auth import _attach_session, notice_page
+from app.web.auth import _attach_session, notice_page, remember_next
 from app.web.cookies import SESSION, cookie_name
 from app.web.csrf import CSRFProtected
 from app.web.deps import current_lang, current_user
@@ -98,6 +98,7 @@ def _page(
     contacts: ContactsValues | None = None,
     avatar_error: str | None = None,
     service: ServiceValues | None = None,
+    posted: tuple[list[int], list[int]] | None = None,
     **extra: object,
 ) -> HTMLResponse:
     """One context for every wizard step and the edit page, so a form renders the same anywhere."""
@@ -122,10 +123,12 @@ def _page(
         basics=values,
         contacts=contacts
         or (master_forms.contacts_values(master) if master is not None else ContactsValues()),
-        categories=master_forms.specialty_options(db, master, lang),
+        categories=master_forms.specialty_options(db, master, lang, posted=posted),
         cities=master_forms.area_options(db, master, lang),
         services=price_list.services_of(db, master.id) if master is not None else [],
         services_max=settings.limit("services"),
+        specialties_max=settings.limit("specialties"),
+        primary_max=settings.limit("primary_specialties"),
         service=service or ServiceValues(),
         uploads_enabled=bool(settings.uploads_enabled),
         next_=next_,
@@ -148,8 +151,24 @@ def _step_page(
     next_: str = "",
     **kwargs: object,
 ) -> HTMLResponse:
-    template = "pages/master/edit.html" if next_ == "edit" else STEP_TEMPLATES[step]
+    template = "pages/master/edit_section.html" if next_ == "edit" else STEP_TEMPLATES[step]
     return _page(request, db, user, master, template, next_=next_, section=step, **kwargs)  # type: ignore[arg-type]
+
+
+# --- the entrance -----------------------------------------------------------------------------
+
+
+@router.get(seo.FOR_MASTERS, name="for_masters")
+def for_masters(request: Request, db: DbSession, user: CurrentUser) -> Response:
+    """What a profile gives and one way in (R-042). Someone with a profile goes to it."""
+    if user is not None and masters.master_for_user(db, user) is not None:
+        return RedirectResponse("/master/edit", status_code=303)
+    wizard = "/master/onboarding/basics"
+    meta = seo.for_masters_meta(current_lang(request))
+    page = render(request, "pages/master/start.html", user=user, meta=meta, wizard=wizard)
+    if user is None:
+        remember_next(request, page, wizard)  # the Telegram button leaves without an address
+    return page
 
 
 # --- step 1: basics ---------------------------------------------------------------------------
@@ -289,7 +308,7 @@ def master_specialties_submit(
         db.rollback()
         return _step_page(
             request, db, user, master, "specialties", next_=next, status=422,
-            error=_error_key(exc.code),
+            error=_error_key(exc.code), posted=(chosen or [], firsts or []),
         )  # fmt: skip
     return _after(next, "services")
 
@@ -311,7 +330,8 @@ def _service_values(db: Session, master: MasterProfile, raw: str) -> ServiceValu
 
 
 def _services_done(next_: str) -> RedirectResponse:
-    target = "/master/edit?saved=1#services" if next_ == "edit" else f"{SERVICES}#services"
+    # The list of prices is often filled in one sitting, so the editor stays in that section.
+    target = "/master/edit/services?saved=1" if next_ == "edit" else f"{SERVICES}#services"
     return RedirectResponse(target, status_code=303)
 
 
@@ -459,7 +479,7 @@ def master_phone_check(db: DbSession, user: CurrentUser, next: str = "") -> Resp
         return _to_basics()
     masters.refresh_publication(db, master)
     if next == "edit":
-        return RedirectResponse("/master/edit?saved=1", status_code=303)
+        return RedirectResponse("/master/edit/phone", status_code=303)
     return RedirectResponse("/master/onboarding/phone", status_code=303)
 
 
@@ -504,16 +524,31 @@ def finish_onboarding(db: Session, master: MasterProfile) -> RedirectResponse:
 
 
 @router.get("/master/edit", name="master_edit")
-def master_edit(request: Request, db: DbSession, user: CurrentUser, edit: str = "") -> Response:
+def master_edit(request: Request, db: DbSession, user: CurrentUser) -> Response:
+    """The sections of the profile, each with a line about what is in it (R-042)."""
     if user is None:
         return _signin("/master/edit")
     master = masters.master_for_user(db, user)
     if master is None:
         return _to_basics()
-    return _page(
-        request, db, user, master, "pages/master/edit.html", next_="edit",
-        service=_service_values(db, master, edit),
-    )  # fmt: skip
+    return _page(request, db, user, master, "pages/master/edit.html", next_="edit")
+
+
+@router.get("/master/edit/{section}", name="master_edit_section")
+def master_edit_section(
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    section: Literal["basics", "specialties", "services", "area", "phone"],
+    edit: str = "",
+) -> Response:
+    if user is None:
+        return _signin(f"/master/edit/{section}")
+    master = masters.master_for_user(db, user)
+    if master is None:
+        return _to_basics()
+    line = _service_values(db, master, edit) if section == "services" else None
+    return _step_page(request, db, user, master, section, next_="edit", service=line)
 
 
 @router.post("/master/avatar", name="master_avatar", dependencies=[CSRFProtected])

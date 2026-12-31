@@ -243,27 +243,31 @@ def test_link_by_code_happy_path(client: TestClient, tg) -> None:  # type: ignor
     assert client.get("/account").status_code == 200
 
 
-def test_link_from_the_onboarding_phone_step_leads_back_there(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+@pytest.mark.parametrize(
+    "back,page_url",
+    [("onboarding", "/master/onboarding/phone"), ("edit", "/master/edit/phone")],
+)
+def test_link_from_the_phone_step_leads_back_there(
+    client: TestClient,
+    tg,  # type: ignore[no-untyped-def]
+    back: str,
+    page_url: str,
+) -> None:
     make_user()
     sign_in(client)
-    raw = _start_link(client, back="onboarding")
-    r = post(client, CODE, {"t": raw, "code": _bot_yes(raw), "back": "onboarding"})
+    basics = {"display_name": "Али Рахимов", "slug": "ali-rahimov", "is_available": "1"}
+    assert post(client, "/master/onboarding/basics", basics).status_code == 303
+    assert f'name="back" value="{back}"' in client.get(page_url).text
+    raw = _start_link(client, back=back)
+    r = post(client, CODE, {"t": raw, "code": _bot_yes(raw), "back": back})
     assert r.status_code == 303
-    assert r.headers["location"] == "/account/telegram/linked?back=onboarding"
+    assert r.headers["location"] == f"/account/telegram/linked?back={back}"
     page = client.get(r.headers["location"])
-    assert 'href="/master/onboarding/phone"' in page.text
+    assert f'href="{page_url}"' in page.text
     assert f"{BOT}?start=phone" in page.text
     # Only known places: anything else gets no "Continue" link.
     other = client.get("/account/telegram/linked?back=https://evil").text
     assert "Продолжить заполнение профиля" not in other
-
-
-def test_onboarding_phone_step_sends_back_onboarding() -> None:
-    from pathlib import Path
-
-    source = Path("app/templates/partials/master_forms.html").read_text()
-    phone_step = source[source.index("macro phone_status") :]
-    assert 'name="back" value="onboarding"' in phone_step
 
 
 def test_victim_taps_yes_but_the_attackers_session_cannot_link(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
