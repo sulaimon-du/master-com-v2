@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -94,14 +96,23 @@ def test_bad_or_used_signin_link_shows_a_friendly_page(client: TestClient, tg) -
     assert client.get(f"/auth/telegram/{raw}").status_code == 400
 
 
-def test_link_start_redirects_to_the_bot_with_a_token(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+def _link_token_from(page: str) -> str:
+    match = re.search(r'name="t" value="([^"]+)"', page)
+    assert match is not None
+    return match.group(1)
+
+
+def test_link_start_shows_the_bot_button_and_the_code_form(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
     make_user()
     sign_in(client)
     r = post(client, "/account/telegram/link")
-    assert r.status_code == 303
-    location = r.headers["location"]
-    assert location.startswith(f"{BOT}?start=link_")
-    assert len(location.removeprefix(f"{BOT}?start=link_")) == 43
+    assert r.status_code == 200
+    assert r.headers["cache-control"] == "no-store"
+    raw = _link_token_from(r.text)
+    assert len(raw) == 43
+    assert f"{BOT}?start=link_{raw}" in r.text
+    assert 'action="/account/telegram/code"' in r.text
+    assert "Введите код из бота" in r.text
 
 
 def test_link_start_needs_a_signed_in_user(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
@@ -115,7 +126,7 @@ def test_link_start_is_rate_limited(client: TestClient, tg) -> None:  # type: ig
     make_user()
     sign_in(client)
     for _ in range(10):
-        assert post(client, "/account/telegram/link").status_code == 303
+        assert post(client, "/account/telegram/link").status_code == 200
     assert post(client, "/account/telegram/link").status_code == 429
 
 
@@ -174,3 +185,229 @@ def test_account_shows_telegram_and_phone_state(client: TestClient, tg) -> None:
     assert "+992900000001" in page
     assert f"{BOT}?start=phone" not in page
     assert csrf_token(client)
+
+
+# --- Finishing a Telegram link on the site with the bot's code (A7, review I1) ------------
+
+CODE = "/account/telegram/code"
+
+
+def _start_link(client: TestClient, back: str = "") -> str:
+    """The signed-in user presses "Link Telegram"; returns the link token from the page."""
+    r = post(client, "/account/telegram/link", {"back": back} if back else None)
+    assert r.status_code == 200
+    return _link_token_from(r.text)
+
+
+def _bot_yes(raw: str, telegram_id: int = 777) -> str:
+    """Telegram user `telegram_id` opens the link and taps "Yes"; returns the bot's code."""
+    with get_sessionmaker()() as db:
+        preview = telegram.link_preview(db, raw)
+        assert preview is not None
+        _, code = telegram.issue_link_confirm(
+            db, token_id=preview.token_id, telegram_id=telegram_id
+        )
+        db.commit()
+    assert code is not None
+    return code
+
+
+def _wrong(code: str) -> str:
+    return f"{(int(code) + 1) % 10**8:08d}"
+
+
+def _telegram_ids() -> dict[str, int | None]:
+    with get_sessionmaker()() as db:
+        rows = db.execute(text("SELECT email, telegram_id FROM users")).all()
+    return {email: tid for email, tid in rows}
+
+
+def test_link_by_code_happy_path(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    make_user()
+    sign_in(client)
+    raw = _start_link(client)
+    code = _bot_yes(raw)
+    old_session = client.cookies.get("mc_session")
+    r = post(client, CODE, {"t": raw, "code": f"{code[:4]} {code[4:]}"})
+    assert r.status_code == 303
+    assert r.headers["location"] == "/account/telegram/linked"
+    assert _telegram_ids() == {"ana@example.com": 777}
+    # Linking is a privilege change: the session is rotated (R-011).
+    assert client.cookies.get("mc_session") not in (None, old_session)
+    # The phone comes next, as its own step in the bot.
+    page = client.get("/account/telegram/linked")
+    assert page.status_code == 200
+    assert f"{BOT}?start=phone" in page.text
+    assert "/master/onboarding/phone" not in page.text
+    assert client.get("/account").status_code == 200
+
+
+def test_link_from_the_onboarding_phone_step_leads_back_there(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    make_user()
+    sign_in(client)
+    raw = _start_link(client, back="onboarding")
+    r = post(client, CODE, {"t": raw, "code": _bot_yes(raw), "back": "onboarding"})
+    assert r.status_code == 303
+    assert r.headers["location"] == "/account/telegram/linked?back=onboarding"
+    page = client.get(r.headers["location"])
+    assert 'href="/master/onboarding/phone"' in page.text
+    assert f"{BOT}?start=phone" in page.text
+    # Only known places: anything else gets no "Continue" link.
+    other = client.get("/account/telegram/linked?back=https://evil").text
+    assert "Продолжить заполнение профиля" not in other
+
+
+def test_onboarding_phone_step_sends_back_onboarding() -> None:
+    from pathlib import Path
+
+    source = Path("app/templates/partials/master_forms.html").read_text()
+    phone_step = source[source.index("macro phone_status") :]
+    assert 'name="back" value="onboarding"' in phone_step
+
+
+def test_victim_taps_yes_but_the_attackers_session_cannot_link(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    """The attacker sends their `link_` URL and the victim taps "Yes": the code lands in the
+    victim's Telegram. The attacker's session cannot finish without it; five wrong codes burn
+    the link token."""
+    make_user("attacker@example.com")
+    sign_in(client, "attacker@example.com")
+    raw = _start_link(client)
+    code = _bot_yes(raw, telegram_id=777)  # in the victim's chat only
+    for _ in range(4):
+        r = post(client, CODE, {"t": raw, "code": _wrong(code)})
+        assert r.status_code == 422
+        assert 'role="alert"' in r.text and "Код не подошёл" in r.text
+        assert _link_token_from(r.text) == raw  # the form is shown again
+    r = post(client, CODE, {"t": raw, "code": _wrong(code)})
+    assert r.status_code == 429
+    assert "Слишком много неверных кодов" in r.text
+    assert post(client, CODE, {"t": raw, "code": code}).status_code == 400  # burned
+    assert _telegram_ids() == {"attacker@example.com": None}
+
+
+def test_link_code_in_another_session_links_nothing(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    make_user("owner@example.com")
+    make_user("other@example.com")
+    sign_in(client, "owner@example.com")
+    raw = _start_link(client)
+    code = _bot_yes(raw)
+    client.cookies.clear()
+    sign_in(client, "other@example.com")
+    assert post(client, CODE, {"t": raw, "code": code}).status_code == 403
+    assert _telegram_ids() == {"owner@example.com": None, "other@example.com": None}
+
+
+def test_link_code_needs_a_signed_in_user(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    make_user()
+    sign_in(client)
+    raw = _start_link(client)
+    code = _bot_yes(raw)
+    client.cookies.clear()
+    r = post(client, CODE, {"t": raw, "code": code})
+    assert r.status_code == 303 and r.headers["location"].startswith("/signin")
+    assert _telegram_ids() == {"ana@example.com": None}
+
+
+def test_link_code_expired(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    make_user()
+    sign_in(client)
+    raw = _start_link(client)
+    code = _bot_yes(raw)
+    with get_sessionmaker()() as db:
+        db.execute(text("UPDATE telegram_link_confirms SET expires_at = now() - interval '1 s'"))
+        db.commit()
+    assert post(client, CODE, {"t": raw, "code": code}).status_code == 422
+    assert _telegram_ids() == {"ana@example.com": None}
+
+
+def test_link_code_replayed(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    make_user()
+    sign_in(client)
+    raw = _start_link(client)
+    code = _bot_yes(raw)
+    assert post(client, CODE, {"t": raw, "code": code}).status_code == 303
+    r = post(client, CODE, {"t": raw, "code": code})
+    assert r.status_code == 400
+    assert "устарела или уже завершена" in r.text
+
+
+def test_link_code_for_a_different_link_token(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    make_user()
+    sign_in(client)
+    first = _start_link(client)
+    second = _start_link(client)
+    code_first = _bot_yes(first)
+    code_second = _bot_yes(second, telegram_id=778)
+    if code_first == code_second:  # one in 10^8
+        return
+    assert post(client, CODE, {"t": second, "code": code_first}).status_code == 422
+    assert _telegram_ids() == {"ana@example.com": None}
+    assert post(client, CODE, {"t": second, "code": code_second}).status_code == 303
+    assert _telegram_ids() == {"ana@example.com": 778}
+
+
+def test_link_code_needs_csrf(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    make_user()
+    sign_in(client)
+    raw = _start_link(client)
+    code = _bot_yes(raw)
+    assert client.post(CODE, data={"t": raw, "code": code}).status_code == 403
+    forged = {"t": raw, "code": code, "csrf_token": "forged"}
+    assert client.post(CODE, data=forged).status_code == 403
+    assert _telegram_ids() == {"ana@example.com": None}
+    assert post(client, CODE, {"t": raw, "code": code}).status_code == 303
+
+
+def test_link_code_telegram_taken_meanwhile(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    make_user()
+    other = make_user("other@example.com")
+    sign_in(client)
+    raw = _start_link(client)
+    code = _bot_yes(raw)
+    with get_sessionmaker()() as db:
+        db.execute(text("UPDATE users SET telegram_id = 777 WHERE id = :i"), {"i": other})
+        db.commit()
+    assert post(client, CODE, {"t": raw, "code": code}).status_code == 409
+    assert _telegram_ids()["ana@example.com"] is None
+
+
+def test_telegram_signin_is_refused_while_a_link_is_in_progress(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    """Review I1: the user who tapped "Yes" tries "Sign in with Telegram" (for example in
+    Telegram's in-app browser): no second account is created for that Telegram."""
+    make_user()
+    sign_in(client)
+    raw = _start_link(client)
+    code = _bot_yes(raw)
+    signin = _issue(telegram_id=777)
+    stranger = TestClient(client.app, follow_redirects=False)
+    stranger.get(f"/auth/telegram/{signin}")
+    r = post(stranger, f"/auth/telegram/{signin}")
+    assert r.status_code == 409
+    assert "новый аккаунт не создан" in r.text
+    assert "mc_session" not in stranger.cookies
+    assert _telegram_ids() == {"ana@example.com": None}
+    # After the owner finishes with the code, the same sign-in link opens that account.
+    assert post(client, CODE, {"t": raw, "code": code}).status_code == 303
+    later = TestClient(client.app, follow_redirects=False)
+    later.get(f"/auth/telegram/{signin}")
+    assert post(later, f"/auth/telegram/{signin}").status_code == 303
+    assert _telegram_ids() == {"ana@example.com": 777}
+
+
+def test_old_confirm_page_is_gone(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    make_user()
+    sign_in(client)
+    assert client.get("/account/telegram/confirm?t=x").status_code == 404
+    assert post(client, "/account/telegram/confirm", {"t": "x"}).status_code in (404, 405)
+
+
+def test_linked_page_without_telegram_goes_to_account(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    make_user()
+    sign_in(client)
+    r = client.get("/account/telegram/linked")
+    assert r.status_code == 303 and r.headers["location"] == "/account"
+
+
+def test_link_code_is_404_when_not_configured(client: TestClient) -> None:
+    assert client.get("/account/telegram/linked").status_code == 404
+    assert post(client, CODE, {"t": "x", "code": "12345678"}).status_code == 404

@@ -118,7 +118,7 @@ def _not_linked(lang: str) -> Reply:
 
 
 _LINK_OUTCOMES = {
-    Outcome.OK: "bot.linked",
+    Outcome.ALREADY: "bot.already_linked",
     Outcome.TELEGRAM_TAKEN: "bot.telegram_taken",
     Outcome.TELEGRAM_OTHER_LINKED: "bot.telegram_other_linked",
     Outcome.BAD_LINK: "bot.link_expired",
@@ -127,6 +127,11 @@ _LINK_OUTCOMES = {
 
 
 def on_callback(user: TgUser, data: str) -> Reply:
+    """The "Yes" button links nothing (week 12, A7): it answers with a short code, which the
+    owner types on the site page where the link started (signed in there). No site URL, so
+    Telegram's in-app browser plays no part. The phone is asked for later, as its own step
+    (`/start phone` from the linked page or the account page)."""
+
     def run(db: Session) -> Reply:
         lang = _lang(db, user)
         if data == CANCEL:
@@ -134,15 +139,10 @@ def on_callback(user: TgUser, data: str) -> Reply:
         token_id = telegram.token_id_from_callback(data, user.id)
         if token_id is None:
             return Reply(translate(lang, "bot.link_expired"))
-        outcome, linked = telegram.confirm_link(db, token_id=token_id, telegram_id=user.id)
-        key = _LINK_OUTCOMES[outcome]
-        # The account may have just gained a Telegram ID, and with it its own language.
-        lang = _lang(db, user)
-        # No contact request when the account's phone is already verified.
-        ask = outcome is Outcome.OK and linked is not None and linked.phone_verified_at is None
-        if outcome is Outcome.OK and not ask:
-            key = "bot.linked_done"
-        return Reply(translate(lang, key), ask_contact=ask, lang=lang)
+        outcome, code = telegram.issue_link_confirm(db, token_id=token_id, telegram_id=user.id)
+        if outcome is Outcome.OK and code is not None:
+            return Reply(translate(lang, "bot.link_code", code=code))
+        return Reply(translate(lang, _LINK_OUTCOMES[outcome]))
 
     return _run(user, run)
 

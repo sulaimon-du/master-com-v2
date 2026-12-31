@@ -566,3 +566,65 @@ def test_review_for_request(db: Session, monkeypatch) -> None:  # type: ignore[n
     moderation.hide_review(db, _admin(db), review.id)
     hidden = reviews.review_for_request(db, client, request.id)
     assert hidden is not None and hidden.is_hidden and not hidden.can_edit
+
+
+# --- one counted review per (client, master) pair (R-031, audit week 12 A1) -------------------
+
+
+def _again(
+    db: Session, client: User, profile_owner: tuple[User, MasterProfile]
+) -> tuple[JobRequest, Review]:
+    """Another completed request of the same client with the same master, and its review."""
+    town = fs.city_without_districts(db)
+    request = fs.post(db, client, city_id=town.id)
+    owner, _ = profile_owner
+    response = response_svc.respond(db, owner, request.id, ResponseInput(message="Готов"))
+    request_svc.choose_master(db, client, request.id, response.id, PHONE)
+    request_svc.complete_request(db, client, request.id)
+    return request, reviews.create_review(db, client, request.id, 5, TEXT)
+
+
+def test_only_the_newest_review_of_a_client_counts_for_the_rating(db: Session) -> None:
+    client, request, owner, profile = _completed(db)
+    first = reviews.create_review(db, client, request.id, 1, TEXT)
+    _again(db, client, (owner, profile))
+    _again(db, client, (owner, profile))
+    # Three reviews by one client: one counts, the newest (5 stars); the 1 star no longer does.
+    assert (profile.reviews_count, profile.rating_avg, profile.rating_score) == (
+        1,
+        Decimal("5.00"),
+        Decimal("4.167"),
+    )
+    assert _search_score(db, profile) == Decimal("4.167")
+    # All three stay visible on the profile.
+    page = reviews.reviews_for_profile(db, profile.id, 1)
+    assert page.total == 3 and page.reviews_count == 1
+    assert first.id in {item.id for item in page.items}
+
+
+def test_a_farmed_account_cannot_outweigh_real_clients(db: Session) -> None:
+    owner, profile = _master(db)
+    real, request, _, _ = _completed(db, (owner, profile), name="Реальный")
+    reviews.create_review(db, real, request.id, 2, TEXT)
+    fake, request2, _, _ = _completed(db, (owner, profile), name="Фейк")
+    reviews.create_review(db, fake, request2.id, 5, TEXT)
+    for _ in range(3):
+        _again(db, fake, (owner, profile))
+    assert (profile.reviews_count, profile.rating_avg) == (2, Decimal("3.50"))
+
+
+def test_hiding_the_newest_review_lets_the_previous_one_count(db: Session) -> None:
+    client, request, owner, profile = _completed(db)
+    reviews.create_review(db, client, request.id, 2, TEXT)
+    _, newest = _again(db, client, (owner, profile))
+    assert profile.rating_avg == Decimal("5.00")
+    moderation.hide_review(db, _admin(db), newest.id)
+    assert (profile.reviews_count, profile.rating_avg) == (1, Decimal("2.00"))
+
+
+def test_editing_an_older_review_does_not_change_the_rating(db: Session) -> None:
+    client, request, owner, profile = _completed(db)
+    older = reviews.create_review(db, client, request.id, 3, TEXT)
+    _again(db, client, (owner, profile))
+    reviews.edit_review(db, client, older.id, 1, TEXT)
+    assert (profile.reviews_count, profile.rating_avg) == (1, Decimal("5.00"))

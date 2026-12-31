@@ -61,6 +61,9 @@ PREVIEW_KEPT = timedelta(days=7)
 CALL_WINDOW = timedelta(days=1)
 # "Удалить мои данные": open to guests, so limited per IP address; only valid requests count.
 REMOVAL_DAILY_LIMIT = 5
+# Audit week 12 A10: source phones revealed by "Позвонить" per account per day (R-015: the
+# scraped numbers are personal data, so one account must not harvest the whole catalogue).
+REVEAL_DAILY_LIMIT = 30
 REMOVAL_WINDOW = timedelta(days=1)
 REMOVAL_CONTACT_MAX = 254  # data_removal_requests.contact
 REMOVAL_MESSAGE_MAX = 1000
@@ -145,11 +148,25 @@ def normalize_tj_phone(raw: str) -> str | None:
     return phone if phone is not None and TJ_PHONE.fullmatch(phone) else None
 
 
-# Query parameters that only track the visitor; they never name a different page.
-TRACKING_PARAMS = frozenset({"fbclid", "gclid", "igshid", "si", "ref"})
+# Query parameters that only track the visitor or pick a language; they never name a different
+# page (`utm_*` too). Instagram's share links carry `igsh` (formerly `igshid`), Facebook's
+# `mibextid` and `rdid` (audit week 12 A11).
+TRACKING_PARAMS = frozenset(
+    {"fbclid", "gclid", "igshid", "igsh", "si", "ref", "hl", "mibextid", "rdid"}
+)
 # Hosts whose profile paths ignore case (instagram.com/Alisher is instagram.com/alisher).
 CASELESS_HOSTS = frozenset({"instagram.com", "facebook.com", "t.me"})
-HOST_ALIASES = {"m.facebook.com": "facebook.com"}
+# Other names of the same sites (after `www.` is dropped), so a mobile or short link of a removed
+# person is the same blocklist entry.
+HOST_ALIASES = {
+    "m.instagram.com": "instagram.com",
+    "instagr.am": "instagram.com",
+    "m.facebook.com": "facebook.com",
+    "mobile.facebook.com": "facebook.com",
+    "web.facebook.com": "facebook.com",
+    "fb.com": "facebook.com",
+    "telegram.me": "t.me",
+}
 HOST_RE = re.compile(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*")
 # Characters kept as they are when the decoded path and query are encoded again.
 PATH_SAFE = "/-._~!$&'()*+,;=:@"
@@ -205,10 +222,12 @@ def _canonical_query(raw_query: str) -> str | None:
 def normalize_source_url(raw: str) -> str | None:
     """The canonical https URL used for duplicates and the blocklist, or None.
 
-    Host: IDNA-encoded, lower case, no trailing dot, no `www.`, `m.facebook.com` → `facebook.com`,
-    no default port. Path: percent-decoded, `//` collapsed, dot segments resolved, re-encoded with
-    upper-case hex, no trailing slash, lower case on instagram.com, facebook.com and t.me. Query:
-    tracking parameters (`utm_*`, fbclid, gclid, igshid, si, ref) dropped, the rest sorted. No
+    Host: IDNA-encoded, lower case, no trailing dot, no `www.`, aliases folded (`HOST_ALIASES`:
+    `m.facebook.com`, `fb.com` → `facebook.com`, `m.instagram.com` → `instagram.com`,
+    `telegram.me` → `t.me`, ...), no default port. Path: percent-decoded, `//` collapsed, dot
+    segments resolved, re-encoded with upper-case hex, no trailing slash, lower case on
+    instagram.com, facebook.com and t.me. Query: tracking parameters (`utm_*` and
+    `TRACKING_PARAMS`) dropped, the rest sorted. No
     fragment. Credentials, other schemes, whitespace and control characters are refused.
     Idempotent, so the same page always gives the same duplicate and blocklist key."""
     value = raw.strip()
@@ -708,6 +727,18 @@ def record_call(db: Session, user: User, master: MasterProfile) -> bool:
     return True
 
 
+def reveal_phone(db: Session, user: User, master: MasterProfile) -> str | None:
+    """The source phone after a "Позвонить" tap, counted (`record_call`); None once the user
+    has had REVEAL_DAILY_LIMIT reveals in the last day. Every reveal counts, a repeat on the
+    same profile too (the page keeps the number after the first one). Callers commit."""
+    if not rate_limit.allow(
+        db, "import_reveal", str(user.id), limit=REVEAL_DAILY_LIMIT, window=CALL_WINDOW
+    ):
+        return None
+    record_call(db, user, master)
+    return master.source_phone
+
+
 def removable_profile(db: Session, slug: str) -> MasterProfile | None:
     """An unclaimed imported profile, hidden or not: a removal request may follow a hide (a
     `wrong_number` complaint, an earlier request) and is still the person's right."""
@@ -741,7 +772,8 @@ def request_removal(
 ) -> DataRemovalRequest:
     """File a "Remove my data" request (guests too: the person may have no account).
 
-    The profile is hidden at once as the system action `auto_hide_removal_request`; a second
+    The profile is hidden at once as the system action `auto_hide_removal_request` (within the
+    site-wide daily cap, `moderation.auto_hide_profile`; past it the request waits); a second
     pending request for the same profile merges into the first (one alert). Takes the import
     lock first, like approve and reject, so a request racing an admin's decision waits for it
     instead of deadlocking (then profile, then request row, always in that order). Limited per
@@ -775,17 +807,22 @@ def request_removal(
     row = DataRemovalRequest(master_id=master.id, contact=contact, message=message)
     db.add(row)
     db.flush()
-    try:
-        moderation.hide_profile(
-            db, None, master.id, f"removal request #{row.id}", action="auto_hide_removal_request"
-        )
-    except moderation.ModerationError as exc:
-        if exc.code != "stale":  # already hidden (an admin, a wrong-number complaint)
-            raise
+    # Already hidden (an admin, a wrong-number complaint): left as it is. Past the site-wide
+    # daily cap the request waits for an admin without hiding (audit week 12 A6).
+    moderation.auto_hide_profile(
+        db, master.id, f"removal request #{row.id}", action="auto_hide_removal_request"
+    )
     jobs.enqueue(
         db, "admin_alert", {"removal_id": row.id}, dedupe_key=f"admin_alert:removal:{row.id}"
     )
     return row
+
+
+def removal_profile_hidden(db: Session, row: DataRemovalRequest) -> bool:
+    """Whether the profile of this removal request is hidden now (it is not when the daily cap
+    of automatic hides was reached, so the page says it waits for an admin instead)."""
+    master = db.get(MasterProfile, row.master_id)
+    return master is not None and master.hidden_at is not None
 
 
 # --- the admin side: approve or reject a removal ----------------------------------------------

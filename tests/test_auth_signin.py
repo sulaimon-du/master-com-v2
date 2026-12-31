@@ -191,3 +191,41 @@ def test_client_ip_reads_only_the_configured_header(monkeypatch) -> None:
     finally:
         monkeypatch.undo()
         get_settings.cache_clear()
+
+
+def test_ipv6_clients_are_counted_by_their_64(monkeypatch) -> None:
+    """Audit week 12 A6: one IPv6 subscriber holds a /64; each /128 must not be a fresh key."""
+    from starlette.requests import Request
+
+    from app.core.config import get_settings
+    from app.services.rate_limit import ip_key
+    from app.web.deps import client_ip
+
+    def request(host: str, headers: list[tuple[bytes, bytes]] | None = None) -> Request:
+        scope = {
+            "type": "http",
+            "method": "GET",
+            "path": "/",
+            "query_string": b"",
+            "headers": headers or [],
+            "client": (host, 1234),
+        }
+        return Request(scope)
+
+    assert (
+        client_ip(request("2001:db8::1")) == client_ip(request("2001:db8::2")) == ("2001:db8::/64")
+    )
+    assert client_ip(request("2001:db8:0:1::1")) != client_ip(request("2001:db8::1"))
+    assert client_ip(request("203.0.113.5")) == "203.0.113.5"
+    assert ip_key("::ffff:203.0.113.5") == "203.0.113.5"
+    assert ip_key("fe80::1%eth0") == "fe80::/64"
+    assert ip_key("not an address") == "not an address"
+    assert len(ip_key("x" * 500)) == 64
+    monkeypatch.setenv("CLIENT_IP_HEADER", "CF-Connecting-IP")
+    get_settings.cache_clear()
+    try:
+        header = [(b"cf-connecting-ip", b"2001:db8:aaaa:bbbb:1:2:3:4")]
+        assert client_ip(request("10.0.0.1", header)) == "2001:db8:aaaa:bbbb::/64"
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()

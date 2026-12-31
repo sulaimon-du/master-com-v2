@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import delete, func, select, update
 
 from app.core.time import utcnow
-from app.models.auth import AuthToken, TelegramSignin
+from app.models.auth import AuthToken, TelegramLinkConfirm, TelegramSignin
 from app.models.user import User
 from app.services import auth, telegram
 from app.services.auth import Outcome
@@ -256,62 +256,369 @@ def _link_token_id(db, user):
     return raw, preview.token_id
 
 
-def test_confirm_link_attaches_telegram_to_the_token_owner(db):
+# --- Linking: the bot's "Yes" sends a code; the owner types it on the site (A7, review I1) --
+
+
+def _confirm(db, user, telegram_id=777):
+    """Link started by `user` on the site, then "Yes" in the bot by `telegram_id`.
+    Returns (raw link token, code)."""
+    raw, token_id = _link_token_id(db, user)
+    outcome, code = telegram.issue_link_confirm(db, token_id=token_id, telegram_id=telegram_id)
+    assert outcome is Outcome.OK
+    return raw, code
+
+
+def _finish(db, user, raw, code, ip="9.9.9.9"):
+    return telegram.finish_link(db, user=user, link_raw=raw, code=code, ip=ip)
+
+
+def _wrong(code):
+    return f"{(int(code) + 1) % 10**8:08d}"
+
+
+def _link_used(db, user):
+    return db.scalar(
+        select(AuthToken.used_at).where(
+            AuthToken.user_id == user.id, AuthToken.purpose == "tg_link"
+        )
+    )
+
+
+def test_bot_yes_links_nothing_and_returns_an_8_digit_code(db):
     user = _web_user(db)
     raw, token_id = _link_token_id(db, user)
     assert telegram.link_preview(db, raw).account == "А** · a**@b.tj"
-    outcome, linked = telegram.confirm_link(db, token_id=token_id, telegram_id=777)
+    outcome, code = telegram.issue_link_confirm(db, token_id=token_id, telegram_id=777)
     assert outcome is Outcome.OK
-    assert linked.id == user.id
+    assert len(code) == 8 and code.isdigit()
+    assert user.telegram_id is None
+    assert _link_used(db, user) is None  # the site step spends it
+    row = db.scalar(select(TelegramLinkConfirm))
+    assert code not in row.code_hash and len(row.code_hash) == 64  # stored hashed
+    assert (row.telegram_id, row.link_token_id) == (777, token_id)
+
+
+def test_code_hash_is_bound_to_link_token_and_telegram_id():
+    assert telegram._code_hash(1, 777, "12345678") != telegram._code_hash(2, 777, "12345678")
+    assert telegram._code_hash(1, 777, "12345678") != telegram._code_hash(1, 778, "12345678")
+
+
+def test_normalize_link_code():
+    assert telegram.normalize_link_code(" 1234 5678 ") == "12345678"
+    assert telegram.normalize_link_code("1234-5678") == "12345678"
+    for bad in ("", "1234567", "123456789", "abcdefgh", "١٢٣٤٥٦٧٨"):
+        assert telegram.normalize_link_code(bad) is None
+
+
+def test_owner_finishes_the_link_with_the_code(db):
+    user = _web_user(db)
+    raw, code = _confirm(db, user)
+    assert _finish(db, user, raw, code) is Outcome.OK
+    assert user.telegram_id == 777
+    assert _link_used(db, user) is not None
+
+
+def test_owner_can_verify_the_phone_in_the_bot_after_linking(db):
+    """Review test gap 2: after the site link, `/start phone` verifies on the owner's account."""
+    user = _web_user(db)
+    raw, code = _confirm(db, user)
+    assert _finish(db, user, raw, code) is Outcome.OK
+    assert _verify(db, telegram_id=777, contact=777) is Outcome.OK
+    assert user.phone == "+992901234567" and user.phone_verified_at is not None
+
+
+def test_victim_taps_yes_but_the_attackers_session_cannot_finish_without_the_code(db):
+    """The phishing scenario (audit-1 I2): the attacker sends their `link_` URL, the victim taps
+    "Yes". The code goes to the victim's own chat; the attacker's session (which owns the link
+    token) only has guesses, and five wrong ones burn the link token."""
+    attacker = _web_user(db, email="a@b.tj")
+    raw, code = _confirm(db, attacker, telegram_id=777)  # code: in the victim's Telegram
+    for _ in range(telegram.LINK_CODE_MAX_WRONG - 1):
+        assert _finish(db, attacker, raw, _wrong(code)) is Outcome.WRONG_CODE
+    assert _finish(db, attacker, raw, _wrong(code)) is Outcome.CODE_LOCKED
+    assert _link_used(db, attacker) is not None  # burned
+    # Even the right code is useless now.
+    assert _finish(db, attacker, raw, code) is Outcome.BAD_LINK
+    assert attacker.telegram_id is None
+    assert telegram.link_in_progress(db, 777) is False
+    assert _verify(db, telegram_id=777, contact=777) is Outcome.NOT_LINKED
+
+
+def test_a_new_yes_does_not_reset_the_wrong_code_count(db):
+    attacker = _web_user(db)
+    raw, token_id = _link_token_id(db, attacker)
+    for _ in range(telegram.LINK_CODE_MAX_WRONG - 1):
+        _, code = telegram.issue_link_confirm(db, token_id=token_id, telegram_id=777)
+        assert _finish(db, attacker, raw, _wrong(code)) is Outcome.WRONG_CODE
+    _, code = telegram.issue_link_confirm(db, token_id=token_id, telegram_id=777)
+    assert _finish(db, attacker, raw, _wrong(code)) is Outcome.CODE_LOCKED
+
+
+def test_a_typo_that_is_not_a_code_is_not_counted(db):
+    user = _web_user(db)
+    raw, code = _confirm(db, user)
+    for _ in range(10):
+        assert _finish(db, user, raw, "12ab") is Outcome.WRONG_CODE
+    assert _finish(db, user, raw, code) is Outcome.OK
+
+
+def test_the_code_must_be_typed_in_the_session_that_owns_the_link(db):
+    owner = _web_user(db, email="a@b.tj")
+    other = _web_user(db, email="v@b.tj")
+    raw, code = _confirm(db, owner)
+    assert _finish(db, other, raw, code) is Outcome.WRONG_ACCOUNT
+    assert other.telegram_id is None
+    assert _finish(db, owner, raw, code) is Outcome.OK  # nothing burned for the owner
+
+
+def test_replayed_code_is_a_bad_link(db):
+    user = _web_user(db)
+    raw, code = _confirm(db, user)
+    assert _finish(db, user, raw, code) is Outcome.OK
+    assert _finish(db, user, raw, code) is Outcome.BAD_LINK
+
+
+def test_expired_code_is_refused_and_a_new_yes_gives_a_new_one(db):
+    user = _web_user(db)
+    raw, token_id = _link_token_id(db, user)
+    _, code = telegram.issue_link_confirm(db, token_id=token_id, telegram_id=777)
+    db.execute(update(TelegramLinkConfirm).values(expires_at=utcnow() - timedelta(seconds=1)))
+    assert _finish(db, user, raw, code) is Outcome.WRONG_CODE
+    assert user.telegram_id is None
+    _, fresh = telegram.issue_link_confirm(db, token_id=token_id, telegram_id=777)
+    assert _finish(db, user, raw, fresh) is Outcome.OK
+
+
+def test_expired_link_token_kills_the_code(db):
+    user = _web_user(db)
+    raw, code = _confirm(db, user)
+    db.execute(update(AuthToken).values(expires_at=utcnow() - timedelta(seconds=1)))
+    assert _finish(db, user, raw, code) is Outcome.BAD_LINK
+    assert user.telegram_id is None
+
+
+def test_code_for_a_different_link_token_is_wrong(db):
+    user = _web_user(db)
+    raw_a, code_a = _confirm(db, user)
+    raw_b, code_b = _confirm(db, user, telegram_id=778)
+    if code_a == code_b:  # one in 10^8
+        return
+    assert _finish(db, user, raw_b, code_a) is Outcome.WRONG_CODE
+    assert user.telegram_id is None
+    assert _finish(db, user, raw_a, code_a) is Outcome.OK
     assert user.telegram_id == 777
 
 
+def test_code_before_any_yes_is_wrong(db):
+    user = _web_user(db)
+    raw, _ = _link_token_id(db, user)
+    assert _finish(db, user, raw, "12345678") is Outcome.WRONG_CODE
+
+
+def test_code_attempts_are_limited_per_ip(db):
+    for i in range(telegram.LINK_CODE_IP_LIMIT):
+        user = _web_user(db, email=f"u{i}@b.tj")
+        raw, _ = _link_token_id(db, user)
+        _finish(db, user, raw, "12345678", ip="5.5.5.5")
+    user = _web_user(db)
+    raw, code = _confirm(db, user)
+    assert _finish(db, user, raw, code, ip="5.5.5.5") is Outcome.RATE_LIMITED
+    assert user.telegram_id is None
+    assert _finish(db, user, raw, code, ip="6.6.6.6") is Outcome.OK
+
+
+def test_code_lives_10_minutes_and_never_beyond_the_link_token(db):
+    user = _web_user(db)
+    _confirm(db, user)
+    row = db.scalar(select(TelegramLinkConfirm))
+    assert row.expires_at - row.created_at <= timedelta(minutes=10, seconds=1)
+    db.execute(delete(TelegramLinkConfirm))
+    db.execute(update(AuthToken).values(expires_at=utcnow() + timedelta(minutes=2)))
+    token_id = db.scalar(select(AuthToken.id))
+    telegram.issue_link_confirm(db, token_id=token_id, telegram_id=777)
+    row = db.scalar(select(TelegramLinkConfirm))
+    assert row.expires_at <= db.scalar(select(AuthToken.expires_at))
+
+
+def test_unknown_link_token_is_a_bad_link(db):
+    user = _web_user(db)
+    assert _finish(db, user, "nope", "12345678") is Outcome.BAD_LINK
+
+
+def test_a_new_yes_burns_the_previous_code(db):
+    user = _web_user(db)
+    raw, token_id = _link_token_id(db, user)
+    first = telegram.issue_link_confirm(db, token_id=token_id, telegram_id=777)[1]
+    second = telegram.issue_link_confirm(db, token_id=token_id, telegram_id=777)[1]
+    if first != second:
+        assert _finish(db, user, raw, first) is Outcome.WRONG_CODE
+    assert _finish(db, user, raw, second) is Outcome.OK
+
+
+def test_bot_yes_with_a_bad_token_is_a_bad_link(db):
+    user = _web_user(db)
+    _, token_id = _link_token_id(db, user)
+    db.execute(update(AuthToken).values(expires_at=utcnow() - timedelta(seconds=1)))
+    assert telegram.issue_link_confirm(db, token_id=token_id, telegram_id=777) == (
+        Outcome.BAD_LINK,
+        None,
+    )
+    assert telegram.issue_link_confirm(db, token_id=987654321, telegram_id=777) == (
+        Outcome.BAD_LINK,
+        None,
+    )
+
+
+def test_other_purpose_token_cannot_be_confirmed_as_a_link(db):
+    user = _web_user(db)
+    raw = auth._issue_token(db, user, "confirm_email", timedelta(hours=1))
+    token_id = db.scalar(select(AuthToken.id).where(AuthToken.purpose == "confirm_email"))
+    assert telegram.issue_link_confirm(db, token_id=token_id, telegram_id=777) == (
+        Outcome.BAD_LINK,
+        None,
+    )
+    assert db.scalar(select(func.count()).select_from(TelegramLinkConfirm)) == 0
+    assert _finish(db, user, raw, "12345678") is Outcome.BAD_LINK
+
+
+def test_blocked_account_gets_no_code_and_cannot_finish(db):
+    user = _web_user(db)
+    _, token_id = _link_token_id(db, user)
+    user.blocked_at = utcnow()
+    db.flush()
+    assert telegram.issue_link_confirm(db, token_id=token_id, telegram_id=777) == (
+        Outcome.BAD_LINK,
+        None,
+    )
+    other = _web_user(db, email="o@b.tj")
+    raw, code = _confirm(db, other)
+    other.blocked_at = utcnow()
+    db.flush()
+    assert _finish(db, other, raw, code) is Outcome.BAD_LINK
+    assert other.telegram_id is None
+
+
+def test_telegram_linked_to_another_account_is_refused_in_the_bot(db):
+    _web_user(db, email="x@b.tj", telegram_id=777)
+    user = _web_user(db)
+    _, token_id = _link_token_id(db, user)
+    assert telegram.issue_link_confirm(db, token_id=token_id, telegram_id=777) == (
+        Outcome.TELEGRAM_TAKEN,
+        None,
+    )
+    assert _link_used(db, user) is not None  # refused confirmations use up the token (R-021)
+
+
+def test_account_with_a_different_telegram_is_refused_in_the_bot(db):
+    user = _web_user(db, telegram_id=555)
+    _, token_id = _link_token_id(db, user)
+    assert telegram.issue_link_confirm(db, token_id=token_id, telegram_id=777) == (
+        Outcome.TELEGRAM_OTHER_LINKED,
+        None,
+    )
+    assert user.telegram_id == 555
+
+
+def test_same_telegram_again_is_already_linked(db):
+    user = _web_user(db, telegram_id=777)
+    _, token_id = _link_token_id(db, user)
+    assert telegram.issue_link_confirm(db, token_id=token_id, telegram_id=777) == (
+        Outcome.ALREADY,
+        None,
+    )
+
+
+def test_telegram_taken_between_the_bot_and_the_site_is_refused(db):
+    user = _web_user(db)
+    raw, code = _confirm(db, user)
+    _web_user(db, email="x@b.tj", telegram_id=777)
+    assert _finish(db, user, raw, code) is Outcome.TELEGRAM_TAKEN
+    assert user.telegram_id is None
+
+
+def test_account_linked_elsewhere_between_the_bot_and_the_site_is_refused(db):
+    user = _web_user(db)
+    raw, code = _confirm(db, user)
+    user.telegram_id = 555
+    db.flush()
+    assert _finish(db, user, raw, code) is Outcome.TELEGRAM_OTHER_LINKED
+    assert user.telegram_id == 555
+
+
+def test_bot_yes_is_limited_per_telegram_user(db):
+    for _ in range(20):
+        telegram.issue_link_confirm(db, token_id=1, telegram_id=777)
+    user = _web_user(db)
+    _, token_id = _link_token_id(db, user)
+    assert telegram.issue_link_confirm(db, token_id=token_id, telegram_id=777) == (
+        Outcome.RATE_LIMITED,
+        None,
+    )
+
+
+# --- No new account through Telegram sign-in while a link is in progress (review I1) -------
+
+
+def test_signin_creates_no_account_while_a_link_of_that_telegram_is_in_progress(db):
+    user = _web_user(db)
+    raw, code = _confirm(db, user, telegram_id=777)
+    signin = _issue(db, telegram_id=777)
+    before = _user_count(db)
+    assert sign_in_with_telegram(db, ip="1.1.1.1", raw=signin, lang="ru") == (
+        Outcome.LINK_PENDING,
+        None,
+    )
+    assert _user_count(db) == before
+    assert signin_preview(db, signin) is not None  # the sign-in link is not used up
+    # Once the link is finished, the same sign-in link opens the linked account.
+    assert _finish(db, user, raw, code) is Outcome.OK
+    assert sign_in_with_telegram(db, ip="1.1.1.1", raw=signin, lang="ru") == (Outcome.OK, user)
+
+
+def test_link_in_progress_ends_with_the_link_token(db):
+    user = _web_user(db)
+    _confirm(db, user, telegram_id=777)
+    assert telegram.link_in_progress(db, 777) is True
+    assert telegram.link_in_progress(db, 778) is False
+    db.execute(update(TelegramLinkConfirm).values(expires_at=utcnow() - timedelta(seconds=1)))
+    assert telegram.link_in_progress(db, 777) is True  # "Yes" again gives a new code
+    db.execute(update(AuthToken).values(expires_at=utcnow() - timedelta(seconds=1)))
+    assert telegram.link_in_progress(db, 777) is False
+    raw = _issue(db, telegram_id=777)
+    outcome, created = sign_in_with_telegram(db, ip="1.1.1.1", raw=raw, lang="ru")
+    assert outcome is Outcome.OK and created.telegram_id == 777
+
+
+def test_signin_of_an_already_linked_telegram_is_not_blocked(db):
+    user = _web_user(db, telegram_id=777)
+    other = _web_user(db, email="o@b.tj")
+    _, token_id = _link_token_id(db, other)
+    db.add(
+        TelegramLinkConfirm(
+            code_hash="x" * 64,
+            link_token_id=token_id,
+            telegram_id=777,
+            expires_at=utcnow() + timedelta(minutes=5),
+        )
+    )
+    db.flush()
+    raw = _issue(db, telegram_id=777)
+    assert sign_in_with_telegram(db, ip="1.1.1.1", raw=raw, lang="ru") == (Outcome.OK, user)
+
+
 def test_link_preview_does_not_use_the_token(db):
-    raw, token_id = _link_token_id(db, _web_user(db))
+    user = _web_user(db)
+    raw, _ = _link_token_id(db, user)
     assert telegram.link_preview(db, raw) is not None
-    assert telegram.confirm_link(db, token_id=token_id, telegram_id=777)[0] is Outcome.OK
+    assert _link_used(db, user) is None
 
 
 def test_link_preview_unknown_token_is_none(db):
     assert telegram.link_preview(db, "nope") is None
 
 
-def test_link_token_works_once(db):
-    user = _web_user(db)
-    _, token_id = _link_token_id(db, user)
-    assert telegram.confirm_link(db, token_id=token_id, telegram_id=777)[0] is Outcome.OK
-    assert telegram.confirm_link(db, token_id=token_id, telegram_id=777) == (
-        Outcome.BAD_LINK,
-        None,
-    )
-
-
-def test_second_confirm_click_is_bad_link_not_error(db):
-    user = _web_user(db)
-    _, token_id = _link_token_id(db, user)
-    telegram.confirm_link(db, token_id=token_id, telegram_id=777)
-    outcome, linked = telegram.confirm_link(db, token_id=token_id, telegram_id=777)
-    assert (outcome, linked) == (Outcome.BAD_LINK, None)
-    assert user.telegram_id == 777
-
-
-def test_expired_or_unknown_link_token_is_bad_link(db):
-    user = _web_user(db)
-    _, token_id = _link_token_id(db, user)
-    db.execute(update(AuthToken).values(expires_at=utcnow() - timedelta(seconds=1)))
-    assert telegram.confirm_link(db, token_id=token_id, telegram_id=777)[0] is Outcome.BAD_LINK
-    assert telegram.confirm_link(db, token_id=987654321, telegram_id=777)[0] is Outcome.BAD_LINK
-
-
-def test_other_purpose_token_cannot_be_confirmed_as_a_link(db):
-    user = _web_user(db)
-    auth._issue_token(db, user, "confirm_email", timedelta(hours=1))
-    token_id = db.scalar(select(AuthToken.id).where(AuthToken.purpose == "confirm_email"))
-    assert telegram.confirm_link(db, token_id=token_id, telegram_id=777)[0] is Outcome.BAD_LINK
-    assert user.telegram_id is None
-
-
 def test_callback_data_round_trip(db):
+
     data = telegram.link_callback_data(42, 777)
     assert data.startswith("l:42:")
     assert len(data.encode()) <= 64
@@ -345,56 +652,6 @@ def test_callback_data_from_another_telegram_user_is_rejected():
 )
 def test_malformed_callback_data_is_none(data):
     assert telegram.token_id_from_callback(data, 777) is None
-
-
-def test_telegram_linked_to_another_account_is_refused(db):
-    _web_user(db, email="x@b.tj", telegram_id=777)
-    user = _web_user(db)
-    _, token_id = _link_token_id(db, user)
-    assert telegram.confirm_link(db, token_id=token_id, telegram_id=777) == (
-        Outcome.TELEGRAM_TAKEN,
-        None,
-    )
-    assert user.telegram_id is None
-
-
-def test_account_with_a_different_telegram_is_refused(db):
-    user = _web_user(db, telegram_id=555)
-    _, token_id = _link_token_id(db, user)
-    assert telegram.confirm_link(db, token_id=token_id, telegram_id=777) == (
-        Outcome.TELEGRAM_OTHER_LINKED,
-        None,
-    )
-    assert user.telegram_id == 555
-
-
-def test_same_telegram_again_is_ok(db):
-    user = _web_user(db, telegram_id=777)
-    _, token_id = _link_token_id(db, user)
-    assert telegram.confirm_link(db, token_id=token_id, telegram_id=777)[0] is Outcome.OK
-
-
-def test_blocked_account_cannot_be_linked(db):
-    user = _web_user(db)
-    _, token_id = _link_token_id(db, user)
-    user.blocked_at = utcnow()
-    db.flush()
-    assert telegram.confirm_link(db, token_id=token_id, telegram_id=777) == (
-        Outcome.BAD_LINK,
-        None,
-    )
-    assert user.telegram_id is None
-
-
-def test_confirm_link_is_limited_per_telegram_user(db):
-    for _ in range(20):
-        telegram.confirm_link(db, token_id=1, telegram_id=777)
-    user = _web_user(db)
-    _, token_id = _link_token_id(db, user)
-    assert telegram.confirm_link(db, token_id=token_id, telegram_id=777) == (
-        Outcome.RATE_LIMITED,
-        None,
-    )
 
 
 def test_link_start_is_limited_per_user_and_per_ip(db):
@@ -498,14 +755,11 @@ def test_verify_phone_is_limited_per_telegram_user(db):
 
 def test_telegram_taken_race_is_telegram_taken_not_error(db, monkeypatch):
     # The pre-check misses, the unique index catches the account that holds the ID.
-    _web_user(db, email="x@b.tj", telegram_id=777)
     user = _web_user(db)
-    _, token_id = _link_token_id(db, user)
+    raw, code = _confirm(db, user)
+    _web_user(db, email="x@b.tj", telegram_id=777)
     monkeypatch.setattr(telegram, "_telegram_taken", lambda *a, **k: False)
-    assert telegram.confirm_link(db, token_id=token_id, telegram_id=777) == (
-        Outcome.TELEGRAM_TAKEN,
-        None,
-    )
+    assert _finish(db, user, raw, code) is Outcome.TELEGRAM_TAKEN
     assert user.telegram_id is None
 
 

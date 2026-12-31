@@ -700,3 +700,74 @@ def test_an_admin_hide_is_not_undone_by_dismissing(db: Session) -> None:
     moderation.hide_profile(db, admin, profile.id, "по своей причине")
     moderation.resolve_complaint(db, admin, row.id, "dismissed")
     assert profile.hidden_at is not None
+
+
+# --- the site-wide cap of automatic hides (audit week 12 A6) ----------------------------------
+
+
+def _cap_alerts(db: Session) -> list[Job]:
+    return [j for j in alert_jobs(db) if "auto_hide_cap_day" in j.payload]
+
+
+def test_automatic_hides_stop_at_the_daily_cap_and_the_admins_are_told_once(
+    db: Session,
+) -> None:
+    from app.models import DataRemovalRequest
+    from app.services import imports
+
+    db.execute(text("DELETE FROM rate_limits"))  # a fresh day for the site-wide counter
+    cap = moderation.AUTO_HIDE_DAILY_CAP
+    profiles = [an_unclaimed(db) for _ in range(cap + 3)]
+    half = cap // 2
+    for profile in profiles[:half]:
+        complaints.file(db, fs.user(db), "master_profile", profile.id, "wrong_number", None)
+    for n, profile in enumerate(profiles[half:cap]):
+        imports.request_removal(db, profile.slug, ip=f"198.51.100.{n}", contact=None, message=None)
+    assert all(p.hidden_at is not None for p in profiles[:cap])
+    assert _cap_alerts(db) == []
+
+    # Over the cap: a removal request and a complaint are stored and alerted, nothing is hidden.
+    over_removal, over_complaint, third = profiles[cap:]
+    row = imports.request_removal(
+        db, over_removal.slug, ip="198.51.100.99", contact=None, message=None
+    )
+    filed = complaints.file(
+        db, fs.user(db), "master_profile", over_complaint.id, "wrong_number", None
+    )
+    complaints.file(db, fs.user(db), "master_profile", third.id, "wrong_number", None)
+    for profile in (over_removal, over_complaint, third):
+        db.refresh(profile)
+        assert profile.hidden_at is None
+    assert db.get(DataRemovalRequest, row.id).status == "pending"
+    payloads = [j.payload for j in alert_jobs(db)]
+    assert {"removal_id": row.id} in payloads and {"complaint_id": filed.id} in payloads
+    day = utcnow().date().isoformat()
+    assert [j.payload for j in _cap_alerts(db)] == [{"auto_hide_cap_day": day}]
+
+    # The alert reaches the admins, names the cap and nobody's data.
+    admin = an_admin(db)
+    notifications.fan_out_admin_alert(db, {"auto_hide_cap_day": day})
+    notify = [
+        j.payload
+        for j in db.scalars(select(Job).where(Job.kind == NOTIFY))
+        if j.payload.get("auto_hide_cap_day") == day and j.payload["user_id"] == admin.id
+    ]
+    assert notify
+    _, subject, body = notifications._admin_alert_message(db, notify[0])
+    assert "20" in body and "/admin" in body and over_removal.display_name not in body
+    assert subject
+
+
+def test_an_already_hidden_profile_uses_none_of_the_cap(db: Session) -> None:
+    db.execute(text("DELETE FROM rate_limits"))
+    profile = an_unclaimed(db)
+    profile.hidden_at = utcnow()
+    db.flush()
+    for _ in range(moderation.AUTO_HIDE_DAILY_CAP + 1):
+        assert (
+            moderation.auto_hide_profile(db, profile.id, "x", action="auto_hide_wrong_number")
+            is False
+        )
+    fresh = an_unclaimed(db)
+    assert moderation.auto_hide_profile(db, fresh.id, "x", action="auto_hide_wrong_number") is True
+    assert _cap_alerts(db) == []

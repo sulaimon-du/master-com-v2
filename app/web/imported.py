@@ -9,7 +9,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.orm import Session
 
@@ -55,9 +55,12 @@ def call(slug: str, request: Request, db: DbSession, user: CurrentUser) -> Respo
     master = masters.public_master(db, slug, user)
     if master is None or not masters.is_unclaimed_import(master) or not master.source_phone:
         return not_found_page(request, user)
-    imports.record_call(db, user, master)
-    phone = master.source_phone
+    phone = imports.reveal_phone(db, user, master)
     db.commit()
+    if phone is None:  # the day's reveals are used up (audit week 12 A10)
+        if _is_htmx(request):  # HTMX swaps only a 2xx answer: the notice replaces the button
+            return render(request, "partials/call_reveal.html", phone=None, limited=True)
+        return profile_response(request, db, user, slug, status=429, call_limited=True)
     if _is_htmx(request):
         return render(request, "partials/call_reveal.html", phone=phone)
     return profile_response(request, db, user, slug, revealed_phone=phone)
@@ -111,7 +114,10 @@ def remove_submit(
     message: Annotated[str, Form()] = "",
 ) -> Response:
     try:
-        imports.request_removal(db, slug, ip=client_ip(request), contact=contact, message=message)
+        row = imports.request_removal(
+            db, slug, ip=client_ip(request), contact=contact, message=message
+        )
+        hidden = imports.removal_profile_hidden(db, row)
         db.commit()
     except RemovalError as exc:
         db.rollback()
@@ -127,16 +133,19 @@ def remove_submit(
             contact=contact.replace("\x00", "")[: imports.REMOVAL_CONTACT_MAX],
             message=message.replace("\x00", "")[: imports.REMOVAL_MESSAGE_MAX],
         )
-    return see_other(f"/m/{slug}/remove-my-data/sent")
+    # Past the daily cap of automatic hides the profile stays up until an admin decides.
+    return see_other(f"/m/{slug}/remove-my-data/sent" + ("" if hidden else "?queued=1"))
 
 
 @router.get("/m/{slug}/remove-my-data/sent", name="remove_my_data_sent")
-def remove_sent(slug: str, request: Request, user: CurrentUser) -> HTMLResponse:
+def remove_sent(
+    slug: str, request: Request, user: CurrentUser, queued: Annotated[str, Query()] = ""
+) -> HTMLResponse:
     response = notice_page(
         request,
         user,
         title="removal.sent_title",
-        text="removal.sent_text",
+        text="removal.sent_text_queued" if queued == "1" else "removal.sent_text",
         link="/",
         link_text="report.to_site",
     )

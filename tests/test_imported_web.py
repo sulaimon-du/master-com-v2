@@ -121,6 +121,29 @@ def test_call_reveals_the_number_and_counts_once_a_day_per_user(
     assert calls(db, profile) == 3
 
 
+def test_reveals_are_capped_per_day(web: TestClient, db: Session) -> None:
+    """Audit week 12 A10: one account cannot harvest every scraped phone (R-015)."""
+    limit = imports.REVEAL_DAILY_LIMIT
+    profiles = [imported(db) for _ in range(limit + 1)]
+    user = as_user(web, db)
+    for profile in profiles[:limit]:
+        r = web.post(f"/m/{profile.slug}/call", data=form(), headers=HTMX)
+        assert f'href="tel:{profile.source_phone}"' in r.text
+    last = profiles[limit]
+    r = web.post(f"/m/{last.slug}/call", data=form(), headers=HTMX)
+    assert r.status_code == 200 and "<html" not in r.text  # a fragment HTMX swaps in
+    assert last.source_phone not in r.text and 'role="alert"' in r.text
+    assert "завтра" in r.text
+    assert calls(db, last) == 0
+    r = web.post(f"/m/{last.slug}/call", data=form())  # without JS: the page, as a 429
+    assert r.status_code == 429 and last.source_phone not in r.text and "завтра" in r.text
+    # Someone else is not affected.
+    as_user(web, db)
+    r = web.post(f"/m/{last.slug}/call", data=form(), headers=HTMX)
+    assert f'href="tel:{last.source_phone}"' in r.text
+    assert user.id
+
+
 def test_call_without_js_renders_the_page_with_the_number(web: TestClient, db: Session) -> None:
     profile = imported(db)
     as_user(web, db)
@@ -193,6 +216,29 @@ def test_a_guest_files_a_removal_and_the_profile_is_hidden_at_once(
         .execution_options(populate_existing=True)
     ).all()
     assert merged.message is not None and "Ещё раз" in merged.message
+
+
+def test_past_the_daily_cap_a_removal_waits_and_the_page_says_so(
+    web: TestClient, db: Session, monkeypatch
+) -> None:  # type: ignore[no-untyped-def]
+    from app.services import moderation
+
+    monkeypatch.setattr(moderation, "AUTO_HIDE_DAILY_CAP", 0)
+    profile = imported(db)
+    r = web.post(f"/m/{profile.slug}/remove-my-data", data=form(), follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith("/sent?queued=1")
+    db.refresh(profile)
+    assert profile.hidden_at is None
+    assert (
+        len(
+            db.scalars(
+                select(DataRemovalRequest).where(DataRemovalRequest.master_id == profile.id)
+            ).all()
+        )
+        == 1
+    )
+    sent = web.get(r.headers["location"])
+    assert "Администратор проверит" in sent.text and "уже скрыта" not in sent.text
 
 
 def test_removal_needs_the_csrf_token(web: TestClient, db: Session) -> None:

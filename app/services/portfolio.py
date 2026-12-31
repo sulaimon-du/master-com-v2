@@ -6,16 +6,17 @@ Callers commit.
 """
 
 import contextlib
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.time import utcnow
 from app.models import MasterProfile, PortfolioCollection, PortfolioPhoto
 from app.schemas.master import CollectionCard, PhotoView
+from app.services import file_cleanup
 from app.services.images import process_portfolio
 from app.services.search_index import refresh_search
 from app.services.storage import Storage, get_storage, new_key
@@ -49,7 +50,7 @@ def _collection(
 
 
 def _photo(db: Session, master: MasterProfile, photo_id: int, *, lock: bool = False):
-    """The photo and its collection; with `lock` the collection row is locked first."""
+    """The photo and its collection; with `lock` the collection row, then the photo row."""
     collection_id = db.scalar(
         select(PortfolioPhoto.collection_id)
         .join(PortfolioCollection, PortfolioCollection.id == PortfolioPhoto.collection_id)
@@ -62,7 +63,9 @@ def _photo(db: Session, master: MasterProfile, photo_id: int, *, lock: bool = Fa
         PortfolioPhoto.id == photo_id, PortfolioPhoto.collection_id == collection.id
     )
     if lock:
-        stmt = stmt.execution_options(populate_existing=True)
+        # Locked too (review M4): the purge skips a photo an undo holds, and an undo that waited
+        # for a purge finds the row gone (not_found) instead of failing its UPDATE.
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
     photo = db.scalar(stmt)
     if photo is None:
         raise PortfolioError("not_found")
@@ -229,7 +232,8 @@ def move_photo(
 
 
 def delete_photo(db: Session, master: MasterProfile, photo_id: int) -> None:
-    """Soft delete; the files stay so the delete can be undone (a purge job removes old ones)."""
+    """Soft delete; the files stay so the delete can be undone for UNDO_WINDOW, then
+    `purge_deleted_photos` (the worker's purge) removes the row and both files."""
     photo, _ = _photo(db, master, photo_id)
     if photo.deleted_at is not None:
         raise PortfolioError("not_found")
@@ -249,6 +253,29 @@ def undo_delete_photo(db: Session, master: MasterProfile, photo_id: int) -> None
     photo.deleted_at = None
     db.flush()
     refresh_search(db, master)  # has_photos
+
+
+PURGE_BATCH = 500  # rows per purge run; the next run (10 minutes later) takes the rest
+
+
+def purge_deleted_photos(db: Session, now: datetime) -> int:
+    """Delete photos soft-deleted more than UNDO_WINDOW ago, and their files after the commit
+    (audit week 12 A3: a deleted photo must not stay at its public URL for ever, and deleting
+    and uploading again must not grow storage without limit). Rows another transaction holds
+    (an undo in progress) are skipped. Returns how many rows were deleted."""
+    photos = db.scalars(
+        select(PortfolioPhoto)
+        .where(PortfolioPhoto.deleted_at < now - UNDO_WINDOW)
+        .order_by(PortfolioPhoto.id)
+        .limit(PURGE_BATCH)
+        .with_for_update(skip_locked=True)
+    ).all()
+    if not photos:
+        return 0
+    keys = [key for photo in photos for key in (photo.storage_key, photo.thumb_key)]
+    db.execute(delete(PortfolioPhoto).where(PortfolioPhoto.id.in_([p.id for p in photos])))
+    file_cleanup.delete_after_commit(db, "portfolio photo", keys)
+    return len(photos)
 
 
 # --- views ------------------------------------------------------------------------------------

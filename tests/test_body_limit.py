@@ -4,8 +4,17 @@ import io
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
+from sqlalchemy import text
 
-from app.core.body_limit import DEFAULT_CAP, UPLOAD_REQUEST_CAP, BodyLimitMiddleware
+from app.core.body_limit import (
+    DEFAULT_CAP,
+    MULTI_UPLOAD_REQUEST_CAP,
+    UPLOAD_REQUEST_CAP,
+    BodyLimitMiddleware,
+)
+from app.core.db import get_sessionmaker
+from app.models.user import User
+from app.services import auth
 from tests.support import csrf_token, make_user, sign_in
 
 pytestmark = pytest.mark.usefixtures("clean_auth")
@@ -130,6 +139,8 @@ def test_upload_paths_keep_the_big_cap_when_uploads_are_on(
 
     monkeypatch.setenv("UPLOADS_ENABLED", "true")
     get_settings.cache_clear()
+    make_user()
+    sign_in(client)
     assert client.post(path, content=b"x" * (DEFAULT_CAP + 1)).status_code != 413
 
 
@@ -147,4 +158,151 @@ def test_lookalike_paths_get_the_default_cap(monkeypatch, path: str) -> None:  #
 
     monkeypatch.setenv("UPLOADS_ENABLED", "true")
     get_settings.cache_clear()
-    assert request_cap(path) == DEFAULT_CAP
+    assert request_cap(path, {"mc_session": "abc"}) == DEFAULT_CAP
+
+
+# --- Big bodies only with a session cookie (week 12, A4 / audit-3 I2) ----------------------
+
+
+def _session(kind: str = "site", email: str = "ana@example.com") -> str:
+    uid = make_user(email)
+    with get_sessionmaker()() as db:
+        raw = auth.open_session(db, db.get(User, uid), kind=kind)
+        db.commit()
+    return raw
+
+
+def _uploads_on(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("UPLOADS_ENABLED", "true")
+    get_settings.cache_clear()
+
+
+def _through_middleware(path: str, length: int, cookie: bytes | None) -> int:
+    """Status for a POST of `length` declared bytes; 200 means the app was reached."""
+
+    async def app(scope, receive, send):  # type: ignore[no-untyped-def]
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    sent: list[dict] = []
+
+    async def receive():  # type: ignore[no-untyped-def]
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):  # type: ignore[no-untyped-def]
+        sent.append(message)
+
+    headers = [(b"content-length", str(length).encode())]
+    if cookie is not None:
+        headers.append((b"cookie", cookie))
+    scope = {"type": "http", "method": "POST", "path": path, "headers": headers}
+    asyncio.run(BodyLimitMiddleware(app)(scope, receive, send))
+    return sent[0]["status"]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/master/portfolio/collections/1/photos",
+        "/master/onboarding/collection",
+        "/master/avatar",
+        "/requests/1/photos",
+        "/requests/1/chat/2/photos",
+    ],
+)
+def test_big_body_without_a_live_session_is_413(monkeypatch, path: str) -> None:  # type: ignore[no-untyped-def]
+    _uploads_on(monkeypatch)
+    live = _session()
+    assert _through_middleware(path, 5_000_000, None) == 413
+    assert _through_middleware(path, 5_000_000, b"mc_csrf=abc; other=1") == 413
+    assert _through_middleware(path, 5_000_000, b"mc_session=") == 413  # empty value
+    assert _through_middleware(path, 5_000_000, b"mc_session=made-up") == 413
+    assert _through_middleware(path, 5_000_000, f"mc_session={live}".encode()) == 200
+
+
+def test_ten_full_size_photos_still_fit_with_a_session(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    _uploads_on(monkeypatch)
+    path = "/master/portfolio/collections/1/photos"
+    cookie = f"mc_csrf=x; mc_session={_session()}".encode()
+    assert _through_middleware(path, MULTI_UPLOAD_REQUEST_CAP, cookie) == 200
+    assert _through_middleware(path, MULTI_UPLOAD_REQUEST_CAP + 1, cookie) == 413
+    assert MULTI_UPLOAD_REQUEST_CAP >= 10 * 10 * 1024 * 1024
+    assert _through_middleware("/master/avatar", UPLOAD_REQUEST_CAP, cookie) == 200
+
+
+def test_ended_expired_or_blocked_sessions_get_the_small_cap(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    _uploads_on(monkeypatch)
+    path = "/master/avatar"
+    for change in (
+        "UPDATE auth_sessions SET expires_at = now() - interval '1 s'",
+        "UPDATE auth_sessions SET last_seen_at = now() - interval '31 days'",
+        "UPDATE users SET blocked_at = now()",
+        "DELETE FROM auth_sessions",
+    ):
+        with get_sessionmaker()() as db:
+            db.execute(text("TRUNCATE auth_sessions, users RESTART IDENTITY CASCADE"))
+            db.commit()
+        cookie = f"mc_session={_session()}".encode()
+        assert _through_middleware(path, 5_000_000, cookie) == 200
+        with get_sessionmaker()() as db:
+            db.execute(text(change))
+            db.commit()
+        assert _through_middleware(path, 5_000_000, cookie) == 413, change
+
+
+def test_the_check_signs_nobody_out(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    _uploads_on(monkeypatch)
+    live = _session()
+    with get_sessionmaker()() as db:
+        db.execute(text("UPDATE auth_sessions SET last_seen_at = now() - interval '2 hours'"))
+        db.commit()
+        before = db.execute(text("SELECT last_seen_at FROM auth_sessions")).scalar_one()
+    assert _through_middleware("/master/avatar", 5_000_000, f"mc_session={live}".encode()) == 200
+    with get_sessionmaker()() as db:
+        assert db.execute(text("SELECT last_seen_at FROM auth_sessions")).scalar_one() == before
+
+
+def test_admin_csv_upload_needs_a_live_admin_session() -> None:
+    big = 2 * 1024 * 1024
+    site, admin = _session(), _session(kind="admin", email="adm@example.com")
+    assert _through_middleware("/admin/imports", big, None) == 413
+    assert _through_middleware("/admin/imports", big, f"mc_session={site}".encode()) == 413
+    assert _through_middleware("/admin/imports", big, f"admin={site}".encode()) == 413
+    assert _through_middleware("/admin/imports", big, b"admin=made-up") == 413
+    assert _through_middleware("/admin/imports", big, f"admin={admin}".encode()) == 200
+
+
+def test_secure_cookie_name_is_required_on_staging(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from app.core.body_limit import request_cap
+    from app.core.config import get_settings
+
+    _uploads_on(monkeypatch)
+    monkeypatch.setattr(type(get_settings()), "secure_cookies", property(lambda self: True))
+    path = "/master/avatar"
+    assert request_cap(path, {"mc_session": "abc"}) == DEFAULT_CAP
+    assert request_cap(path, {"__Host-mc_session": "abc"}) == UPLOAD_REQUEST_CAP
+
+
+def test_small_bodies_need_no_cookie(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    _uploads_on(monkeypatch)
+    assert _through_middleware("/master/avatar", DEFAULT_CAP, None) == 200
+
+
+def test_small_posts_and_other_paths_make_no_db_lookup(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Review test gap 3: only a body that would get more than 64 KB costs a session lookup."""
+    from app.core import body_limit
+
+    _uploads_on(monkeypatch)
+    calls: list[str] = []
+    monkeypatch.setattr(body_limit, "session_alive", lambda db, raw, kind: calls.append(kind))
+    cookie = b"mc_session=whatever; admin=whatever"
+    assert _through_middleware("/account/telegram/link", 100, cookie) == 200
+    assert _through_middleware("/signin", DEFAULT_CAP, cookie) == 200
+    assert _through_middleware("/requests/new", 5_000_000, cookie) == 413  # not an upload path
+    assert _through_middleware("/master/avatar", 100, None) == 200  # no cookie: small cap only
+    assert calls == []
+    # An upload path with a session cookie does look the session up (once).
+    assert _through_middleware("/master/avatar", 100, cookie) == 200
+    assert calls == ["site"]

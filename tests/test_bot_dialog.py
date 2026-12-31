@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from sqlalchemy import select
 
@@ -96,50 +98,55 @@ def test_start_unknown_payload_is_welcome() -> None:
     assert dialog.on_start(_tg(), "whatever").text == _t("bot.welcome")
 
 
-def test_callback_yes_links_and_asks_for_contact() -> None:
+def _yes(uid: int, tg: TgUser | None = None) -> str:
+    return dialog.on_start(tg or _tg(), f"link_{_link_token(uid)}").buttons[0].callback or ""
+
+
+def test_callback_yes_links_nothing_and_sends_a_code() -> None:
+    uid = make_user()
+    r = dialog.on_callback(_tg(), _yes(uid))
+    assert r.ask_contact is False  # the phone is a separate step, after the site links
+    assert r.buttons == ()  # no site URL: Telegram's in-app browser plays no part
+    match = re.search(r"\b(\d{8})\b", r.text)
+    assert match is not None
+    assert r.text == _t("bot.link_code", code=match.group(1))
+    assert "Никому не сообщайте этот код" in r.text
+    assert _db_user(uid).telegram_id is None
+
+
+def test_the_bot_code_links_the_account_on_the_site() -> None:
     uid = make_user()
     raw = _link_token(uid)
-    yes = dialog.on_start(_tg(), f"link_{raw}").buttons[0]
-    r = dialog.on_callback(_tg(), yes.callback or "")
-    assert r.text == _t("bot.linked")
-    assert r.ask_contact is True
-    assert _db_user(uid).telegram_id == TG_ID
-    # The token works once.
-    again = dialog.on_callback(_tg(), yes.callback or "")
-    assert again.text == _t("bot.link_expired")
-
-
-def test_callback_yes_with_verified_phone_does_not_ask_for_contact() -> None:
-    uid = make_user()
+    callback = dialog.on_start(_tg(), f"link_{raw}").buttons[0].callback or ""
+    code = re.search(r"\b(\d{8})\b", dialog.on_callback(_tg(), callback).text).group(1)  # type: ignore[union-attr]
     with get_sessionmaker()() as db:
         user = db.get(User, uid)
-        user.phone, user.phone_verified_at = "+992900112233", utcnow()
+        outcome = telegram.finish_link(db, user=user, link_raw=raw, code=code, ip="1.1.1.1")
         db.commit()
-    raw = _link_token(uid)
-    yes = dialog.on_start(_tg(), f"link_{raw}").buttons[0]
-    r = dialog.on_callback(_tg(), yes.callback or "")
-    assert r.text == _t("bot.linked_done")
-    assert r.ask_contact is False
+    assert outcome is auth.Outcome.OK
     assert _db_user(uid).telegram_id == TG_ID
+    # And the phone step in the bot now works for the owner.
+    assert dialog.on_start(_tg(), "phone").ask_contact is True
+    assert dialog.on_contact(_tg(), TG_ID, "+992 900 11 22 33").text == _t("bot.phone_ok")
+    assert _db_user(uid).phone_verified_at is not None
 
 
-def test_callback_same_telegram_already_linked_is_linked() -> None:
+def test_callback_same_telegram_already_linked_is_done() -> None:
     uid = _linked_user()
-    raw = _link_token(uid)
-    yes = dialog.on_start(_tg(), f"link_{raw}").buttons[0]
-    assert dialog.on_callback(_tg(), yes.callback or "").text == _t("bot.linked")
+    r = dialog.on_callback(_tg(), _yes(uid))
+    assert r.text == _t("bot.already_linked")
+    assert r.buttons == () and r.ask_contact is False
 
 
 def test_callback_forged_for_another_telegram_user() -> None:
     uid = make_user()
-    raw = _link_token(uid)
-    yes = dialog.on_start(_tg(), f"link_{raw}").buttons[0]
-    r = dialog.on_callback(_tg(777), yes.callback or "")
+    yes = _yes(uid)
+    r = dialog.on_callback(_tg(777), yes)
     assert r.text == _t("bot.link_expired")
-    assert r.ask_contact is False
-    assert _db_user(uid).telegram_id is None
+    assert r.buttons == ()
     # The real recipient can still use it: the forged tap did not burn the token.
-    assert dialog.on_callback(_tg(), yes.callback or "").text == _t("bot.linked")
+    assert dialog.on_callback(_tg(), yes).buttons == ()
+    assert re.search(r"\b\d{8}\b", dialog.on_callback(_tg(), yes).text)
 
 
 def test_callback_garbage_and_cancel() -> None:
@@ -158,13 +165,11 @@ def test_callback_garbage_and_cancel() -> None:
 def test_callback_telegram_taken_and_other_linked() -> None:
     _linked_user(TG_ID)
     uid = make_user(email="b@example.com", name="Бо")
-    yes = dialog.on_start(_tg(), f"link_{_link_token(uid)}").buttons[0]
-    assert dialog.on_callback(_tg(), yes.callback or "").text == _t("bot.telegram_taken")
+    assert dialog.on_callback(_tg(), _yes(uid)).text == _t("bot.telegram_taken")
     with get_sessionmaker()() as db:
         db.get(User, uid).telegram_id = 6000
         db.commit()
-    yes = dialog.on_start(_tg(), f"link_{_link_token(uid)}").buttons[0]
-    assert dialog.on_callback(_tg(), yes.callback or "").text == _t("bot.telegram_other_linked")
+    assert dialog.on_callback(_tg(), _yes(uid)).text == _t("bot.telegram_other_linked")
 
 
 def test_callback_rate_limited_persists() -> None:

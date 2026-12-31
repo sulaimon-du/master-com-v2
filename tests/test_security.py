@@ -87,3 +87,21 @@ def test_routes_commit_before_the_response_is_sent() -> None:
                 found += 1
                 assert dep.scope == "function", f"{route.path} uses get_db with scope {dep.scope}"
     assert found >= 10
+
+
+def test_htmx_keeps_no_page_snapshots_in_local_storage() -> None:
+    """audit-3 M6: HTMX history snapshots (with the CSRF token in `hx-headers`) would outlive
+    sign-out in localStorage. Both base templates turn the cache off."""
+    import json
+    import re
+    from pathlib import Path
+
+    templates = Path(__file__).resolve().parent.parent / "app" / "templates"
+    for name in ("base.html", "admin/base.html"):
+        text = (templates / name).read_text()
+        match = re.search(r"<meta name=\"htmx-config\" content='([^']*)'>", text)
+        assert match is not None, name
+        config = json.loads(match.group(1))
+        assert config["historyCacheSize"] == 0, name
+        assert config["refreshOnHistoryMiss"] is True, name
+        assert config["allowEval"] is False and config["selfRequestsOnly"] is True, name

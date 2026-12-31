@@ -1,5 +1,10 @@
 {# The imported profile's source phone after "Позвонить" (R-016): an HTMX swap of #call-box, or
-   included in the page after the no-JS post. Takes `phone`. #}
+   included in the page after the no-JS post. Takes `phone`, or `limited` when the visitor's
+   reveals for the day are used up (audit week 12 A10). #}
 <div id="call-box" class="grid gap-1">
+  {% if limited %}
+  <p role="alert" class="notice notice-error">{{ t('imported.err.reveal_limit') }}</p>
+  {% else %}
   <a class="btn btn-primary no-underline w-full sm:w-auto" href="tel:{{ phone }}">{{ t('imported.call_number', phone=phone) }}</a>
+  {% endif %}
 </div>

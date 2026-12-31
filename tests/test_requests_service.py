@@ -5,7 +5,7 @@ from decimal import Decimal
 
 import pytest
 from PIL import Image
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.time import local_today, utcnow
@@ -19,6 +19,7 @@ from app.models import (
     Specialty,
     User,
 )
+from app.models.auth import RateLimit
 from app.schemas.requests import RequestInput
 from app.services import jobs
 from app.services import requests as svc
@@ -682,3 +683,66 @@ def test_timing_window_uses_the_local_date_not_utc(db: Session, monkeypatch) -> 
         _code(db, svc.create_request, db, user, _input(db, timing="date", timing_date=too_far))
         == "timing"
     )
+
+
+# --- creation limits (audit week 12 A2) -------------------------------------------------------
+
+
+def _ip() -> str:
+    return f"203.0.113.{uuid.uuid4().int % 250 + 1}"
+
+
+def test_the_sixth_request_in_a_day_is_refused_and_queues_nothing(
+    db: Session, queued: list[tuple]
+) -> None:
+    user = _user(db)
+    for _ in range(svc.DAILY_LIMIT):
+        svc.create_request(db, user, _input(db), ip=_ip())
+    assert len(_new_request_jobs(queued)) == svc.DAILY_LIMIT
+    with db.begin_nested():  # the web route rolls the refused attempt back
+        assert _code(db, svc.create_request, db, user, _input(db), ip=_ip()) == "rate_limited"
+    assert len(_new_request_jobs(queued)) == svc.DAILY_LIMIT
+    # Someone else is not affected.
+    svc.create_request(db, _user(db), _input(db), ip=_ip())
+
+
+def test_invalid_requests_do_not_use_up_the_day(db: Session) -> None:
+    user = _user(db)
+    for _ in range(svc.DAILY_LIMIT + 2):
+        with db.begin_nested() as sp:
+            assert _code(db, svc.create_request, db, user, _input(db, description="x")) == (
+                "description"
+            )
+            sp.rollback()
+    for _ in range(svc.DAILY_LIMIT):
+        svc.create_request(db, user, _input(db))
+
+
+def test_one_address_posts_at_most_ten_requests_a_day(db: Session) -> None:
+    ip = _ip()
+    for _ in range(svc.IP_DAILY_LIMIT):
+        svc.create_request(db, _user(db), _input(db), ip=ip)
+    assert _code(db, svc.create_request, db, _user(db), _input(db), ip=ip) == "rate_limited_ip"
+
+
+def test_ipv6_neighbours_share_the_address_limit(db: Session) -> None:
+    from app.services.rate_limit import ip_key
+
+    for n in range(svc.IP_DAILY_LIMIT):
+        svc.create_request(db, _user(db), _input(db), ip=ip_key(f"2001:db8:1:2::{n + 1:x}"))
+    other_host = ip_key("2001:db8:1:2:ffff::1")
+    assert _code(db, svc.create_request, db, _user(db), _input(db), ip=other_host) == (
+        "rate_limited_ip"
+    )
+
+
+def test_at_most_ten_open_requests_per_client(db: Session) -> None:
+    user = _user(db)
+    for _ in range(svc.MAX_OPEN):
+        _make(db, user)
+        db.execute(delete(RateLimit))  # a new day for the daily limit
+    assert _code(db, svc.create_request, db, user, _input(db)) == "too_many_open"
+    # Closing one makes room again.
+    first = db.scalars(select(JobRequest).where(JobRequest.client_id == user.id)).first()
+    svc.close_request(db, user, first.id, "closed")
+    _make(db, user)

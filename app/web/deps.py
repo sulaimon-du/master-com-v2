@@ -6,7 +6,7 @@ from app.core.config import get_settings
 from app.core.db import DbSession
 from app.core.i18n import LANGS, normalize_lang
 from app.models.user import User
-from app.services import auth, consent
+from app.services import auth, consent, rate_limit
 from app.web.cookies import LANG, SESSION, cookie_name
 
 
@@ -31,13 +31,17 @@ def client_ip(request: Request) -> str:
     own proxy address to it. Otherwise the connection address is used; behind uvicorn's
     --proxy-headers with FORWARDED_ALLOW_IPS="*" that is the first X-Forwarded-For entry, which a
     client can forge, so production must set FORWARDED_ALLOW_IPS to its proxy (R-019).
+
+    The value is the rate-limit key (`rate_limit.ip_key`): an IPv6 address counts as its /64,
+    so one subscriber cannot rotate through 2^64 addresses (audit week 12 A6). Every IP limiter
+    gets its key here.
     """
     header = get_settings().client_ip_header
     if header:
         value = request.headers.get(header, "").strip()
         if value:
-            return value
-    return request.client.host if request.client else "unknown"
+            return rate_limit.ip_key(value)
+    return rate_limit.ip_key(request.client.host) if request.client else "unknown"
 
 
 def current_user(request: Request, db: DbSession) -> User | None:

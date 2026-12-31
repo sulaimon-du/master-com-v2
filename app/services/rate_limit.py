@@ -1,3 +1,4 @@
+import ipaddress
 from datetime import timedelta
 
 from sqlalchemy import case, delete, func
@@ -35,3 +36,24 @@ def allow(db: Session, scope: str, identity: str, *, limit: int, window: timedel
 def forget(db: Session, scope: str, identity: str) -> None:
     """Drop the counter of one scope and identity (an owner's unlock)."""
     db.execute(delete(RateLimit).where(RateLimit.key_hash == hash_token(f"{scope}:{identity}")))
+
+
+IP_KEY_MAX = 64
+
+
+def ip_key(raw: str) -> str:
+    """The identity an IP rate limit counts: an IPv4 address as it is, an IPv6 address as its
+    /64 (audit week 12 A6). One IPv6 subscriber usually holds a whole /64, so counting each
+    /128 would give an attacker 2^64 fresh counters. An IPv4-mapped IPv6 address counts as its
+    IPv4 address. Anything that is not an address (no client, an odd proxy header) is kept as
+    it is, cut to 64 characters."""
+    value = raw.strip()
+    try:
+        address = ipaddress.ip_address(value.split("%", 1)[0])  # drop an IPv6 zone id
+    except ValueError:
+        return value[:IP_KEY_MAX]
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped is not None:
+            return str(address.ipv4_mapped)
+        return str(ipaddress.IPv6Network((address, 64), strict=False))
+    return str(address)

@@ -34,10 +34,11 @@ dev = [
 # Resolve only releases published at least two weeks before this date (supply-chain hygiene).
 exclude-newer = "2026-10-10T00:00:00Z"
 # Security fixes may be newer than the cutoff: allow them per package, with the advisory noted.
-# certifi PYSEC-2026-4320; filelock CVE-2026-112906 and related (fixed in 4.2.1);
+# certifi PYSEC-2026-4320; filelock CVE-2026-112906 and related (fixed in 4.2.1),
+# CVE-2026-144385 and related (fixed in 4.3.0);
 # opentelemetry-api CVE-2026-126360 (fixed in 1.45.2).
 # pillow: pip-audit found 42 advisories in 12.3.0 (e.g. CVE-2026-96778), fixed in 13.0.0.
-exclude-newer-package = { certifi = "2026-10-24T00:00:00Z", filelock = "2026-10-24T00:00:00Z", opentelemetry-api = "2026-10-30T00:00:00Z", pillow = "2026-10-17T00:00:00Z" }
+exclude-newer-package = { certifi = "2026-10-24T00:00:00Z", filelock = "2026-11-29T00:00:00Z", opentelemetry-api = "2026-10-30T00:00:00Z", pillow = "2026-10-17T00:00:00Z" }
 package = false
 
 [tool.ruff]
@@ -45,8 +46,12 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
+select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF", "TID251"]
 ignore = []
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+# CI ignores CVE-2026-137940 (no fixed Pillow yet) because nothing here uses ImageMath.
+"PIL.ImageMath".msg = "ImageMath can crash the process on crafted images (CVE-2026-137940)."
 
 [tool.ruff.lint.per-file-ignores]
 # RUF001: test data is Russian and Tajik, so Cyrillic letters are expected.

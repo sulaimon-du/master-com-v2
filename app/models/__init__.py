@@ -7,6 +7,7 @@ from app.models.auth import (
     GoogleClaim,
     OAuthFlow,
     RateLimit,
+    TelegramLinkConfirm,
     TelegramSignin,
 )
 from app.models.catalog import Category, Specialty, SpecialtySynonym
@@ -66,6 +67,7 @@ __all__ = [
     "SpecialtySynonym",
     "SupportMessage",
     "SupportThread",
+    "TelegramLinkConfirm",
     "TelegramSignin",
     "User",
 ]

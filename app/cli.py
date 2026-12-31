@@ -3,7 +3,7 @@
     uv run python -m app.cli admin grant <email>
     uv run python -m app.cli admin revoke <email>
     uv run python -m app.cli admin emergency-code <email>
-    uv run python -m app.cli admin unlock <email>
+    uv run python -m app.cli admin unlock <email> [--ip <address>]
 
     uv run python -m app.cli claims list
     uv run python -m app.cli claims approve <id>
@@ -139,7 +139,7 @@ def run_admin(args: argparse.Namespace) -> int:
                 admin_auth.grant(db, args.email, password)
                 message = "admin rights granted; every session of the account was ended"
             elif args.action == "unlock":
-                admin_auth.unlock(db, args.email)
+                admin_auth.unlock(db, args.email, getattr(args, "ip", None))
                 message = "unlocked"
             elif args.action == "revoke":
                 admin_auth.revoke(db, args.email)
@@ -178,6 +178,9 @@ def main(argv: list[str] | None = None) -> int:
     admin_actions = admin_cmd.add_subparsers(dest="action", required=True)
     for name in ("grant", "revoke", "emergency-code", "unlock"):
         admin_actions.add_parser(name).add_argument("email")
+    admin_actions.choices["unlock"].add_argument(
+        "--ip", help="also clear the admin sign-in counters of this address (its /64 for IPv6)"
+    )
     args = parser.parse_args(argv)
     if args.group == "admin":
         return run_admin(args)

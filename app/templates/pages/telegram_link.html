@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ t('telegram.link_title') }} · {{ app_name }}{% endblock %}
+{% block content %}
+{# Week 12, A7 / review I1: the bot sends a code to the Telegram that taps "Yes"; the owner types
+   it here, in the browser where they are signed in. No site link travels through Telegram. #}
+<section class="mx-auto grid max-w-md gap-6">
+  <h1 class="text-4xl">{{ t('telegram.link_title') }}</h1>
+  <ol class="grid list-decimal gap-2 ps-5">
+    <li>{{ t('telegram.link_step_bot') }}</li>
+    <li>{{ t('telegram.link_step_code') }}</li>
+  </ol>
+  <p><a class="btn btn-secondary no-underline" href="{{ bot_url }}" target="_blank" rel="noopener noreferrer">{{ t('telegram.link_open_bot') }}</a></p>
+  {% if error %}<p role="alert" class="notice notice-error" id="code-error">{{ t(error) }}</p>{% endif %}
+  <form method="post" action="{{ url_for('telegram_link_code').path }}" class="grid gap-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="t" value="{{ link_token }}">
+    {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+    <div class="grid gap-1.5">
+      <label for="code" class="text-sm font-semibold">{{ t('telegram.code_label') }}</label>
+      <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
+        maxlength="32" required class="input"
+        {% if error %}aria-invalid="true" aria-describedby="code-error"{% endif %}>
+    </div>
+    <button class="btn btn-primary" type="submit">{{ t('telegram.code_submit') }}</button>
+  </form>
+  <p class="text-sm text-muted">{{ t('telegram.link_warning') }}</p>
+  <p><a class="link" href="/account">{{ t('nav.account') }}</a></p>
+</section>
+{% endblock %}

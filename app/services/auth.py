@@ -65,6 +65,10 @@ class Outcome(Enum):
     NOT_OWN_CONTACT = "not_own_contact"
     NOT_LINKED = "not_linked"
     ALREADY = "already"
+    WRONG_ACCOUNT = "wrong_account"
+    WRONG_CODE = "wrong_code"
+    CODE_LOCKED = "code_locked"
+    LINK_PENDING = "link_pending"
 
 
 def is_active(user: User) -> bool:
@@ -397,6 +401,31 @@ def user_for_session(db: Session, raw: str | None, *, kind: str = "site") -> Use
     if now - row.last_seen_at >= touch_every:
         row.last_seen_at = now
     return user
+
+
+def session_alive(db: Session, raw: str | None, *, kind: str = "site") -> bool:
+    """Read-only check that a cookie belongs to a live session of an active account.
+
+    For the body-size middleware (week 12, A4): it touches and deletes nothing, so a refused
+    upload never signs anyone out. `user_for_session` stays the authority for the route.
+    """
+    if not raw:
+        return False
+    idle, _, _ = _lifetimes(kind)
+    now = utcnow()
+    found = db.scalar(
+        select(AuthSession.id)
+        .join(User, User.id == AuthSession.user_id)
+        .where(
+            AuthSession.token_hash == hash_token(raw),
+            AuthSession.kind == kind,
+            AuthSession.expires_at > now,
+            AuthSession.last_seen_at > now - idle,
+            User.blocked_at.is_(None),
+            User.deleted_at.is_(None),
+        )
+    )
+    return found is not None
 
 
 def end_session(db: Session, raw: str | None, *, kind: str = "site") -> None:

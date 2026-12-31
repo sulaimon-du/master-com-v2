@@ -325,6 +325,26 @@ def test_avatar_upload_stores_webp_and_replaces_old(client: TestClient) -> None:
     assert (root / second).is_file() and not (root / first).exists()
 
 
+def test_avatar_upload_when_the_image_queue_is_full_is_a_friendly_503(
+    client: TestClient, monkeypatch
+) -> None:  # type: ignore[no-untyped-def]
+    """Review M3: no decode slot within the timeout gives "busy, try again", not a hung thread."""
+    import threading
+
+    from app.services import images
+
+    uid = _signed_in(client)
+    post(client, "/master/onboarding/basics", BASICS)
+    slots = threading.BoundedSemaphore(1)
+    slots.acquire()
+    monkeypatch.setattr(images, "_SLOTS", slots)
+    monkeypatch.setattr(images, "SLOT_TIMEOUT", 0.05)
+    r = _upload(client, _png())
+    assert r.status_code == 503
+    assert "Сервер сейчас занят" in r.text
+    assert _master(uid).avatar_key is None
+
+
 def test_avatar_upload_404_when_uploads_disabled(client: TestClient, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     uid = _signed_in(client)
     post(client, "/master/onboarding/basics", BASICS)

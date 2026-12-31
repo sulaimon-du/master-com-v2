@@ -530,3 +530,16 @@ def test_decimal_price_shown_to_client(db: Session) -> None:
     cards = svc.responses_for_client(db, client, request.id)
     prices = {(c.price_amount, c.price_unit) for c in cards}
     assert (Decimal("150.50"), "m2") in prices
+
+
+def test_chosen_master_loses_contact_when_profile_is_hidden(db: Session) -> None:
+    """Audit week 12 A9: a master hidden by moderation (fraud) keeps no client's phone."""
+    client, request, owner, profile, response = _setup(db)
+    svc.choose_master(db, client, request.id, response.id, PHONE)
+    assert svc.client_contact_for_master(db, owner, request.id) is not None
+    profile.hidden_at = utcnow()
+    db.flush()
+    assert svc.client_contact_for_master(db, owner, request.id) is None
+    profile.hidden_at = None  # unhidden: the contact is back
+    db.flush()
+    assert svc.client_contact_for_master(db, owner, request.id) is not None

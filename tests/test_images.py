@@ -1,10 +1,12 @@
 import io
 import struct
+import threading
 import zlib
 
 import pytest
 from PIL import Image
 
+from app.services import images
 from app.services.images import (
     MAX_UPLOAD_BYTES,
     ImageError,
@@ -167,3 +169,128 @@ def test_animated_webp_uses_first_frame():
     full, _ = process_portfolio(data)
     assert (full.width, full.height) == (60, 40)
     assert _open(full.data).getpixel((5, 5))[0] > 200
+
+
+# --- Memory limits (week 12, A5 / audit-3 I3) -----------------------------------------------
+
+
+def _png_header_only(width: int, height: int) -> bytes:
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"IDAT", zlib.compress(b"\0"))
+        + _chunk(b"IEND", b"")
+    )
+
+
+def test_pixel_cap_is_24_megapixels():
+    assert images.MAX_PIXELS == 24_000_000
+    assert _code(_png_header_only(6000, 5000)) == "pixels"  # 30 MP
+    assert _code(_png_header_only(4000, 6001), process_avatar) == "pixels"
+
+
+def _jpeg_claiming(width: int, height: int) -> bytes:
+    """A small real JPEG whose frame header claims `width` x `height` (no data for it)."""
+    data = bytearray(_jpeg((16, 16)))
+    sof = data.index(b"\xff\xc0")
+    data[sof + 5 : sof + 9] = struct.pack(">HH", height, width)
+    return bytes(data)
+
+
+def test_jpeg_cap_is_50_megapixels_other_formats_24():
+    """Review M2: a JPEG decodes through draft() at a fraction of its size, so it may be
+    larger than a PNG or WebP."""
+    assert images.JPEG_MAX_PIXELS == 50_000_000
+    # 30 MP: over the PNG cap, under the JPEG cap. The JPEG passes the pixel check (what the
+    # decoder makes of its missing data does not matter here); the PNG is refused for its size.
+    for fn in (process_portfolio, process_avatar):
+        try:
+            fn(_jpeg_claiming(6000, 5000))
+        except ImageError as exc:
+            assert exc.code != "pixels"
+    assert _code(_png_header_only(6000, 5000)) == "pixels"
+    # Over 50 MP: refused before any decoding.
+    assert _code(_jpeg_claiming(8200, 6200)) == "pixels"
+    assert _code(_jpeg_claiming(8200, 6200), process_avatar) == "pixels"
+    assert _code(_jpeg_claiming(20000, 20000)) == "pixels"
+
+
+def test_a_48_megapixel_jpeg_is_accepted():
+    data = _jpeg((8000, 6000), quality=20)
+    full, thumb = process_portfolio(data)
+    assert (full.width, full.height) == (1600, 1200)
+    assert (thumb.width, thumb.height) == (400, 300)
+    assert (process_avatar(data).width) == 400
+
+
+def test_a_24_megapixel_jpeg_is_still_accepted():
+    full, thumb = process_portfolio(_jpeg((6000, 4000), quality=30))
+    assert (full.width, full.height) == (1600, 1067)
+    assert (thumb.width, thumb.height) == (400, 267)
+
+
+def test_jpeg_is_decoded_at_a_reduced_scale(monkeypatch):
+    from PIL import JpegImagePlugin
+
+    seen: list[tuple[int, int]] = []
+    real = JpegImagePlugin.JpegImageFile.draft
+
+    def spy(self, mode, size):  # type: ignore[no-untyped-def]
+        seen.append(self.size)
+        result = real(self, mode, size)
+        seen.append(self.size)
+        return result
+
+    monkeypatch.setattr(JpegImagePlugin.JpegImageFile, "draft", spy)
+    full, _ = process_portfolio(_jpeg((4000, 3000)))
+    assert seen[:2] == [(4000, 3000), (2000, 1500)]  # decoded at 1/2, still above 1600
+    assert (full.width, full.height) == (1600, 1200)
+    seen.clear()
+    assert (process_avatar(_jpeg((4000, 3000))).width) == 400
+    assert seen[:2] == [(4000, 3000), (1000, 750)]  # 1/4 keeps the short side above 400
+
+
+def _blocks_while_slots_are_taken(monkeypatch, fn, data: bytes) -> None:  # type: ignore[no-untyped-def]
+    slots = threading.BoundedSemaphore(1)
+    monkeypatch.setattr(images, "_SLOTS", slots)
+    slots.acquire()  # another upload is being processed
+    done = threading.Event()
+    worker = threading.Thread(target=lambda: (fn(data), done.set()))
+    worker.start()
+    assert not done.wait(0.3)  # waits for the slot
+    slots.release()
+    worker.join(5)
+    assert done.is_set()
+    # The slot is given back afterwards, also after a refused image.
+    assert slots.acquire(blocking=False)
+    slots.release()
+    with pytest.raises(ImageError):
+        fn(b"not an image")
+    assert slots.acquire(blocking=False)
+
+
+@pytest.mark.parametrize("fn", [process_portfolio, process_avatar])
+def test_concurrent_processing_is_limited(monkeypatch, fn):  # type: ignore[no-untyped-def]
+    _blocks_while_slots_are_taken(monkeypatch, fn, _jpeg((800, 600)))
+
+
+def test_two_images_at_once_by_default():
+    assert isinstance(images._SLOTS, threading.BoundedSemaphore)
+    assert images._SLOTS._initial_value == 2  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("fn", [process_portfolio, process_avatar])
+def test_a_full_queue_gives_up_with_busy(monkeypatch, fn):  # type: ignore[no-untyped-def]
+    """Review M3: an upload waits for a decode slot at most SLOT_TIMEOUT seconds and then
+    answers "busy", so it does not hold a threadpool thread forever."""
+    assert images.SLOT_TIMEOUT == 20.0
+    slots = threading.BoundedSemaphore(1)
+    monkeypatch.setattr(images, "_SLOTS", slots)
+    monkeypatch.setattr(images, "SLOT_TIMEOUT", 0.1)
+    slots.acquire()  # another upload holds the only slot
+    assert _code(_jpeg((800, 600)), fn) == "busy"
+    slots.release()  # the busy call did not take or give back a slot
+    assert slots.acquire(blocking=False)
+    slots.release()
+    assert fn(_jpeg((800, 600)))  # works again once the slot is free

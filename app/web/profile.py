@@ -63,9 +63,11 @@ def profile_response(
     reply_for: int | None = None,
     reply_text: str = "",
     revealed_phone: str | None = None,
+    call_limited: bool = False,
 ) -> HTMLResponse:
     """The profile page; also what a refused reply shows again (`reply_*`: which review, why)
-    and, after "Позвонить" without JS, the imported profile's number (`revealed_phone`)."""
+    and, after "Позвонить" without JS, the imported profile's number (`revealed_phone`) or the
+    notice that the day's reveals are used up (`call_limited`)."""
     master = masters.public_master(db, slug, user)
     if master is None:
         return notice_page(
@@ -95,6 +97,7 @@ def profile_response(
         is_owner=is_owner,
         unclaimed=masters.is_unclaimed_import(master),
         revealed_phone=revealed_phone,
+        call_limited=call_limited,
         profile_id=master.id,
         missing=missing if view.is_draft or notice == "incomplete" else [],
         notice=notice if is_owner and notice in NOTICES else None,

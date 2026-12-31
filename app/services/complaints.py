@@ -177,14 +177,10 @@ def file(
     )
     db.add(row)
     db.flush()
-    if reason == "wrong_number":
-        try:
-            moderation.hide_profile(
-                db, None, target.id, f"complaint #{row.id}", action="auto_hide_wrong_number"
-            )
-        except moderation.ModerationError as exc:
-            if exc.code != "stale":  # already hidden by someone else: nothing more to do
-                raise
+    if reason == "wrong_number":  # within the site-wide daily cap of automatic hides
+        moderation.auto_hide_profile(
+            db, target.id, f"complaint #{row.id}", action="auto_hide_wrong_number"
+        )
     jobs.enqueue(
         db, "admin_alert", {"complaint_id": row.id}, dedupe_key=f"admin_alert:complaint:{row.id}"
     )

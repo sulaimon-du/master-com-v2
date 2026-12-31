@@ -136,3 +136,27 @@ class TelegramSignin(IdPk, CreatedAt, Base):
     language_code: Mapped[str | None] = mapped_column(String(8))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TelegramLinkConfirm(IdPk, CreatedAt, Base):
+    """A Telegram user tapped "Yes" in the bot for a link token; the site finishes the link.
+
+    The bot never links (week 12, A7): it stores who tapped and sends a short code to that
+    Telegram chat (only its hash is stored here, bound to the link token and the Telegram ID).
+    The owner types the code on the site page where the link started; the site's CSRF POST
+    links only for the signed-in owner of the link token. Short-lived, single use, and deleted
+    with its link token.
+    """
+
+    __tablename__ = "telegram_link_confirms"
+
+    # SHA-256 over link token ID, Telegram ID and the code. Not unique: a code is short, so two
+    # link tokens may draw the same one; the lookup is always by `link_token_id`.
+    code_hash: Mapped[str] = mapped_column(String(64))
+    link_token_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("auth_tokens.id", ondelete="CASCADE"), index=True
+    )
+    # Indexed for the Telegram sign-in guard (no new account while a link is in progress).
+    telegram_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

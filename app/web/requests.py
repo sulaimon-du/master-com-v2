@@ -36,7 +36,7 @@ from app.web._common import (
     signin_redirect,
 )
 from app.web.csrf import CSRFProtected
-from app.web.deps import current_lang, current_user
+from app.web.deps import client_ip, current_lang, current_user
 from app.web.feed import master_request_page
 from app.web.render import render
 
@@ -53,6 +53,8 @@ MAX_ID_DIGITS = 9  # ids are 32-bit; longer digit strings can never match a row
 FileError = tuple[int, str]
 # 32-bit ids: a bigger number can never be a row, and the database would refuse it.
 PhotoId = Annotated[int, Path(ge=1, le=2_147_483_647)]
+# Refusals of a new request that are not about the form: the day's limit and the open cap.
+CREATE_STATUS = {"rate_limited": 429, "rate_limited_ip": 429, "too_many_open": 409}
 
 
 def _err(code: str) -> str:
@@ -272,12 +274,13 @@ def request_create(
     if user is None:
         return signin_redirect(NEW)
     try:
-        created = requests.create_request(db, user, _to_input(values))
+        created = requests.create_request(db, user, _to_input(values), ip=client_ip(request))
     except RequestError as exc:
-        db.rollback()
+        db.rollback()  # a refused request counts toward no limit and queues nothing
         if exc.code in ("not_found", "inactive"):
             return not_found_page(request, user)
-        return _new_page(request, db, user, values, status=422, error=_err(exc.code))
+        status = CREATE_STATUS.get(exc.code, 422)
+        return _new_page(request, db, user, values, status=status, error=_err(exc.code))
     return see_other(request_url(created.id, "?done=created"))
 
 

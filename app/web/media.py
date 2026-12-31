@@ -5,14 +5,9 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
 from app.core.config import get_settings
-from app.services.storage import KEY_RE, LocalDiskStorage
+from app.services.storage import KEY_RE, LocalDiskStorage, cache_control
 
 router = APIRouter(include_in_schema=False)
-
-HEADERS = {
-    "Cache-Control": "public, max-age=31536000, immutable",
-    "X-Content-Type-Options": "nosniff",
-}
 
 
 @router.get("/media/{key:path}", name="media")
@@ -26,4 +21,5 @@ def media(key: str) -> FileResponse:
         raise HTTPException(status_code=404) from None
     if not path.is_file():
         raise HTTPException(status_code=404)
-    return FileResponse(path, media_type="image/webp", headers=HEADERS)
+    headers = {"Cache-Control": cache_control(key), "X-Content-Type-Options": "nosniff"}
+    return FileResponse(path, media_type="image/webp", headers=headers)

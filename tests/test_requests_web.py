@@ -28,6 +28,9 @@ from app.services.images import MAX_UPLOAD_BYTES
 from app.services.storage import get_storage
 from tests.support import csrf_token, make_user, sign_in
 
+# A session cookie: the body cap is big only for signed-in requests (A4).
+SIGNED_IN = {"mc_session": "x"}
+
 pytestmark = pytest.mark.usefixtures("clean_auth")
 
 ADDRESS = "ул. Секретная 42, кв. 7"
@@ -654,19 +657,19 @@ def test_lifecycle_by_someone_else_is_404(client: TestClient, action: str) -> No
 
 def test_request_photo_path_has_a_four_file_cap() -> None:
     assert REQUEST_UPLOAD_REQUEST_CAP == 4 * MAX_UPLOAD_BYTES + 64 * 1024
-    assert request_cap("/requests/12/photos") == REQUEST_UPLOAD_REQUEST_CAP
-    assert request_cap("/requests/12/photos/") == DEFAULT_CAP
-    assert request_cap("/requests/abc/photos") == DEFAULT_CAP
-    assert request_cap("/requests/12/photos/3/delete") == DEFAULT_CAP
-    assert request_cap("/requests/new") == DEFAULT_CAP
-    assert request_cap("/requests/12/edit") == DEFAULT_CAP
-    assert request_cap("/master/avatar") == UPLOAD_REQUEST_CAP
+    assert request_cap("/requests/12/photos", SIGNED_IN) == REQUEST_UPLOAD_REQUEST_CAP
+    assert request_cap("/requests/12/photos/", SIGNED_IN) == DEFAULT_CAP
+    assert request_cap("/requests/abc/photos", SIGNED_IN) == DEFAULT_CAP
+    assert request_cap("/requests/12/photos/3/delete", SIGNED_IN) == DEFAULT_CAP
+    assert request_cap("/requests/new", SIGNED_IN) == DEFAULT_CAP
+    assert request_cap("/requests/12/edit", SIGNED_IN) == DEFAULT_CAP
+    assert request_cap("/master/avatar", SIGNED_IN) == UPLOAD_REQUEST_CAP
 
 
 def test_request_photo_cap_is_default_when_uploads_are_off(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.setenv("UPLOADS_ENABLED", "false")
     get_settings.cache_clear()
-    assert request_cap("/requests/12/photos") == DEFAULT_CAP
+    assert request_cap("/requests/12/photos", SIGNED_IN) == DEFAULT_CAP
 
 
 def test_oversized_request_photo_body_is_413(client: TestClient) -> None:
@@ -775,3 +778,44 @@ def test_created_at_is_shown_in_local_time(client: TestClient) -> None:
     _update(rid, created_at=datetime(2026, 1, 1, 20, 0, tzinfo=UTC))
     assert "02.01.2026" in client.get(f"/requests/{rid}").text
     assert "02.01.2026" in client.get("/requests/mine").text
+
+
+# --- creation limits (audit week 12 A2) -------------------------------------------------------
+
+
+def test_sixth_request_in_a_day_is_a_friendly_429_and_queues_nothing(client: TestClient) -> None:
+    from app.models import Job
+    from app.services.requests import DAILY_LIMIT
+
+    _signed_in(client)
+    for _ in range(DAILY_LIMIT):
+        _create(client)
+    r = _post(client, "/requests/new", _form(description="Шестая заявка за сегодня, очень нужно"))
+    assert r.status_code == 429
+    assert 'role="alert"' in r.text and "Попробуйте завтра" in r.text
+    assert "Шестая заявка" in r.text  # what was typed is kept
+    with get_sessionmaker()() as db:
+        assert len(db.scalars(select(JobRequest)).all()) == DAILY_LIMIT
+        kinds = [j.kind for j in db.scalars(select(Job))]
+        assert kinds.count("new_request") == DAILY_LIMIT
+    # Another client is not affected (the test client's address allows 10 a day).
+    assert _post(_other(client), "/requests/new", _form()).status_code == 303
+
+
+def test_the_address_limit_has_its_own_text(client: TestClient) -> None:
+    """M1: a client with no requests today, refused by the shared address limit, is not told
+    about the per-account limit."""
+    from app.services import rate_limit
+    from app.services.requests import IP_DAILY_LIMIT, LIMIT_WINDOW
+
+    with get_sessionmaker()() as db:
+        for _ in range(IP_DAILY_LIMIT):
+            rate_limit.allow(
+                db, "request_create_ip", "testclient", limit=IP_DAILY_LIMIT, window=LIMIT_WINDOW
+            )
+        db.commit()
+    _signed_in(client)
+    r = _post(client, "/requests/new", _form())
+    assert r.status_code == 429
+    assert "с этого адреса" in r.text
+    assert "с одного аккаунта" not in r.text

@@ -14,6 +14,7 @@ R-026 #13 (spec): blocking a master or hiding their profile does not change `res
 of open requests; the client's list already leaves such responders out.
 """
 
+from datetime import timedelta
 from typing import Any, Literal
 
 from sqlalchemy import Select, func, or_, select
@@ -52,7 +53,7 @@ from app.schemas.admin import (
     UserPage,
     UserRow,
 )
-from app.services import auth, cache, masters, reviews
+from app.services import auth, cache, chat, file_cleanup, jobs, masters, rate_limit, reviews
 from app.services.search_index import refresh_search, refresh_search_for_user
 from app.services.storage import new_key
 
@@ -175,6 +176,38 @@ def hide_profile(
     return profile
 
 
+# Audit week 12 A6: a guest's "Remove my data" and any account's `wrong_number` complaint hide an
+# unclaimed profile at once (R-016). Past this many automatic hides a day, site-wide, new ones
+# wait for an admin instead (the request or complaint is still stored and alerted), so a script
+# cannot wipe the imported catalogue in one night.
+AUTO_HIDE_DAILY_CAP = 20
+AUTO_HIDE_WINDOW = timedelta(days=1)
+
+
+def auto_hide_profile(db: Session, profile_id: int, note: str, *, action: str) -> bool:
+    """The system hides a profile on its own (`action` names why), within the daily cap.
+
+    True if this call hid it. An already hidden profile is left as it is and uses none of the
+    cap. Over the cap nothing is hidden and the admins get one alert a day saying so. The
+    caller holds the import lock and the profile row (complaints and removal requests do)."""
+    profile = _locked(db, MasterProfile, profile_id)
+    if profile.hidden_at is not None:
+        return False
+    if not rate_limit.allow(
+        db, "auto_hide", "site", limit=AUTO_HIDE_DAILY_CAP, window=AUTO_HIDE_WINDOW
+    ):
+        day = utcnow().date().isoformat()
+        jobs.enqueue(
+            db,
+            "admin_alert",
+            {"auto_hide_cap_day": day},
+            dedupe_key=f"admin_alert:auto_hide_cap:{day}",
+        )
+        return False
+    hide_profile(db, None, profile.id, note, action=action)
+    return True
+
+
 def unhide_profile(
     db: Session, admin: User, profile_id: int, note: str | None = None
 ) -> MasterProfile:
@@ -243,13 +276,18 @@ def unhide_review(db: Session, admin: User, review_id: int, note: str | None = N
 
 
 def hide_message(db: Session, admin: User, message_id: int, note: str | None = None) -> ChatMessage:
-    """Both sides then see "Сообщение скрыто модератором"; the content and files are kept."""
+    """Both sides then see "Сообщение скрыто модератором". The text is kept (the moderation
+    record); a photo message's files are deleted after the commit (audit week 12 A3: the bucket
+    is public, so a hidden photo must not stay at its URL). Unhiding brings the message back
+    without its photos."""
     note = clean_note(note)
     message = _locked(db, ChatMessage, message_id)
     if message.hidden_at is not None:
         raise ModerationError("stale")
     message.hidden_at = utcnow()
     db.flush()
+    if message.photo_keys:
+        file_cleanup.delete_after_commit(db, "chat photo", chat.photo_files(message))
     log(db, admin, "hide_message", "chat_message", message.id, note, public=False)
     return message
 
