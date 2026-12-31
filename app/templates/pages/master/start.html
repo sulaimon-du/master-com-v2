@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% import "partials/icons.html" as ic %}
+{% block content %}
+{# The entrance for masters (R-042): what they get, three steps, one way in. #}
+<section class="mx-auto grid w-full max-w-md grid-cols-1 gap-6 lg:max-w-none lg:grid-cols-2 lg:items-center lg:gap-14">
+  <img src="{{ '/static/img/masters.webp' | versioned }}" alt="" width="900" height="545" class="aspect-[3/2] w-full rounded-card bg-surface-2 object-cover lg:aspect-[5/6] lg:order-last">
+  <div class="grid grid-cols-1 gap-6">
+    <div class="grid gap-3">
+      <h1>{{ t('for_masters.title') }}</h1>
+      <p class="text-muted md:text-lg">{{ t('for_masters.lead') }}</p>
+    </div>
+    <ol class="grid gap-4">
+      {% for n in (1, 2, 3) %}
+      <li class="flex gap-3"><span class="display w-6 shrink-0 text-[1.75rem] leading-5 lining-nums" aria-hidden="true">{{ n }}</span>
+        <p><strong class="font-semibold">{{ t('for_masters.step' ~ n ~ '_title') }}.</strong> {{ t('for_masters.step' ~ n ~ '_text') }}</p></li>
+      {% endfor %}
+    </ol>
+    <div class="grid gap-3 lg:max-w-sm">
+      {% if user %}
+      <a class="btn btn-accent no-underline" href="{{ wizard }}">{{ t('for_masters.create') }}</a>
+      {% else %}
+      {% if telegram_enabled %}
+      <a class="btn btn-accent no-underline" href="{{ telegram_signin_url }}">{{ ic.icon('telegram', 'size-5') }}{{ t('for_masters.telegram') }}</a>
+      {% endif %}
+      <a class="btn {{ 'btn-secondary' if telegram_enabled else 'btn-accent' }} no-underline" href="{{ url_for('register_page').path }}?next={{ wizard }}">{{ t('for_masters.email') }}</a>
+      <p class="text-sm text-muted">{{ t('for_masters.have_account') }} <a class="link" href="{{ url_for('signin_page').path }}?next={{ wizard }}">{{ t('nav.signin') }}</a></p>
+      {% endif %}
+    </div>
+    <div class="grid gap-1 border-t border-line pt-4">
+      <h2 class="text-base">{{ t('for_masters.imported_title') }}</h2>
+      <p class="text-sm text-muted">{{ t('for_masters.imported_text', button=t('imported.claim_link')) }}</p>
+      <p><a class="link inline-flex min-h-11 items-center" href="{{ url_for('search_page').path }}">{{ t('for_masters.imported_link') }}</a></p>
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -7,7 +7,7 @@
   else 'feed' if path == '/feed'
   else 'chats' if path == '/chats' or '/chat/' in path
   else 'responses' if path == '/responses/mine'
-  else 'master' if path.startswith('/master/') and not nav_master
+  else 'master' if path.startswith(('/master/', '/for-masters')) and not nav_master
   else 'profile' if path.startswith(('/account', '/signin', '/register', '/master/'))
   else '' %}
 
@@ -31,7 +31,7 @@
       {{ menu_link(url_for('feed').path, 'feed', t('nav.feed')) }}
       {{ menu_link(url_for('responses_mine').path, 'responses', t('nav.responses')) }}
       {% else %}
-      {{ menu_link(url_for('master_basics').path, 'master', t('nav.for_masters')) }}
+      {{ menu_link(url_for('for_masters').path, 'master', t('nav.for_masters')) }}
       {% endif %}
     </nav>
     <div class="ms-auto flex items-center gap-x-1 md:gap-x-3 lg:gap-x-4">

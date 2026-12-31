@@ -73,3 +73,7 @@ These ten photos are part of the site (`app/static/categories/<direction slug>.w
 ## The sign-in page (R-040)
 
 `app/static/img/signin.webp` is a crop of [Blue white kitchen interior (Unsplash).jpg](https://commons.wikimedia.org/wiki/File:Blue_white_kitchen_interior_(Unsplash).jpg), NeONBRAND neonbrand, CC0. It stays after the demo accounts are removed.
+
+## The page for masters (R-042)
+
+`app/static/img/masters.webp` is a crop of [12. Roof and Porch Construction. (d29dbcf9-302d-4aea-b877-1f8c8a33f339).jpg](https://commons.wikimedia.org/wiki/File:12._Roof_and_Porch_Construction._(d29dbcf9-302d-4aea-b877-1f8c8a33f339).jpg), NPS photo, public domain. It stays after the demo accounts are removed.

@@ -26,13 +26,13 @@ from app.schemas.master import (
     ServiceInput,
     ServiceValues,
 )
-from app.services import auth, master_forms, masters, price_list
+from app.services import auth, master_forms, masters, price_list, seo
 from app.services.images import ImageError, process_avatar, read_limited
 from app.services.masters import MasterError
 from app.services.price_list import PriceListError
 from app.services.storage import StorageError, get_storage, new_key
 from app.web._common import RequestId, parse_amount
-from app.web.auth import _attach_session, notice_page
+from app.web.auth import _attach_session, notice_page, remember_next
 from app.web.cookies import SESSION, cookie_name
 from app.web.csrf import CSRFProtected
 from app.web.deps import current_lang, current_user
@@ -150,6 +150,22 @@ def _step_page(
 ) -> HTMLResponse:
     template = "pages/master/edit.html" if next_ == "edit" else STEP_TEMPLATES[step]
     return _page(request, db, user, master, template, next_=next_, section=step, **kwargs)  # type: ignore[arg-type]
+
+
+# --- the entrance -----------------------------------------------------------------------------
+
+
+@router.get(seo.FOR_MASTERS, name="for_masters")
+def for_masters(request: Request, db: DbSession, user: CurrentUser) -> Response:
+    """What a profile gives and one way in (R-042). Someone with a profile goes to it."""
+    if user is not None and masters.master_for_user(db, user) is not None:
+        return RedirectResponse("/master/edit", status_code=303)
+    wizard = "/master/onboarding/basics"
+    meta = seo.for_masters_meta(current_lang(request))
+    page = render(request, "pages/master/start.html", user=user, meta=meta, wizard=wizard)
+    if user is None:
+        remember_next(request, page, wizard)  # the Telegram button leaves without an address
+    return page
 
 
 # --- step 1: basics ---------------------------------------------------------------------------
