@@ -1,0 +1,13 @@
+{# A master's contacts, each with its icon. Only for those who may see them: callers check that. #}
+{% import "partials/icons.html" as ic %}
+{% macro row(href, icon, text, out=true) -%}
+<li><a class="back-link max-w-full underline" href="{{ href }}"{% if out %} rel="noopener nofollow"{% endif %}>{{ ic.icon(icon, 'size-5') }}<span class="min-w-0 wrap-anywhere">{{ text }}</span></a></li>
+{%- endmacro %}
+{% macro contacts(c) -%}
+<ul>
+  {% if c.phone %}{{ row('tel:' ~ c.phone, 'phone', c.phone, out=false) }}{% endif %}
+  {% if c.telegram %}{{ row('https://t.me/' ~ c.telegram, 'telegram', 'Telegram: @' ~ c.telegram) }}{% endif %}
+  {% if c.whatsapp %}{{ row('https://wa.me/' ~ (c.whatsapp | replace('+', '')), 'whatsapp', 'WhatsApp: ' ~ c.whatsapp) }}{% endif %}
+  {% if c.instagram %}{{ row('https://instagram.com/' ~ c.instagram, 'instagram', 'Instagram: @' ~ c.instagram) }}{% endif %}
+</ul>
+{%- endmacro %}

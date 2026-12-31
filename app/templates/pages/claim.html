@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "partials/icons.html" as ic %}
 {% import "partials/portfolio_forms.html" as pf with context %}
 {% block title %}{{ t('claim.title') }} · {{ app_name }}{% endblock %}
 {% block meta %}<meta name="robots" content="noindex, nofollow">{% endblock %}
@@ -11,10 +12,10 @@
   <p><a class="link" href="/">{{ t('report.to_site') }}</a></p>
   {% elif state == 'approved' %}
   <div class="card grid gap-3" id="claim-approved">
-    <p class="notice" role="status">{{ t('claim.approved') }}</p>
+    <p class="notice notice-ok" role="status">{{ t('claim.approved') }}</p>
     <p>{{ t('claim.calls', n=call_count|string) }}</p>
     <p class="text-sm text-muted">{{ t('claim.approved_hint') }}</p>
-    <p><a class="btn btn-primary no-underline" href="/master/edit">{{ t('claim.edit') }}</a></p>
+    <p><a class="btn btn-primary no-underline" href="/master/edit">{{ ic.icon('edit', 'size-5') }}{{ t('claim.edit') }}</a></p>
   </div>
   {% elif state == 'pending' %}
   <p class="notice" role="status" id="claim-pending">{{ t('claim.pending') }}</p>
@@ -22,14 +23,14 @@
   <p class="text-muted">{{ t('claim.intro') }}</p>
   {% if state == 'need_phone' %}
   <div class="card grid gap-3" id="claim-need-phone">
-    <p class="notice">{{ t('claim.need_phone') }}</p>
+    <p class="notice notice-warning">{{ t('claim.need_phone') }}</p>
     {% if telegram_enabled and not user.telegram_linked %}
     <form method="post" action="{{ url_for('telegram_link').path }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn btn-secondary" type="submit">{{ t('account.telegram_link') }}</button>
+      <button class="btn btn-secondary" type="submit">{{ ic.icon('telegram', 'size-5') }}{{ t('account.telegram_link') }}</button>
     </form>
     {% elif telegram_enabled %}
-    <a class="btn btn-secondary no-underline" href="{{ telegram_phone_url }}">{{ t('account.phone_verify') }}</a>
+    <a class="btn btn-secondary no-underline" href="{{ telegram_phone_url }}">{{ ic.icon('phone', 'size-5') }}{{ t('account.phone_verify') }}</a>
     {% else %}
     <p class="text-sm text-muted">{{ t('account.telegram_unavailable') }}</p>
     {% endif %}
@@ -44,9 +45,9 @@
   </form>
   {% endif %}
   {% endif %}
-  <p class="text-sm text-muted"><a class="link" href="{{ url_for('privacy_page_tg' if lang == 'tg' else 'privacy_page').path }}">{{ t('claim.privacy') }}</a></p>
+  <p class="text-sm text-muted"><a class="back-link" href="{{ url_for('privacy_page_tg' if lang == 'tg' else 'privacy_page').path }}">{{ ic.icon('privacy', 'size-5') }}{{ t('claim.privacy') }}</a></p>
   {% if state != 'refused' %}
-  <p><a class="link" href="{{ url_for('master_profile', slug=slug).path }}">{{ t('claim.back') }}</a></p>
+  {{ ic.back(url_for('master_profile', slug=slug).path, t('claim.back')) }}
   {% endif %}
 </section>
 {% endblock %}

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "partials/icons.html" as ic %}
 {% block title %}{{ t('telegram.linked_title') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <section class="mx-auto grid max-w-md gap-6">
@@ -7,11 +8,11 @@
   <p class="text-muted">{{ t('telegram.linked_done') }}</p>
   {% else %}
   <p class="text-muted">{{ t('telegram.linked_phone_next') }}</p>
-  {% if telegram_phone_url %}<p><a class="btn btn-primary no-underline" href="{{ telegram_phone_url }}">{{ t('account.phone_verify') }}</a></p>{% endif %}
+  {% if telegram_phone_url %}<p><a class="btn btn-primary no-underline" href="{{ telegram_phone_url }}">{{ ic.icon('phone', 'size-5') }}{{ t('account.phone_verify') }}</a></p>{% endif %}
   {% endif %}
   {% if continue_url %}
   <p><a class="btn btn-secondary no-underline" href="{{ continue_url }}">{{ t('telegram.linked_continue') }}</a></p>
   {% endif %}
-  <p><a href="/account">{{ t('nav.account') }}</a></p>
+  {{ ic.back('/account', t('nav.account')) }}
 </section>
 {% endblock %}

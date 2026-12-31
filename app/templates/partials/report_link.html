@@ -1,5 +1,6 @@
 {# A small "Report" link to the complaint form of one target (guests are sent to sign in).
    Never shown on the viewer's own content: callers check that. #}
-{% macro report_link(target_type, target_id) -%}
-<a class="link text-sm" href="/report/{{ target_type }}/{{ target_id }}">{{ t('report.link') }}</a>
+{% import "partials/icons.html" as ic %}
+{% macro report_link(target_type, target_id, small=false) -%}
+<a class="back-link text-muted {{ 'text-xs' if small else 'text-sm' }}" href="/report/{{ target_type }}/{{ target_id }}">{{ ic.icon('report', 'size-4' if small else 'size-5') }}{{ t('report.link') }}</a>
 {%- endmacro %}

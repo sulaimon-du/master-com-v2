@@ -1,5 +1,6 @@
 {#- The offline page (week 11 PWA): the service worker shows it when a page cannot load. Static
     only: no user, no CSRF token, no personal data. Both languages, since the SW keeps one copy. -#}
+{% import "partials/icons.html" as ic %}
 <!doctype html>
 <html lang="ru">
 <head>
@@ -20,6 +21,7 @@
   <main id="main" class="mx-auto grid max-w-2xl gap-8 px-4 py-8">
     {%- for code, t in texts %}
     <section lang="{{ code }}" class="grid gap-3">
+      {{ ic.icon('offline', 'size-10') }}
       <h1 class="text-4xl">{{ t('offline.title') }}</h1>
       <p class="text-muted">{{ t('offline.text') }}</p>
       {#- An empty href reloads the address the visitor was opening. #}

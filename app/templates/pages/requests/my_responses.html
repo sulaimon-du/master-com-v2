@@ -1,13 +1,14 @@
 {% extends "base.html" %}
+{% import "partials/icons.html" as ic %}
 {% import "partials/request_facts.html" as rq with context %}
 {% block title %}{{ t('responses.mine_title') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <section class="mx-auto grid max-w-3xl gap-6">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h1 class="text-4xl">{{ t('responses.mine_title') }}</h1>
-    <a class="btn btn-secondary no-underline" href="{{ url_for('feed').path }}">{{ t('feed.title') }}</a>
+    <a class="btn btn-secondary no-underline" href="{{ url_for('feed').path }}">{{ ic.icon('feed', 'size-5') }}{{ t('feed.title') }}</a>
   </div>
-  {% if done %}<p role="status" class="notice">{{ t(request_keys.done[done]) }}</p>{% endif %}
+  {% if done %}<p role="status" class="notice notice-ok">{{ t(request_keys.done[done]) }}</p>{% endif %}
   {% if cards %}
   <ul class="grid gap-3">
     {% for c in cards %}
@@ -19,10 +20,10 @@
           <strong>{{ t('feed.unavailable_title') }}</strong>
           {% else %}
           <strong>{{ c.specialties | join(', ') }}</strong>
-          <span class="text-sm text-muted">{{ c.place }}</span>
+          <span class="icon-line text-sm text-muted">{{ ic.icon('pin', 'size-5') }}<span>{{ c.place }}</span></span>
           {% endif %}
-          <span class="text-sm"><span class="pill">{{ t(request_keys.master_status[c.status]) }}</span> {{ t('responses.responded_at', date=c.responded_at|local_date) }}</span>
-          {% if c.price_amount is not none %}<span class="text-sm">{{ t('feed.price') }}: {{ rq.money(c.price_amount, c.price_unit) }}</span>{% endif %}
+          <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"><span class="pill">{{ ic.icon(request_keys.status_icon[c.status], 'size-4') }}{{ t(request_keys.master_status[c.status]) }}</span> {{ t('responses.responded_at', date=c.responded_at|local_date) }}</span>
+          {% if c.price_amount is not none %}<span class="icon-line text-sm">{{ ic.icon('budget', 'size-5') }}<span>{{ t('feed.price') }}: {{ rq.money(c.price_amount, c.price_unit) }}</span></span>{% endif %}
         </span>
       </a>
     </li>
@@ -42,9 +43,9 @@
         <strong>{{ t('feed.unavailable_title') }}</strong>
         {% else %}
         <strong>{{ w.specialties | join(', ') }}</strong>
-        <span class="text-sm text-muted">{{ w.place }}</span>
+        <span class="icon-line text-sm text-muted">{{ ic.icon('pin', 'size-5') }}<span>{{ w.place }}</span></span>
         {% endif %}
-        <a class="link" href="/requests/{{ w.request_id }}/chat/{{ w.master_id }}">{{ t('chat.open_read_only') }}</a>
+        <a class="back-link" href="/requests/{{ w.request_id }}/chat/{{ w.master_id }}">{{ ic.icon('chats', 'size-5') }}{{ t('chat.open_read_only') }}</a>
       </li>
       {% endfor %}
     </ul>

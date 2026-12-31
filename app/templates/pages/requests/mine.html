@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% import "partials/icons.html" as ic %}
 {% block title %}{{ t('requests.mine_title') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <section class="mx-auto grid max-w-3xl gap-6">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h1 class="text-4xl">{{ t('requests.mine_title') }}</h1>
-    <a class="btn btn-primary no-underline" href="{{ url_for('request_new').path }}">{{ t('requests.new_title') }}</a>
+    <a class="btn btn-primary no-underline" href="{{ url_for('request_new').path }}">{{ ic.icon('plus', 'size-5') }}{{ t('requests.new_title') }}</a>
   </div>
   {% if cards %}
   <ul class="grid gap-3">
@@ -14,8 +15,8 @@
         {% if c.thumb_url %}<img src="{{ c.thumb_url }}" alt="" width="64" height="64" loading="lazy" class="size-16 shrink-0 rounded-lg object-cover">{% endif %}
         <span class="grid gap-1">
           <strong>{{ c.specialties | join(', ') }}</strong>
-          <span class="text-sm text-muted">{{ c.place }} · {{ c.created_at|local_date }}</span>
-          <span class="text-sm"><span class="pill">{{ t(request_keys.status[c.status]) }}</span> {{ t('requests.responses', n=c.responses_count) }}</span>
+          <span class="icon-line text-sm text-muted">{{ ic.icon('pin', 'size-5') }}<span>{{ c.place }} · {{ c.created_at|local_date }}</span></span>
+          <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"><span class="pill">{{ ic.icon(request_keys.status_icon[c.status], 'size-4') }}{{ t(request_keys.status[c.status]) }}</span> {{ t('requests.responses', n=c.responses_count) }}</span>
         </span>
       </a>
     </li>

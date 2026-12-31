@@ -1,6 +1,7 @@
 {# Chat messages as list items, oldest first: the page renders them, the polling fragment and an
    HTMX send append them to #chat-messages. `base` is the thread's URL. Photos go through the
    access-checked photo route, never a storage URL. #}
+{% import "partials/icons.html" as ic %}
 {% import "partials/report_link.html" as rl with context %}
 {% for m in messages %}
 <li data-message-id="{{ m.id }}" class="grid gap-1 {{ 'justify-items-end' if m.mine else 'justify-items-start' }}">
@@ -18,12 +19,12 @@
       {% endfor %}
     </ul>
     {% elif m.kind == 'address' %}
-    <p class="text-sm font-semibold">{{ t('chat.address_label') }}</p>
+    <p class="icon-line text-sm font-semibold">{{ ic.icon('pin', 'size-5') }}{{ t('chat.address_label') }}</p>
     <p class="whitespace-pre-line break-words">{{ m.text }}</p>
     {% else %}
     <p class="whitespace-pre-line break-words">{{ m.text }}</p>
     {% endif %}
   </div>
-  {% if not m.mine and not m.hidden %}<p>{{ rl.report_link('chat_message', m.id) }}</p>{% endif %}
+  {% if not m.mine and not m.hidden %}<p class="-mt-1">{{ rl.report_link('chat_message', m.id, small=true) }}</p>{% endif %}
 </li>
 {% endfor %}

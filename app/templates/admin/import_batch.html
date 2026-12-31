@@ -10,7 +10,7 @@
     <li class="pill">{% set key = 'admin.import.row.' ~ status %}{{ t(key) }}: {{ view.counts.get(status, 0) }}</li>
     {% endfor %}
   </ul>
-  {% if view.status == 'confirmed' %}<p class="notice" role="status">{{ t('admin.import.created', n=view.created|string) }}</p>{% endif %}
+  {% if view.status == 'confirmed' %}<p class="notice notice-ok" role="status">{{ t('admin.import.created', n=view.created|string) }}</p>{% endif %}
   {% if view.status == 'preview' %}
   <div class="flex flex-wrap gap-2">
     <form method="post" action="{{ url_for('admin_import_confirm', batch_id=view.id).path }}">

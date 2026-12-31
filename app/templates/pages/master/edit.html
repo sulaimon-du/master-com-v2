@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% import "partials/icons.html" as ic %}
 {% import "partials/master_forms.html" as mf with context %}
 {% block title %}{{ t('master.edit_title') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <section class="mx-auto grid max-w-2xl gap-6">
   <h1 class="text-4xl">{{ t('master.edit_title') }}</h1>
-  {% if saved %}<p role="status" class="notice">{{ t('master.saved') }}</p>{% endif %}
+  {% if saved %}<p role="status" class="notice notice-ok">{{ t('master.saved') }}</p>{% endif %}
   <div class="card grid gap-2">
     <p>{{ t('master.status_published') if state.published else t('master.status_draft') }}</p>
     {% if state.missing %}
@@ -13,8 +14,8 @@
       {% for m in state.missing %}<li>{{ t(m) }}</li>{% endfor %}
     </ul>
     {% endif %}
-    <p><a class="link" href="/m/{{ state.slug }}">{{ t('master.view_public') }}</a></p>
-    <p><a class="link" href="{{ url_for('portfolio_page').path }}">{{ t('portfolio.manage') }}</a></p>
+    <p><a class="back-link" href="/m/{{ state.slug }}">{{ ic.icon('eye', 'size-5') }}{{ t('master.view_public') }}</a></p>
+    <p><a class="back-link" href="{{ url_for('portfolio_page').path }}">{{ ic.icon('photos', 'size-5') }}{{ t('portfolio.manage') }}</a></p>
   </div>
   {{ mf.avatar() }}
   {{ mf.basics_form(show_bio=true) }}

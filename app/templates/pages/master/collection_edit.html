@@ -1,19 +1,20 @@
 {% extends "base.html" %}
+{% import "partials/icons.html" as ic %}
 {% import "partials/portfolio_forms.html" as pf with context %}
 {% block title %}{{ collection.title }} · {{ app_name }}{% endblock %}
 {% block content %}
 <section class="mx-auto grid max-w-3xl gap-6">
-  <p><a class="link" href="{{ url_for('portfolio_page').path }}">{{ t('portfolio.back') }}</a></p>
+  {{ ic.back(url_for('portfolio_page').path, t('portfolio.back')) }}
   <h1 class="text-4xl">{{ collection.title }}</h1>
-  {% if saved %}<p role="status" class="notice">{{ t('master.saved') }}</p>{% endif %}
+  {% if saved %}<p role="status" class="notice notice-ok">{{ t('master.saved') }}</p>{% endif %}
   {{ pf.error_notice(error) }}
   {{ pf.file_errors_list(file_errors) }}
   {% if undo_id %}
-  <div class="notice flex flex-wrap items-center gap-3">
+  <div class="notice notice-ok flex flex-wrap items-center gap-3">
     <span role="status">{{ t('portfolio.deleted') }}</span>
     <form method="post" action="/master/portfolio/photos/{{ undo_id }}/undo">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn btn-secondary" type="submit">{{ t('portfolio.undo') }}</button>
+      <button class="btn btn-secondary" type="submit">{{ ic.icon('undo', 'size-5') }}{{ t('portfolio.undo') }}</button>
     </form>
   </div>
   {% endif %}
@@ -31,7 +32,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <h2 class="text-xl">{{ t('portfolio.upload_title') }}</h2>
     {{ pf.files_input() }}
-    <button class="btn btn-primary" type="submit">{{ t('portfolio.upload_button') }}</button>
+    <button class="btn btn-primary" type="submit">{{ ic.icon('add-photo', 'size-5') }}{{ t('portfolio.upload_button') }}</button>
   </form>
   {% endif %}
 
@@ -55,7 +56,7 @@
     <form method="post" action="{{ url_for('portfolio_hide', collection_id=collection.id).path }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="hidden" value="{{ '0' if collection.hidden else '1' }}">
-      <button class="btn btn-secondary" type="submit">{{ t('portfolio.show') if collection.hidden else t('portfolio.hide') }}</button>
+      <button class="btn btn-secondary" type="submit">{{ ic.icon('eye' if collection.hidden else 'eye-off', 'size-5') }}{{ t('portfolio.show') if collection.hidden else t('portfolio.hide') }}</button>
     </form>
   </div>
 </section>

@@ -47,6 +47,18 @@ templates.env.globals["request_keys"] = {
     "timing": {k: f"requests.timing.{k}" for k in TIMINGS},
     "done": {d: f"requests.done.{d}" for d in REQUEST_DONE_CODES},
     "master_status": {s: f"feed.status.{s}" for s in MASTER_STATUSES},
+    # Icons (R-039), for the statuses of the client's side and of the master's.
+    "status_icon": {
+        "open": "requests",
+        "master_chosen": "chosen",
+        "chosen": "chosen",
+        "completed": "done",
+        "closed": "closed",
+        "cancelled": "close",
+        "other_chosen": "closed",
+        "unavailable": "unavailable",
+    },
+    "timing_icon": {"urgent": "urgent-bold", "date": "calendar", "flexible": "anytime"},
 }
 
 

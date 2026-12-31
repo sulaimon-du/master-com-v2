@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "partials/icons.html" as ic %}
 {% import "partials/request_facts.html" as rq with context %}
 {% import "partials/portfolio_forms.html" as pf with context %}
 {% import "partials/report_link.html" as rl with context %}
@@ -7,15 +8,15 @@
 {# A request as a master sees it (spec D4): never the address; the client's name and phone
    only for the chosen master. #}
 <section class="mx-auto grid max-w-3xl gap-6">
-  <p><a class="link" href="{{ url_for('responses_mine').path if view.responded else url_for('feed').path }}">{{ t('responses.mine_title') if view.responded else t('feed.title') }}</a></p>
+  {{ ic.back(url_for('responses_mine').path if view.responded else url_for('feed').path, t('responses.mine_title') if view.responded else t('feed.title')) }}
   <h1 class="text-4xl">{{ view.specialties | join(', ') }}</h1>
-  {% if done %}<p role="status" class="notice">{{ t(request_keys.done[done]) }}</p>{% endif %}
+  {% if done %}<p role="status" class="notice notice-ok">{{ t(request_keys.done[done]) }}</p>{% endif %}
   {{ pf.error_notice(error) }}
 
   <div class="card grid gap-2">
-    {% if view.responded %}<p><span class="pill">{{ t(request_keys.master_status[view.status]) }}</span>
+    {% if view.responded %}<p><span class="pill">{{ ic.icon(request_keys.status_icon[view.status], 'size-4') }}{{ t(request_keys.master_status[view.status]) }}</span>
       {% if view.request_status == 'completed' %}<span class="text-sm text-muted">{{ t(request_keys.status.completed) }}</span>{% endif %}</p>{% endif %}
-    <p class="text-sm text-muted">{{ view.place }} · {{ view.created_at|local_date }}</p>
+    <p class="icon-line text-sm text-muted">{{ ic.icon('pin', 'size-5') }}<span>{{ view.place }} · {{ view.created_at|local_date }}</span></p>
     <p class="whitespace-pre-line">{{ view.description }}</p>
     {{ rq.facts(view) }}
     <p class="text-sm text-muted">{{ t('feed.no_address') }}</p>
@@ -33,17 +34,17 @@
   <section class="card grid gap-2" aria-labelledby="contact-title">
     <h2 id="contact-title" class="text-2xl">{{ t('feed.contact_title') }}</h2>
     {% if view.contact.name %}<p><span class="text-muted">{{ t('feed.contact_name') }}:</span> {{ view.contact.name }}</p>{% endif %}
-    <p><span class="text-muted">{{ t('feed.contact_phone') }}:</span> <a href="tel:{{ view.contact.phone }}">{{ view.contact.phone }}</a></p>
+    <p class="icon-line">{{ ic.icon('phone', 'size-5') }}<span><span class="text-muted">{{ t('feed.contact_phone') }}:</span> <a href="tel:{{ view.contact.phone }}">{{ view.contact.phone }}</a></span></p>
   </section>
   {% elif view.responded and view.status == 'open' %}
   <p class="notice">{{ t('feed.contact_later') }}</p>
   {% endif %}
 
   {% if view.responded and view.master_id %}
-  <p><a class="btn btn-primary no-underline" href="/requests/{{ view.id }}/chat/{{ view.master_id }}">{{ t('chat.open_with_client') }}</a></p>
+  <p><a class="btn btn-primary no-underline" href="/requests/{{ view.id }}/chat/{{ view.master_id }}">{{ ic.icon('chats', 'size-5') }}{{ t('chat.open_with_client') }}</a></p>
   {% endif %}
   {% if view.withdrawn_chat_master_id %}
-  <p><a class="btn btn-secondary no-underline" href="/requests/{{ view.id }}/chat/{{ view.withdrawn_chat_master_id }}">{{ t('chat.open_read_only') }}</a></p>
+  <p><a class="btn btn-secondary no-underline" href="/requests/{{ view.id }}/chat/{{ view.withdrawn_chat_master_id }}">{{ ic.icon('chats', 'size-5') }}{{ t('chat.open_read_only') }}</a></p>
   {% endif %}
 
   {% if view.responded %}
@@ -51,12 +52,12 @@
     <h2 id="mine-title" class="text-2xl">{{ t('feed.your_response') }}</h2>
     <p class="text-sm text-muted">{{ t('responses.responded_at', date=view.responded_at|local_date) }}</p>
     {% if view.message %}<p class="whitespace-pre-line">{{ view.message }}</p>{% endif %}
-    {% if view.price_amount is not none %}<p class="text-sm">{{ t('feed.price') }}: {{ rq.money(view.price_amount, view.price_unit) }}</p>{% endif %}
+    {% if view.price_amount is not none %}<p class="icon-line text-sm">{{ ic.icon('budget', 'size-5') }}<span>{{ t('feed.price') }}: {{ rq.money(view.price_amount, view.price_unit) }}</span></p>{% endif %}
     {% if view.can_withdraw %}
     <form method="post" action="/requests/{{ view.id }}/withdraw" class="grid gap-2">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <p class="text-sm text-muted">{{ t('feed.withdraw_hint') }}</p>
-      <button class="btn btn-secondary" type="submit">{{ t('feed.withdraw') }}</button>
+      <button class="btn btn-secondary" type="submit">{{ ic.icon('undo', 'size-5') }}{{ t('feed.withdraw') }}</button>
     </form>
     {% endif %}
   </section>
@@ -89,7 +90,7 @@
           </div>
         </div>
       </fieldset>
-      <button class="btn btn-primary" type="submit">{{ t('feed.respond_submit') }}</button>
+      <button class="btn btn-primary" type="submit">{{ ic.icon('send', 'size-5') }}{{ t('feed.respond_submit') }}</button>
     </form>
   </section>
   {% endif %}

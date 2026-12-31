@@ -1,5 +1,6 @@
 {# The request form fields, shared by "new request" and the edit section. Import with context.
    `values` holds the strings as typed; `options` the choices. Autoescaped; no inline code. #}
+{% import "partials/icons.html" as ic %}
 {% macro fields(values, options, prefix='f') -%}
 <fieldset class="grid gap-2">
   <legend class="text-sm font-semibold">{{ t('requests.specialty') }}</legend>
@@ -73,7 +74,7 @@
     {% for k in ['urgent', 'date', 'flexible'] %}
     <label class="pill inline-flex min-h-11 items-center gap-2">
       <input type="radio" name="timing" value="{{ k }}" {% if values.timing == k %}checked{% endif %}>
-      {{ t(request_keys.timing[k]) }}
+      {{ ic.icon(request_keys.timing_icon[k], 'size-5') }}{{ t(request_keys.timing[k]) }}
     </label>
     {% endfor %}
   </div>

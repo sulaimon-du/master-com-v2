@@ -4,3 +4,8 @@
 {% macro icon(name, size='size-6') -%}
 <svg class="{{ size }} shrink-0" fill="currentColor" aria-hidden="true" focusable="false"><use href="{{ '/static/icons/ui.svg' | versioned }}#{{ name }}"></use></svg>
 {%- endmacro %}
+
+{# A link with its icon: "back" by default. #}
+{% macro back(href, text, name='back') -%}
+<p><a class="back-link" href="{{ href }}">{{ icon(name, 'size-5') }}{{ text }}</a></p>
+{%- endmacro %}

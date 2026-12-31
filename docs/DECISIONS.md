@@ -549,6 +549,16 @@ Fourth of the design PRs.
 6. **The gallery** has arrows, a counter and thumbnails on black. Without a script the photos still scroll and the thumbnails are links.
 7. **The picture of a shared link is the first work**, in full size, then the avatar.
 
+## R-039 The owner's icons over the whole site (2027-01-01; the sheet is the owner's, the places below are Claude's)
+Fifth of the design PRs, by the sheet «Иконки · весь сайт».
+1. **An icon stands for one thing** wherever it appears: account, requests, feed, responses, chat, support, contacts, sign-in, portfolio, reviews, reports, not found, offline. The words stay beside it; an icon alone always has a spoken name.
+2. **Sizes of the sheet:** 24 px in menus and icon buttons, 20 px in buttons, fields and facts, 16 px in chips and status labels. The call button has the filled phone.
+3. **Messages carry a sign**: a tick for what is done, a triangle for what needs attention, an exclamation mark on red for a refusal, "i" for the rest. A failed Google link was yellow like a success; it is red now.
+4. **Links back** are an arrow and words, 44 px high, without the underline.
+5. **"Show the password"** is the eye in the field on sign-in, registration, confirmation and reset. It needs a script and is hidden without one; the field turns back to dots before the form is sent.
+6. **Not used, because the site has nothing for them:** drag, more, expand, loading, sort, small arrow down, language, settings, the bold pin (list in `tests/test_icons.py`).
+7. **Fixed on the way:** the mark of unread chats in the bottom bar was a thin line, not a dot.
+
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); domain `ustoiman.tj` chosen for launch (week 12, not bought yet; one setting, R-031 #10).
 - Visual direction: tentative pick in R-014; final confirmation pending.

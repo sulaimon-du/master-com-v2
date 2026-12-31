@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "partials/icons.html" as ic %}
 {% import "partials/portfolio_forms.html" as pf with context %}
 {% block title %}{{ t(title_key) }} · {{ app_name }}{% endblock %}
 {% block content %}
@@ -22,8 +23,8 @@
       <textarea id="report-text" name="text" rows="4" maxlength="{{ text_max }}" class="input" aria-describedby="report-text-hint">{{ text }}</textarea>
       <p id="report-text-hint" class="text-sm text-muted">{{ t('report.text_hint', max=text_max) }}</p>
     </div>
-    <button class="btn btn-primary" type="submit">{{ t('report.submit') }}</button>
+    <button class="btn btn-primary" type="submit">{{ ic.icon('report', 'size-5') }}{{ t('report.submit') }}</button>
   </form>
-  <p><a class="link" href="{{ target.back_url }}">{{ t('report.back') }}</a></p>
+  {{ ic.back(target.back_url, t('report.back')) }}
 </section>
 {% endblock %}

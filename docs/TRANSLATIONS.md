@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1177 texts, 1081 drafts to check.**
+**1179 texts, 1083 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -497,6 +497,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `forgot.submit` | Отправить ссылку | Пайвандро фиристед | approved |
 | `forgot.text` | Укажите почту. Если аккаунт есть, мы отправим ссылку для нового пароля. | Почтаи худро нависед. Агар ҳисоб бошад, мо пайванди рамзи навро мефиристем. | approved |
 | `forgot.title` | Восстановление пароля | Барқарорсозии рамз | approved |
+| `form.password_show` | Показать пароль | Нишон додани парол | draft |
 | `google.blocked` | Вход в этот аккаунт недоступен. | Воридшавӣ ба ин ҳисоб дастрас нест. | approved |
 | `google.claim_refused_text` | Администратор не подтвердил передачу этого аккаунта. Если почта ваша, восстановите пароль: письмо придёт на этот адрес, и аккаунт станет вашим. | Маъмур супоридани ин ҳисобро тасдиқ накард. Агар почта аз они шумо бошад, рамзро барқарор кунед: мактуб ба ҳамин суроға меояд ва ҳисоб аз они шумо мешавад. | approved |
 | `google.claim_refused_title` | Заявка отклонена | Дархост рад шуд | approved |
@@ -927,6 +928,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.status.master_chosen` | Мастер выбран | Усто интихоб шуд | draft |
 | `requests.status.open` | Открыта | Кушода | draft |
 | `requests.submit` | Опубликовать заявку | Нашри дархост | draft |
+| `requests.their_price` | Цена мастера | Нархи усто | draft |
 | `requests.timing` | Когда нужно | Кай лозим аст | draft |
 | `requests.timing.date` | К дате | То санаи муайян | draft |
 | `requests.timing.flexible` | Не срочно | Фаврӣ нест | draft |
@@ -1113,7 +1115,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `support.answered` | есть ответ | ҷавоб ҳаст | draft |
 | `support.appends_hint` | У вас есть открытый вопрос — сообщение добавится к нему. | Шумо саволи кушода доред — паём ба он илова мешавад. | draft |
 | `support.ask_new` | Задать новый вопрос | Саволи нав додан | draft |
-| `support.back` | ← Все вопросы | ← Ҳамаи саволҳо | draft |
+| `support.back` | Все вопросы | Ҳамаи саволҳо | draft |
 | `support.closed_notice` | Вопрос закрыт: 7 дней не было сообщений. | Савол пӯшида шуд: 7 рӯз паём набуд. | draft |
 | `support.email_hint` | Сюда придёт ответ. Больше мы его ни для чего не используем. | Ҷавоб ба ин ҷо меояд. Мо онро барои чизи дигар истифода намебарем. | draft |
 | `support.email_label` | Ваш email | Email-и шумо | draft |

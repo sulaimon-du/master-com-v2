@@ -6,14 +6,15 @@
 {% import "partials/avatar.html" as av %}
 {% import "partials/icons.html" as ic %}
 {% import "partials/contact_bar.html" as cb with context %}
+{% import "partials/contacts_list.html" as cl %}
 {% block head %}<script src="{{ url_for('static', path='js/share.js').path | versioned }}" defer></script>{% endblock %}
 {% block content %}
 <article class="grid grid-cols-1 gap-5 lg:gap-8">
   {% if notice == 'published' %}
-  <p class="notice" id="notice-published" role="status">{{ t('profile.notice_published') }}</p>
+  <p class="notice notice-ok" id="notice-published" role="status">{{ t('profile.notice_published') }}</p>
   {% endif %}
   {% if missing %}
-  <div class="notice" id="{{ 'notice-incomplete' if notice == 'incomplete' else 'draft-banner' }}" role="status">
+  <div class="notice notice-warning" id="{{ 'notice-incomplete' if notice == 'incomplete' else 'draft-banner' }}" role="status">
     {% if profile.is_draft %}<p class="font-semibold">{{ t('profile.draft') }}</p>{% endif %}
     <p>{{ t('master.missing') }}</p>
     <ul class="list-disc pl-5">
@@ -23,7 +24,7 @@
     </ul>
   </div>
   {% elif profile.is_draft %}
-  <p class="notice" role="status">{{ t('profile.draft') }}</p>
+  <p class="notice notice-warning" role="status">{{ t('profile.draft') }}</p>
   {% endif %}
 
   <header class="relative flex items-start gap-4 lg:items-center">
@@ -32,22 +33,22 @@
       <h1 class="break-words text-[1.875rem]/none lg:text-6xl/none">{{ profile.display_name }}</h1>
       {% if profile.headline %}<p class="break-words">{{ profile.headline }}</p>{% endif %}
       {% if profile.specialties %}<p class="text-xs text-muted lg:text-sm">{{ profile.specialties | map(attribute='name') | join(', ') }}</p>{% endif %}
-      {% if profile.areas %}<p class="text-xs text-muted lg:text-sm">{{ profile.areas | join(', ') }}</p>{% endif %}
+      {% if profile.areas %}<p class="icon-line text-xs text-muted lg:text-sm">{{ ic.icon('pin', 'size-4') }}<span>{{ profile.areas | join(', ') }}</span></p>{% endif %}
       {% if unclaimed %}<p class="text-sm font-semibold">{{ t('profile.unconfirmed') }}</p>
-      {% else %}<p class="text-sm{% if not profile.is_available %} text-muted{% endif %}">{{ t('profile.available') if profile.is_available else t('profile.unavailable') }}</p>{% endif %}
+      {% else %}<p class="icon-line text-sm{% if not profile.is_available %} text-muted{% endif %}">{{ ic.icon('available' if profile.is_available else 'unavailable', 'size-4 mt-0.5') }}{{ t('profile.available') if profile.is_available else t('profile.unavailable') }}</p>{% endif %}
     </div>
     <button type="button" hidden data-share data-url="/m/{{ profile.slug }}" data-copied="{{ t('profile.share_copied') }}" class="-me-2 grid size-11 shrink-0 cursor-pointer place-items-center" aria-label="{{ t('profile.share') }}">{{ ic.icon('share') }}</button>
     <span role="status" class="share-said"></span>
   </header>
 
-  {% macro fact(value, label) %}<div class="flex flex-col-reverse"><dt class="text-xs text-muted">{{ label }}</dt><dd class="text-base/5 font-semibold">{{ value }}</dd></div>{% endmacro %}
+  {% macro fact(value, label, icon) %}<div class="flex flex-col-reverse"><dt class="text-xs text-muted">{{ label }}</dt><dd class="flex items-center justify-center gap-1 text-base/5 font-semibold sm:justify-start">{{ ic.icon(icon, 'size-5') }}{{ value }}</dd></div>{% endmacro %}
   {% set works = profile.collections | length %}
   {% if not unclaimed and (works or profile.completed or profile.phone_verified or profile.experience_years is not none) %}
   <dl id="facts" class="flex flex-wrap justify-between gap-x-6 gap-y-3 text-center sm:justify-start sm:gap-x-10 sm:text-start">
-    {% if profile.experience_years is not none %}{{ fact(t('profile.years', n=profile.experience_years), t('profile.fact_experience')) }}{% endif %}
-    {% if works %}{{ fact(works, t('profile.fact_works', n=works)) }}{% endif %}
-    {% if profile.completed %}{{ fact(profile.completed, t('profile.fact_completed', n=profile.completed)) }}{% endif %}
-    {% if profile.phone_verified %}{{ fact(t('profile.fact_phone_value'), t('profile.fact_phone')) }}{% endif %}
+    {% if profile.experience_years is not none %}{{ fact(t('profile.years', n=profile.experience_years), t('profile.fact_experience'), 'experience') }}{% endif %}
+    {% if works %}{{ fact(works, t('profile.fact_works', n=works), 'works') }}{% endif %}
+    {% if profile.completed %}{{ fact(profile.completed, t('profile.fact_completed', n=profile.completed), 'completed') }}{% endif %}
+    {% if profile.phone_verified %}{{ fact(t('profile.fact_phone_value'), t('profile.fact_phone'), 'verified') }}{% endif %}
   </dl>
   {% endif %}
 
@@ -62,26 +63,21 @@
     {% if unclaimed %}
       {#- R-016: the source phone behind "Позвонить", signed-in visitors only; never in this GET. #}
       {% if user is none %}
-      <p><a class="btn btn-primary no-underline" href="{{ signin_next }}">{{ t('profile.contacts_signin') }}</a></p>
+      <p><a class="btn btn-primary no-underline" href="{{ signin_next }}">{{ ic.icon('phone', 'size-5') }}{{ t('profile.contacts_signin') }}</a></p>
       {% elif revealed_phone or call_limited %}
       {% with phone = revealed_phone, limited = call_limited %}{% include "partials/call_reveal.html" %}{% endwith %}
       {% else %}
       {% set call_url = url_for('imported_call', slug=profile.slug).path %}
       <form id="call-box" method="post" action="{{ call_url }}" hx-post="{{ call_url }}" hx-target="#call-box" hx-swap="outerHTML">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button class="btn btn-primary w-full sm:w-auto" type="submit">{{ t('profile.call') }}</button>
+        <button class="btn btn-primary w-full sm:w-auto" type="submit">{{ ic.icon('phone-on', 'size-5') }}{{ t('profile.call') }}</button>
       </form>
       {% endif %}
       <p class="text-sm text-muted">{{ t('imported.contacts_note') }}</p>
     {% elif c is none %}
-      <p><a class="btn btn-primary no-underline" href="{{ signin_next }}">{{ t('profile.contacts_signin') }}</a></p>
+      <p><a class="btn btn-primary no-underline" href="{{ signin_next }}">{{ ic.icon('phone', 'size-5') }}{{ t('profile.contacts_signin') }}</a></p>
     {% else %}
-      <ul class="grid gap-2">
-        {% if c.phone %}<li><a href="tel:{{ c.phone }}">{{ c.phone }}</a></li>{% endif %}
-        {% if c.telegram %}<li><a href="https://t.me/{{ c.telegram }}" rel="noopener nofollow">Telegram: @{{ c.telegram }}</a></li>{% endif %}
-        {% if c.whatsapp %}<li><a href="https://wa.me/{{ c.whatsapp | replace('+', '') }}" rel="noopener nofollow">WhatsApp: {{ c.whatsapp }}</a></li>{% endif %}
-        {% if c.instagram %}<li><a href="https://instagram.com/{{ c.instagram }}" rel="noopener nofollow">Instagram: @{{ c.instagram }}</a></li>{% endif %}
-      </ul>
+      {{ cl.contacts(c) }}
     {% endif %}
   </section>
 
@@ -126,7 +122,7 @@
     <a class="link" href="{{ url_for('remove_my_data', slug=profile.slug).path }}">{{ t('imported.remove_link') }}</a></p>
   {% endif %}
   {% if user and not is_owner and profile_id is defined %}<p>{{ rl.report_link('master_profile', profile_id) }}</p>{% endif %}
-  {% if is_owner %}<p><a class="btn btn-secondary no-underline" href="/master/edit">{{ t('account.master_edit') }}</a></p>{% endif %}
+  {% if is_owner %}<p><a class="btn btn-secondary no-underline" href="/master/edit">{{ ic.icon('edit', 'size-5') }}{{ t('account.master_edit') }}</a></p>{% endif %}
 </article>
 {% endblock %}
 {% block bottom_bar %}{{ cb.contact_bar(profile, unclaimed, is_owner) }}{% endblock %}
