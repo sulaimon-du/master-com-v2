@@ -166,6 +166,7 @@
   /* A row of chips: one line that scrolls sideways on phones, wrapped on wider screens. */
   .chip-row { display: flex; gap: .5rem; margin-inline: -1rem; padding: 4px 1rem; overflow-x: auto; scrollbar-width: none; }
   .chip:hover { background: var(--mc-surface-2); }
+  .chip:disabled { opacity: .5; cursor: not-allowed; }
   .chip-on, .chip-on:hover { background: var(--color-signal); border-color: var(--color-signal); color: var(--color-on-signal); font-weight: 600; }
   /* "What" and "where" of the search in one frame (partials/search_box.html). */
   .search-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border: 2px solid var(--mc-text); border-radius: var(--radius-card); background: var(--mc-surface); padding: 4px; }

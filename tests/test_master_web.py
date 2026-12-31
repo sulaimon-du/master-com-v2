@@ -1,4 +1,5 @@
 import io
+import re
 from pathlib import Path
 
 import pytest
@@ -327,6 +328,33 @@ def test_trades_can_be_searched_by_their_other_names(client: TestClient, where: 
     assert "кафел" in row.lower()  # a synonym of the catalog
     assert "Выбрано {n} из 10, основных {m} из 3" in page
     assert "style=" not in page.split("<main")[1]
+
+
+def test_a_refused_choice_of_trades_comes_back(client: TestClient) -> None:
+    _signed_in(client)
+    _ready(client)
+    with get_sessionmaker()() as db:
+        ids = [str(i) for i in db.scalars(select(Specialty.id).order_by(Specialty.id).limit(11))]
+    for where in ("", "?next=edit"):
+        r = post(
+            client,
+            f"/master/onboarding/specialties{where}",
+            {"specialty": ids, "primary": ids[:2]},
+        )
+        assert r.status_code == 422 and "Выбрано больше, чем разрешено" in r.text
+        for name, wanted in (("specialty", 11), ("primary", 2)):
+            boxes = re.findall(rf'<input type="checkbox" name="{name}"[^>]*>', r.text)
+            assert sum("checked" in box for box in boxes) == wanted
+
+
+def test_the_phone_section_of_the_editor_stays_in_the_editor(client: TestClient) -> None:
+    _signed_in(client)
+    post(client, "/master/onboarding/basics", BASICS)
+    r = post(client, "/master/onboarding/phone/check?next=edit")
+    assert r.headers["location"] == "/master/edit/phone"  # nothing was saved: it says nothing
+    hub = client.get("/master/edit").text
+    for section in ("phone", "specialties", "area"):  # what is missing leads to its section
+        assert hub.count(f'href="/master/edit/{section}"') == 2, section
 
 
 def test_account_page_entry_button(client: TestClient) -> None:

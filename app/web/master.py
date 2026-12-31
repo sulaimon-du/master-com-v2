@@ -98,6 +98,7 @@ def _page(
     contacts: ContactsValues | None = None,
     avatar_error: str | None = None,
     service: ServiceValues | None = None,
+    posted: tuple[list[int], list[int]] | None = None,
     **extra: object,
 ) -> HTMLResponse:
     """One context for every wizard step and the edit page, so a form renders the same anywhere."""
@@ -122,7 +123,7 @@ def _page(
         basics=values,
         contacts=contacts
         or (master_forms.contacts_values(master) if master is not None else ContactsValues()),
-        categories=master_forms.specialty_options(db, master, lang),
+        categories=master_forms.specialty_options(db, master, lang, posted=posted),
         cities=master_forms.area_options(db, master, lang),
         services=price_list.services_of(db, master.id) if master is not None else [],
         services_max=settings.limit("services"),
@@ -307,7 +308,7 @@ def master_specialties_submit(
         db.rollback()
         return _step_page(
             request, db, user, master, "specialties", next_=next, status=422,
-            error=_error_key(exc.code),
+            error=_error_key(exc.code), posted=(chosen or [], firsts or []),
         )  # fmt: skip
     return _after(next, "services")
 
@@ -478,7 +479,7 @@ def master_phone_check(db: DbSession, user: CurrentUser, next: str = "") -> Resp
         return _to_basics()
     masters.refresh_publication(db, master)
     if next == "edit":
-        return RedirectResponse("/master/edit?saved=1", status_code=303)
+        return RedirectResponse("/master/edit/phone", status_code=303)
     return RedirectResponse("/master/onboarding/phone", status_code=303)
 
 

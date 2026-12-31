@@ -161,7 +161,7 @@
   {% if view.editable %}
   <details id="edit" class="grid gap-3"{% if form_error %} open{% endif %}>
     <summary class="btn btn-secondary w-full sm:w-auto">{{ ic.icon('edit', 'size-5') }}{{ t('requests.edit_title') }}</summary>
-    <form method="post" action="/requests/{{ view.id }}/edit" class="card mt-3 grid gap-5">
+    <form method="post" action="/requests/{{ view.id }}/edit#edit" class="card mt-3 grid gap-5">
       {{ pf.error_notice(form_error) }}
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {{ rf.fields(values, options, 'e') }}

@@ -26,7 +26,7 @@
       {% if state.missing %}
       <p>{{ t('master.missing') }}</p>
       <ul class="list-disc ps-5">
-        {% for m in state.missing %}<li>{{ t(m) }}</li>{% endfor %}
+        {% for m in state.missing %}{% set where = {'master.missing_phone': 'phone', 'master.missing_specialty': 'specialties', 'master.missing_area': 'area'}.get(m) %}<li>{% if where %}<a class="underline underline-offset-2" href="{{ section(where) }}">{{ t(m) }}</a>{% else %}{{ t(m) }}{% endif %}</li>{% endfor %}
       </ul>
       {% endif %}
     </div>

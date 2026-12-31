@@ -12,7 +12,7 @@
     var primaryMax = Number(form.dataset.primaryMax);
     var search = form.querySelector("#trade-search");
     var found = form.querySelector("[data-found]");
-    var none = form.querySelector("[data-none]");
+    var note = form.querySelector("[data-note]");
     var picked = form.querySelector("[data-picked]");
     var list = form.querySelector("[data-picked-list]");
     var count = form.querySelector("[data-count]");
@@ -21,6 +21,7 @@
       row.querySelector("[data-primary-box]").hidden = true; // marked among the chosen instead
       return {
         name: row.dataset.name,
+        title: plain(row.dataset.name),
         words: plain(row.dataset.words),
         on: row.querySelector('[name="specialty"]'),
         primary: row.querySelector('[name="primary"]'),
@@ -46,9 +47,16 @@
       search.focus();
     }
 
-    function drawFound() {
-      var words = plain(search.value).split(/\s+/).filter(Boolean);
-      var full = chosen().length >= max;
+    // The trade called that comes before one that only has the word among its other names:
+    // «электрик» is the electrician first, then whoever draws «проект электрики».
+    function rank(trade, text) {
+      if (trade.title.indexOf(text) === 0) return 0;
+      return (" " + trade.title).indexOf(" " + text) >= 0 ? 1 : 2;
+    }
+
+    function find() {
+      var text = plain(search.value).replace(/\s+/g, " ");
+      var words = text.split(" ").filter(Boolean);
       // The start of a word counts, not its middle: «пол» is a floor, not «потолок».
       var fits = !words.length ? [] : trades.filter(function (trade) {
         return words.every(function (word) {
@@ -56,6 +64,19 @@
         });
       });
       var hits = fits.filter(function (trade) { return !trade.on.checked; });
+      hits.sort(function (a, b) { return rank(a, text) - rank(b, text); });
+      return { typed: words.length > 0, fits: fits, hits: hits };
+    }
+
+    function say(name) {
+      note.hidden = !name;
+      note.textContent = name ? note.dataset[name] : "";
+    }
+
+    function drawFound() {
+      var now = find();
+      var hits = now.hits;
+      var full = chosen().length >= max;
       found.replaceChildren.apply(found, hits.slice(0, SHOWN).map(function (trade) {
         var button = document.createElement("button");
         button.type = "button";
@@ -65,8 +86,9 @@
         button.addEventListener("click", function () { pick(trade); });
         return button;
       }));
-      none.textContent = fits.length ? none.dataset.already : none.dataset.text;
-      none.hidden = !words.length || hits.length > 0;
+      if (!now.typed) say("");
+      else if (!hits.length) say(now.fits.length ? "already" : "none");
+      else say(full ? "full" : "");
     }
 
     function drawPicked() {
@@ -106,8 +128,10 @@
     }
 
     function draw() {
+      var full = chosen().length >= max;
       trades.forEach(function (trade) {
         if (!trade.on.checked) trade.primary.checked = false;
+        trade.on.disabled = full && !trade.on.checked;
       });
       drawPicked();
       drawFound();
@@ -122,6 +146,14 @@
       event.preventDefault(); // it would send the form
       var first = found.querySelector("button:not(:disabled)");
       if (first) first.click();
+    });
+    // A trade typed but not taken from the list would be lost without a word.
+    form.addEventListener("submit", function (event) {
+      var now = find();
+      if (!now.typed || chosen().length >= max || (now.fits.length && !now.hits.length)) return;
+      event.preventDefault();
+      say(now.hits.length ? "press" : "none");
+      search.focus();
     });
     window.addEventListener("pageshow", draw); // after "back" the browser ticks its own boxes
     draw();

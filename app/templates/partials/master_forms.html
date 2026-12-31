@@ -84,14 +84,14 @@
       <input id="trade-search" type="search" autocomplete="off" class="input" placeholder="{{ t('master.trade_example') }}">
     </div>
     <div class="flex flex-wrap gap-2" data-found></div>
-    <p class="text-sm text-muted" role="status" data-none data-text="{{ t('master.trade_none') }}" data-already="{{ t('master.trade_picked') }}" hidden></p>
+    <p class="text-sm text-muted" role="status" data-note data-none="{{ t('master.trade_none') }}" data-already="{{ t('master.trade_picked') }}" data-press="{{ t('master.trade_press') }}" data-full="{{ t('master.trade_full', max=specialties_max | string) }}" hidden></p>
   </div>
   <section class="grid gap-1" data-picked hidden>
-    <h2 class="text-base" role="status" data-count data-text="{{ t('master.trade_count', n='{n}', m='{m}', max=specialties_max | string, primary=primary_max | string) }}"></h2>
+    <h2 class="text-base"><span role="status" data-count data-text="{{ t('master.trade_count', n='{n}', m='{m}', max=specialties_max | string, primary=primary_max | string) }}"></span></h2>
     <ul data-picked-list></ul>
     <template data-picked-row>
       <li class="flex min-h-14 flex-wrap items-center gap-2 border-b border-line py-1.5 last:border-0">
-        <strong class="min-w-22 flex-1 font-semibold wrap-anywhere" data-label></strong>
+        <strong class="max-w-full min-w-min flex-1 font-semibold break-words" data-label></strong>
         <span class="flex items-center gap-1"><button type="button" class="chip" data-primary data-on="{{ t('master.primary_on') }}" data-off="{{ t('master.primary_off') }}"></button>
         <button type="button" class="grid size-11 cursor-pointer place-items-center" data-remove data-text="{{ t('services.remove', name='{name}') }}">{{ ic.icon('close', 'size-5') }}</button></span>
       </li>
@@ -212,7 +212,7 @@
   {% if telegram_enabled and not user.telegram_linked %}
   <form method="post" action="{{ url_for('telegram_link').path }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="back" value="onboarding">
+    <input type="hidden" name="back" value="{{ 'edit' if next_ == 'edit' else 'onboarding' }}">
     <button class="btn btn-secondary" type="submit">{{ ic.icon('telegram', 'size-5') }}{{ t('account.telegram_link') }}</button>
   </form>
   {% elif telegram_enabled %}

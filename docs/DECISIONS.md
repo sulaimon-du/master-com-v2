@@ -580,6 +580,7 @@ Second half of "request in 3 steps + sign-in".
 2. **The editor is a list of sections** with what each one says now: main things, trades, services and prices, area, contacts, portfolio. One section is one page; saving returns to the list. Before, it was one long page of forms.
 3. **Trades are chosen by search**, by name or by the everyday words of the catalog («кафель» finds the tiler). The chosen ones stand below, with a mark for the main ones. The full list stays under «Все специальности»; it is the form itself, so everything works without a script and the server checks the same limits (10 trades, 3 main).
 4. **A request's own page shows the request first**; the form to change it opens by a button.
+5. **Known and accepted:** a guest who opens `/for-masters` and then signs in with Telegram lands in the wizard, even with a request waiting in another tab (the request is kept for 24 hours). The page is one address for both languages, so search engines see the Russian one.
 
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); domain `ustoiman.tj` chosen for launch (week 12, not bought yet; one setting, R-031 #10).

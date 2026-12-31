@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1222 texts, 1129 drafts to check.**
+**1224 texts, 1131 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -503,7 +503,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `for_masters.meta_title` | Мастерам: заявки и профиль с фото работ · {app} | Ба устоҳо: дархостҳо ва профил бо акси корҳо · {app} | draft |
 | `for_masters.step1_text` | Имя, специальность, район. | Ном, ихтисос, ноҳия. | draft |
 | `for_masters.step1_title` | Расскажите о себе | Дар бораи худ нақл кунед | draft |
-| `for_masters.step2_text` | Одно нажатие в Telegram. | Як пахш дар Telegram. | draft |
+| `for_masters.step2_text` | Быстрее всего через Telegram. | Аз ҳама тез тавассути Telegram. | draft |
 | `for_masters.step2_title` | Подтвердите телефон | Телефонро тасдиқ кунед | draft |
 | `for_masters.step3_text` | Можно позже. | Баъдтар ҳам мумкин аст. | draft |
 | `for_masters.step3_title` | Добавьте фото работ | Акси корҳоро илова кунед | draft |
@@ -653,8 +653,10 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `master.trade_all` | Все специальности | Ҳамаи ихтисосҳо | draft |
 | `master.trade_count` | Выбрано {n} из {max}, основных {m} из {primary} | {n} аз {max} интихоб шуд, асосӣ {m} аз {primary} | draft |
 | `master.trade_example` | Например, плитка | Масалан, кафел | draft |
+| `master.trade_full` | Уже {max} из {max}. Уберите одну, чтобы добавить другую. | Аллакай {max} аз {max}. Барои иловаи дигар яктоашро нест кунед. | draft |
 | `master.trade_none` | Ничего не нашлось. Попробуйте другое слово или откройте весь список. | Чизе ёфт нашуд. Калимаи дигарро санҷед ё тамоми рӯйхатро кушоед. | draft |
 | `master.trade_picked` | Это уже есть в вашем списке ниже. | Ин аллакай дар рӯйхати шумо, дар поён ҳаст. | draft |
+| `master.trade_press` | Нажмите на свою специальность в списке, чтобы добавить её. | Барои илова кардан ихтисоси худро дар рӯйхат пахш кунед. | draft |
 | `master.trade_search` | Найдите специальность | Ихтисосро ёбед | draft |
 | `master.view_public` | Открыть публичную страницу | Кушодани саҳифаи оммавӣ | draft |
 | `master.whatsapp` | WhatsApp | WhatsApp | draft |

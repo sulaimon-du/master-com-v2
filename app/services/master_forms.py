@@ -43,10 +43,19 @@ def contacts_values(master: MasterProfile) -> ContactsValues:
     )
 
 
-def specialty_options(db: Session, master: MasterProfile | None, lang: str) -> list[CategoryOption]:
-    """Active catalog only, grouped by direction. Inactive picks are never listed or ticked."""
+def specialty_options(
+    db: Session,
+    master: MasterProfile | None,
+    lang: str,
+    *,
+    posted: tuple[list[int], list[int]] | None = None,
+) -> list[CategoryOption]:
+    """Active catalog only, grouped by direction. Inactive picks are never listed or ticked.
+    `posted` (trades, main ones) is a refused choice: it is shown again instead of the saved one."""
     chosen: dict[int, bool] = {}
-    if master is not None:
+    if posted is not None:
+        chosen = {i: i in posted[1] for i in posted[0] + posted[1]}
+    elif master is not None:
         chosen = dict(
             db.execute(
                 select(MasterSpecialty.specialty_id, MasterSpecialty.is_primary).where(
