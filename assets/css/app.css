@@ -257,6 +257,8 @@
   .back-link:hover { text-decoration: underline; }
   /* Edge has an eye of its own; it stays for those who browse without scripts. */
   .input:has(+ .show-password:not([hidden]))::-ms-reveal { display: none; }
+  .divider { display: flex; align-items: center; gap: .75rem; }
+  .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--mc-border); }
   .show-password { position: absolute; inset-block: 0; inset-inline-end: 0; display: grid; place-items: center; width: 48px; cursor: pointer; }
   .show-password[hidden] { display: none; }
   .show-password[aria-pressed="false"] svg:last-child, .show-password[aria-pressed="true"] svg:first-child { display: none; }

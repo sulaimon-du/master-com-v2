@@ -26,7 +26,6 @@ REQUEST_DONE_CODES = (
     "saved",
     "photos",
     "closed",
-    "cancelled",
     "reopened",
     "chosen",
     "completed",

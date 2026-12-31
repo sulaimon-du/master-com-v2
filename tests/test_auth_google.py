@@ -479,3 +479,17 @@ def test_google_sign_in_returns_to_the_page_it_was_asked_from(
     r = _google_sign_in(client, google, signing_key)
     assert r.status_code == 303 and r.headers["location"] == "/requests/mine"
     assert "mc_next" not in client.cookies
+
+
+def test_the_sign_in_page_offers_the_quick_ways_first(client, google, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from app.core.config import get_settings
+
+    page = client.get("/signin").text
+    assert "Войти через Google" in page and "Войти через Telegram" not in page
+    monkeypatch.setenv("TELEGRAM_BOT_USERNAME", "MasterComTestBot")
+    get_settings.cache_clear()
+    page = client.get("/signin?next=/m/ali").text
+    marks = ["Войти через Telegram", "Войти через Google", "или по почте", 'name="password"']
+    places = [page.index(m) for m in marks]
+    assert places == sorted(places)
+    assert 'href="/register?next=%2Fm%2Fali"' in page

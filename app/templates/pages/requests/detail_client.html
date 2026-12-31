@@ -94,18 +94,10 @@
         {% if r.contacts %}
         {{ cl.contacts(r.contacts) }}
         {% endif %}
-        <p><a class="btn btn-secondary no-underline" href="/requests/{{ view.id }}/chat/{{ r.master_id }}">{{ ic.icon('chats', 'size-5') }}{{ t('chat.open') }}{% if r.master_id in unread_masters %} · {{ t('chat.unread') }}{% endif %}</a></p>
-        {% if r.choosable %}
-        <form method="post" action="/requests/{{ view.id }}/choose" class="grid gap-2">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <input type="hidden" name="response_id" value="{{ r.response_id }}">
-          <label for="phone-{{ r.response_id }}" class="text-sm font-semibold">{{ t('requests.choose_phone') }}</label>
-          <input id="phone-{{ r.response_id }}" name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" class="input" aria-describedby="phone-{{ r.response_id }}-hint"
-            value="{{ choose_phone if choose_response == r.response_id else phone_prefill }}">
-          <p id="phone-{{ r.response_id }}-hint" class="text-sm text-muted">{{ t('requests.choose_phone_hint') }}</p>
-          <button class="btn btn-primary" type="submit">{{ ic.icon('chosen', 'size-5') }}{{ t('requests.choose') }}</button>
-        </form>
-        {% endif %}
+        <p class="flex flex-wrap gap-3">
+          {% if r.choosable %}<a class="btn btn-primary no-underline" href="/requests/{{ view.id }}/choose/{{ r.response_id }}" aria-label="{{ t('requests.choose_name', name=r.display_name) }}">{{ ic.icon('chosen', 'size-5') }}{{ t('requests.choose_short') }}</a>{% endif %}
+          <a class="btn btn-secondary no-underline" href="/requests/{{ view.id }}/chat/{{ r.master_id }}">{{ ic.icon('chats', 'size-5') }}{{ t('chat.open') }}{% if r.master_id in unread_masters %} · {{ t('chat.unread') }}{% endif %}</a>
+        </p>
       </li>
       {% endfor %}
     </ul>
@@ -181,21 +173,20 @@
   {% endif %}
 
   {% if view.status in ('open', 'master_chosen') %}
-  <section class="grid gap-3" aria-labelledby="end-title">
-    <h2 id="end-title" class="text-2xl">{{ t('requests.end_title') }}</h2>
-    <div class="grid gap-3 sm:grid-cols-2">
-      <form method="post" action="/requests/{{ view.id }}/close" class="card grid gap-2">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <p class="text-sm text-muted">{{ t('requests.close_hint') }}</p>
-        <button class="btn btn-secondary" type="submit">{{ ic.icon('closed', 'size-5') }}{{ t('requests.close') }}</button>
-      </form>
-      <form method="post" action="/requests/{{ view.id }}/cancel" class="card grid gap-2">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <p class="text-sm text-muted">{{ t('requests.cancel_hint') }}</p>
-        <button class="btn btn-secondary" type="submit">{{ ic.icon('close', 'size-5') }}{{ t('requests.cancel') }}</button>
-      </form>
-    </div>
-  </section>
+  <details id="end" class="grid gap-3"{% if error == 'requests.err.end_reason' %} open{% endif %}>
+    <summary class="btn btn-secondary w-full sm:w-auto">{{ ic.icon('closed', 'size-5') }}{{ t('requests.end') }}</summary>
+    <form method="post" action="{{ url_for('request_end', request_id=view.id).path }}" class="card mt-3 grid gap-4">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <fieldset class="grid gap-1">
+        <legend class="font-semibold">{{ t('requests.end_why') }}</legend>
+        {% for code, key in (('closed', 'requests.end_closed'), ('cancelled', 'requests.end_cancelled')) %}
+        <label class="flex min-h-11 items-center gap-2"><input type="radio" name="reason" value="{{ code }}" required> {{ t(key) }}</label>
+        {% endfor %}
+      </fieldset>
+      <p class="text-sm text-muted">{{ t('requests.end_hint') }}</p>
+      <button class="btn btn-primary" type="submit">{{ t('requests.end') }}</button>
+    </form>
+  </details>
   {% endif %}
 </section>
 {% endblock %}

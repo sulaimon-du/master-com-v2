@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1179 texts, 1083 drafts to check.**
+**1181 texts, 1088 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -474,7 +474,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `feed.price_hint` | Необязательно: сумма и за что она. | Ихтиёрӣ: маблағ ва барои чӣ. | draft |
 | `feed.respond_submit` | Готов взяться | Омодаам кор кунам | draft |
 | `feed.respond_title` | Готовы взяться? | Омодаед кор кунед? | draft |
-| `feed.status.cancelled` | Заявка отменена | Дархост бекор карда шуд | draft |
+| `feed.status.cancelled` | Заявка закрыта | Дархост баста шуд | draft |
 | `feed.status.chosen` | Вас выбрали | Шуморо интихоб карданд | draft |
 | `feed.status.closed` | Заявка закрыта | Дархост баста шуд | draft |
 | `feed.status.open` | Ждёт выбора клиента | Интизори интихоби мизоҷ | draft |
@@ -691,7 +691,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `notify.claim_result.subject` | Заявка на профиль на UstoiMan | Дархост ба профил дар UstoiMan | draft |
 | `notify.done_check` | Мастер уже выполнил работу по заявке? {summary}. Отметьте «Работа выполнена» или закройте заявку на её странице. | Усто кори дархостро аллакай иҷро кард? {summary}. Дар саҳифаи дархост «Кор иҷро шуд»-ро қайд кунед ё дархостро бандед. | draft |
 | `notify.done_check.subject` | Работа выполнена? | Кор иҷро шуд? | draft |
-| `notify.expiry_reminder` | Ваша заявка закроется через 3 дня: {summary}. Если она больше не нужна — закройте её; потом можно создать новую. | Дархости шумо пас аз 3 рӯз баста мешавад: {summary}. Агар он дигар лозим набошад, онро пӯшед; баъдтар метавонед дархости нав созед. | draft |
+| `notify.expiry_reminder` | Ваша заявка закроется через 3 дня: {summary}. Если она больше не нужна, снимите её; потом можно создать новую. | Дархости шумо пас аз 3 рӯз баста мешавад: {summary}. Агар он дигар лозим набошад, онро гиред; баъдтар метавонед дархости нав созед. | draft |
 | `notify.expiry_reminder.subject` | Заявка скоро закроется | Дархост ба зудӣ баста мешавад | draft |
 | `notify.footer` | Настроить уведомления: {link} | Танзими огоҳиномаҳо: {link} | draft |
 | `notify.new_request` | Новая заявка по вашей специальности: {summary}. | Дархости нав аз рӯи ихтисоси шумо: {summary}. | draft |
@@ -842,20 +842,20 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.budget_hint` | Необязательно: сумма и за что она. | Ихтиёрӣ: маблағ ва барои чӣ. | draft |
 | `requests.budget_none` | Не указывать | Нишон дода нашавад | draft |
 | `requests.budget_unit` | За что | Барои чӣ | draft |
-| `requests.cancel` | Отменить заявку | Бекор кардани дархост | draft |
-| `requests.cancel_hint` | Заявка опубликована по ошибке. | Дархост хато нашр шудааст. | draft |
 | `requests.choose` | Выбрать этого мастера | Ин усторо интихоб кардан | draft |
+| `requests.choose_after` | Другие мастера увидят, что мастер уже выбран, и новых откликов не будет. Договоритесь о цене и времени в чате или по телефону. | Устоҳои дигар мебинанд, ки усто аллакай интихоб шудааст, ва посухҳои нав намеоянд. Дар бораи нарх ва вақт дар чат ё бо телефон маслиҳат кунед. | draft |
+| `requests.choose_name` | Выбрать мастера: {name} | Интихоби усто: {name} | draft |
 | `requests.choose_phone` | Ваш телефон для мастера | Телефони шумо барои усто | draft |
 | `requests.choose_phone_hint` | Его увидит только выбранный мастер. | Онро танҳо устои интихобшуда мебинад. | draft |
+| `requests.choose_short` | Выбрать | Интихоб | draft |
+| `requests.choose_title` | Выбрать этого мастера? | Ин усторо интихоб мекунед? | draft |
 | `requests.chosen` | Выбран | Интихобшуда | draft |
 | `requests.city` | Город | Шаҳр | draft |
 | `requests.city_choose` | Выберите город | Шаҳрро интихоб кунед | draft |
-| `requests.close` | Закрыть заявку | Бастани дархост | draft |
-| `requests.close_hint` | Работа больше не нужна. | Кор дигар лозим нест. | draft |
 | `requests.close_reason.auto_expired` | Закрыта автоматически: прошло 30 дней. | Худкор баста шуд: 30 рӯз гузашт. | draft |
 | `requests.close_reason.auto_stale` | Закрыта автоматически: давно нет новостей. | Худкор баста шуд: муддати дароз хабаре нест. | draft |
-| `requests.close_reason.client_cancelled` | Вы отменили заявку. | Шумо дархостро бекор кардед. | draft |
-| `requests.close_reason.client_closed` | Вы закрыли заявку. | Шумо дархостро бастед. | draft |
+| `requests.close_reason.client_cancelled` | Вы сняли заявку: опубликована по ошибке. | Шумо дархостро гирифтед: иштибоҳан нашр шуда буд. | draft |
+| `requests.close_reason.client_closed` | Вы сняли заявку: работа больше не нужна. | Шумо дархостро гирифтед: кор дигар лозим нест. | draft |
 | `requests.complete` | Работа выполнена | Кор иҷро шуд | draft |
 | `requests.complete_hint` | Мастер закончил работу? Отметьте заявку выполненной. | Усто корро ба анҷом расонд? Дархостро иҷрошуда қайд кунед. | draft |
 | `requests.currency` | сомони | сомонӣ | draft |
@@ -865,9 +865,8 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.district` | Район | Ноҳия | draft |
 | `requests.district_hint` | Нужен для городов, где есть районы. | Барои шаҳрҳое, ки ноҳия доранд, лозим аст. | draft |
 | `requests.district_none` | Без района | Бе ноҳия | draft |
-| `requests.done.cancelled` | Заявка отменена. | Дархост бекор карда шуд. | draft |
 | `requests.done.chosen` | Мастер выбран. Он увидит ваш телефон. | Усто интихоб шуд. Ӯ телефони шуморо мебинад. | draft |
-| `requests.done.closed` | Заявка закрыта. | Дархост баста шуд. | draft |
+| `requests.done.closed` | Заявка снята. Мастера её больше не видят. | Дархост гирифта шуд. Устоҳо онро дигар намебинанд. | draft |
 | `requests.done.completed` | Отлично! Работа отмечена выполненной. | Хуб! Кор иҷрошуда қайд карда шуд. | draft |
 | `requests.done.created` | Заявка опубликована. Можно добавить фото. | Дархост нашр шуд. Метавонед акс илова кунед. | draft |
 | `requests.done.photos` | Фото добавлены. | Аксҳо илова шуданд. | draft |
@@ -877,13 +876,18 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.done.reviewed` | Спасибо! Ваш отзыв опубликован на странице мастера. | Ташаккур! Шарҳи шумо дар саҳифаи усто нашр шуд. | draft |
 | `requests.done.saved` | Изменения сохранены. | Тағйирот захира шуд. | draft |
 | `requests.done.withdrawn` | Отклик отозван. | Посух бозпас гирифта шуд. | draft |
-| `requests.edit_locked` | Заявку нельзя изменить: на неё уже откликнулись. Её можно закрыть или отменить. | Дархостро тағйир додан мумкин нест: ба он аллакай ҷавоб додаанд. Онро бастан ё бекор кардан мумкин аст. | draft |
+| `requests.edit_locked` | Заявку нельзя изменить: на неё уже откликнулись. Её можно снять и создать новую. | Дархостро тағйир додан мумкин нест: ба он аллакай ҷавоб додаанд. Онро гирифта, дархости нав эҷод кардан мумкин аст. | draft |
 | `requests.edit_title` | Изменить заявку | Тағйир додани дархост | draft |
-| `requests.end_title` | Завершить заявку | Анҷоми дархост | draft |
+| `requests.end` | Снять заявку | Гирифтани дархост | draft |
+| `requests.end_cancelled` | Опубликована по ошибке | Иштибоҳан нашр шудааст | draft |
+| `requests.end_closed` | Работа больше не нужна | Кор дигар лозим нест | draft |
+| `requests.end_hint` | Мастера перестанут её видеть. Вернуть заявку нельзя, но можно создать новую. | Устоҳо онро дигар намебинанд. Дархостро баргардондан намешавад, аммо метавонед нав эҷод кунед. | draft |
+| `requests.end_why` | Почему снимаете? | Чаро мегиред? | draft |
 | `requests.err.address` | Адрес не должен быть длиннее 300 символов. | Суроға набояд аз 300 аломат дароз бошад. | draft |
 | `requests.err.budget` | Бюджет: укажите сумму больше нуля и за что она, либо оставьте оба поля пустыми. | Буҷет: маблағи аз сифр зиёд ва барои чӣ будани онро нишон диҳед ё ҳарду майдонро холӣ монед. | draft |
 | `requests.err.description` | Описание должно быть от 20 до 2000 символов. | Тавсиф бояд аз 20 то 2000 аломат бошад. | draft |
 | `requests.err.district_required` | Для этого города выберите район. | Барои ин шаҳр ноҳияро интихоб кунед. | draft |
+| `requests.err.end_reason` | Выберите причину. | Сабабро интихоб кунед. | draft |
 | `requests.err.inactive` | Аккаунт недоступен. | Ҳисоб дастрас нест. | draft |
 | `requests.err.locked` | Заявку нельзя менять: на неё уже откликнулись. | Дархостро тағйир додан мумкин нест: ба он аллакай ҷавоб додаанд. | draft |
 | `requests.err.no_files` | Выберите хотя бы один файл. | Ақаллан як файлро интихоб кунед. | draft |
@@ -899,7 +903,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.err.state` | Это действие уже недоступно: состояние заявки изменилось. | Ин амал дигар дастрас нест: ҳолати дархост тағйир ёфт. | draft |
 | `requests.err.timing` | Срок: «срочно», «не срочно» или дата не раньше сегодня и не позже чем через 180 дней. | Мӯҳлат: «фаврӣ», «фаврӣ нест» ё санае, ки аз имрӯз барвақттар ва аз 180 рӯз дертар набошад. | draft |
 | `requests.err.too_many` | Не больше 4 файлов за раз. | Дар як вақт на бештар аз 4 файл. | draft |
-| `requests.err.too_many_open` | У вас уже 10 открытых заявок. Закройте те, что больше не нужны, и разместите новую. | Шумо аллакай 10 дархости кушода доред. Дархостҳои нолозимро пӯшед ва дархости нав гузоред. | draft |
+| `requests.err.too_many_open` | У вас уже 10 открытых заявок. Снимите те, что больше не нужны, и разместите новую. | Шумо аллакай 10 дархости кушода доред. Дархостҳои нолозимро гиред ва дархости нав гузоред. | draft |
 | `requests.err.withdrawn` | Мастер отозвал этот отклик. Выберите другого. | Усто ин посухро бозпас гирифт. Дигареро интихоб кунед. | draft |
 | `requests.master_unavailable` | Мастер больше недоступен. | Уста дигар дастрас нест. | draft |
 | `requests.mine_empty` | Заявок пока нет. | Ҳоло дархост нест. | draft |
@@ -922,7 +926,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.save` | Сохранить | Захира кардан | draft |
 | `requests.specialty` | Что нужно сделать | Чӣ кор кардан лозим аст | draft |
 | `requests.specialty_hint` | Выберите от 1 до 3 специальностей. | Аз 1 то 3 ихтисос интихоб кунед. | draft |
-| `requests.status.cancelled` | Отменена | Бекор карда шуд | draft |
+| `requests.status.cancelled` | Закрыта | Баста шуд | draft |
 | `requests.status.closed` | Закрыта | Баста шуд | draft |
 | `requests.status.completed` | Выполнена | Иҷро шуд | draft |
 | `requests.status.master_chosen` | Мастер выбран | Усто интихоб шуд | draft |
@@ -1104,10 +1108,8 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `signin.forgot` | Забыли пароль? | Рамзро фаромӯш кардед? | approved |
 | `signin.google` | Войти через Google | Ворид шудан бо Google | approved |
 | `signin.google_taken` | Аккаунт с этой почтой уже есть. Войдите паролем, а затем привяжите Google в настройках аккаунта. | Ҳисоб бо ин почта аллакай вуҷуд дорад. Бо рамз ворид шавед ва Google-ро дар танзимоти ҳисоб пайваст кунед. | approved |
-| `signin.more` | Нет аккаунта? | Ҳисоб надоред? | approved |
-| `signin.or` | или | ё | approved |
+| `signin.or` | или по почте | ё бо почта | draft |
 | `signin.password` | Пароль | Рамз | approved |
-| `signin.register` | Регистрация | Сабти ном | approved |
 | `signin.resend` | Отправить письмо для подтверждения ещё раз | Мактуби тасдиқро дубора фиристед | approved |
 | `signin.submit` | Войти | Ворид шудан | approved |
 | `signin.title` | Вход | Ворид шудан | approved |
