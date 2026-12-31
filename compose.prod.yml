@@ -26,14 +26,28 @@ x-app-env: &app-env
   # The worker is its own service here: no worker thread in the bot, no wake-up ping.
   RUN_WORKER: ""
   WORKER_WAKE_URL: ""
+  # .env.prod also holds what only the backup service and Postgres need. The backup token can
+  # delete backups (R-031 #17), so a leak from the site, the bot or the worker must not reach
+  # it; the database password is already inside DATABASE_URL.
+  POSTGRES_PASSWORD: ""
+  AGE_RECIPIENT: ""
+  BACKUP_S3_ENDPOINT: ""
+  BACKUP_BUCKET: ""
+  BACKUP_ACCESS_KEY_ID: ""
+  BACKUP_SECRET_ACCESS_KEY: ""
 
-# Least privilege for the bot and the worker (R-021): no image storage, no blocklist key, no
-# Google secret. They send Telegram messages (the worker also email); they never touch photos or
+# Least privilege for the bot and the worker (R-021): no blocklist key, no Google secret, no
+# uploads. They send Telegram messages (the worker also email); they never take photos or
 # imports.
 x-no-site-secrets: &no-site-secrets
   BLOCKLIST_SECRET: ""
   GOOGLE_CLIENT_SECRET: ""
   UPLOADS_ENABLED: "false"
+
+# The bot never touches stored files: no media keys. The worker keeps them (from .env.prod):
+# its jobs delete photo files from R2 (purged portfolio photos, hidden chat photos), and in
+# production storage fails closed without R2 instead of "deleting" from a local disk.
+x-no-media-keys: &no-media-keys
   R2_ENDPOINT: ""
   R2_ACCESS_KEY_ID: ""
   R2_SECRET_ACCESS_KEY: ""
@@ -119,8 +133,10 @@ services:
     <<: *app
     command: ["python", "-m", "app.bot"]
     environment:
-      <<: [*app-env, *no-site-secrets]
-      # The bot sends no email: only the site and the worker get the SMTP login (.env.prod).
+      <<: [*app-env, *no-site-secrets, *no-media-keys]
+      # The bot sends no email and makes no admin codes (only the site and the worker do):
+      # no SMTP login, no ADMIN_CODE_SECRET. RUN_WORKER stays off here (x-app-env).
+      ADMIN_CODE_SECRET: ""
       SMTP_HOST: ""
       SMTP_USER: ""
       SMTP_PASSWORD: ""
@@ -198,12 +214,16 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    # Unhealthy after a failed night, until the next good one (deploy/backup-loop.sh).
+    # Unhealthy after a failed night, or when the last good backup is more than 26 hours old
+    # (a missed or hung night), until the next good one (deploy/backup-health.sh). Checked every
+    # 5 s during the first minute, so `ps` shows "healthy" right after a deploy.
     healthcheck:
-      test: ["CMD-SHELL", "! grep -q '^failed' /tmp/backup-status"]
+      test: ["CMD", "backup-health.sh"]
       interval: 5m
       timeout: 5s
       retries: 1
+      start_period: 1m
+      start_interval: 5s
 
 networks:
   internal:

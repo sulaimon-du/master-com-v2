@@ -17,7 +17,7 @@ from app.core.db import DbSession
 from app.core.i18n import LANGS, normalize_lang
 from app.core.security import new_token, tokens_match
 from app.models.user import User
-from app.schemas.auth import EmailForm, NewPasswordForm, RegisterForm, SignInForm
+from app.schemas.auth import MailableEmailForm, NewPasswordForm, RegisterForm, SignInForm
 from app.services import auth, consent, google_oidc
 from app.services.email import EmailSender, OutgoingEmail, get_email_sender
 from app.web.cookies import (
@@ -107,6 +107,8 @@ def form_errors(error: ValidationError) -> dict[str, str]:
         field = str(item["loc"][0]) if item["loc"] else "form"
         if field == "password" and item["type"] == "string_too_short" and item.get("input") == "":
             errors[field] = "validation.password_required"
+        elif item["type"] == "email_latin":
+            errors[field] = "validation.email_latin"
         else:
             errors[field] = f"validation.{field}"
     return errors
@@ -366,15 +368,15 @@ def resend_submit(
     email: Annotated[str, Form()] = "",
 ) -> HTMLResponse:
     try:
-        form = EmailForm(email=email)
-    except ValidationError:
+        form = MailableEmailForm(email=email)
+    except ValidationError as exc:
         return render(
             request,
             "pages/auth/email_form.html",
             mode="resend",
             status=422,
             email=email,
-            errors={"email": "validation.email"},
+            errors={"email": form_errors(exc).get("email", "validation.email")},
         )
     outcome = auth.resend_confirmation(
         db,
@@ -407,15 +409,15 @@ def forgot_submit(
     email: Annotated[str, Form()] = "",
 ) -> HTMLResponse:
     try:
-        form = EmailForm(email=email)
-    except ValidationError:
+        form = MailableEmailForm(email=email)
+    except ValidationError as exc:
         return render(
             request,
             "pages/auth/email_form.html",
             mode="forgot",
             status=422,
             email=email,
-            errors={"email": "validation.email"},
+            errors={"email": form_errors(exc).get("email", "validation.email")},
         )
     outcome = auth.request_password_reset(
         db,

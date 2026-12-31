@@ -122,18 +122,57 @@ def test_trusted_proxy_is_the_compose_network_and_no_client_ip_header(compose: d
         assert svc["networks"] == ["internal"], name
 
 
+R2_KEYS = ("R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET", "R2_PUBLIC_URL")
+BACKUP_ONLY = (
+    "POSTGRES_PASSWORD",
+    "AGE_RECIPIENT",
+    "BACKUP_S3_ENDPOINT",
+    "BACKUP_BUCKET",
+    "BACKUP_ACCESS_KEY_ID",
+    "BACKUP_SECRET_ACCESS_KEY",
+)
+
+
 def test_secrets_stay_with_the_process_that_needs_them(compose: dict) -> None:
-    """R-021: the site gets no bot token; the bot and the worker get no R2 or blocklist key."""
+    """R-021: the site gets no bot token; the bot and the worker get no blocklist key and take no
+    uploads; the bot gets no media keys and no admin-code key."""
     web = _env(compose["services"]["web"])
     assert web["TELEGRAM_BOT_TOKEN"] == ""
     assert web["TELEGRAM_WEBHOOK_SECRET"] == ""
     for name in ("bot", "worker"):
         env = _env(compose["services"][name])
         assert env["BLOCKLIST_SECRET"] == "", name
-        assert env["R2_ACCESS_KEY_ID"] == "", name
-        assert env["R2_SECRET_ACCESS_KEY"] == "", name
+        assert env["GOOGLE_CLIENT_SECRET"] == "", name
+        assert env["UPLOADS_ENABLED"] == "false", name
+    bot = _env(compose["services"]["bot"])
+    for key in R2_KEYS:
+        assert bot[key] == "", key
+    # The bot never makes admin codes; that would need RUN_WORKER, which is off here.
+    assert bot["ADMIN_CODE_SECRET"] == ""
+    assert bot["RUN_WORKER"] == ""
     # Postgres gets its own three variables only, never the app's env file.
     assert "env_file" not in compose["services"]["db"]
+
+
+@pytest.mark.parametrize("service", ["web", "worker"])
+def test_services_that_delete_files_get_the_media_keys(compose: dict, service: str) -> None:
+    """Review C1: the worker's photo purge must delete from R2, so web and worker take the R2
+    settings from .env.prod (nothing in compose overrides them)."""
+    svc = compose["services"][service]
+    assert svc["env_file"] == ".env.prod"
+    env = _env(svc)
+    for key in R2_KEYS:
+        assert key not in env, (service, key)
+    assert "ADMIN_CODE_SECRET" not in env, service
+
+
+@pytest.mark.parametrize("service", APP_SERVICES)
+def test_backup_and_postgres_secrets_never_reach_the_app(compose: dict, service: str) -> None:
+    """Review I1: the backup token can delete backups; only the backup service gets it."""
+    env = _env(compose["services"][service])
+    for key in BACKUP_ONLY:
+        assert env[key] == "", (service, key)
+    assert "${POSTGRES_PASSWORD" in env["DATABASE_URL"]
 
 
 def test_healthchecks(compose: dict) -> None:
@@ -143,6 +182,10 @@ def test_healthchecks(compose: dict) -> None:
     # The site refuses unknown Host headers, so the check sends the real domain.
     assert "/health" in web_check and "SITE_DOMAIN" in web_check
     assert "/health" in str(services["bot"]["healthcheck"]["test"])
+    backup = services["backup"]["healthcheck"]
+    assert backup["test"] == ["CMD", "backup-health.sh"]
+    # Review M8: "healthy" within seconds of a deploy, not after the first 5-minute interval.
+    assert backup["start_interval"] == "5s" and backup["start_period"]
     assert services["worker"]["healthcheck"] == {"disable": True}
     assert services["web"]["depends_on"]["db"]["condition"] == "service_healthy"
 
@@ -202,6 +245,23 @@ def test_caddy_trusts_no_forwarded_headers_from_the_internet() -> None:
     assert "client_ip_headers" not in _caddy()
 
 
+def test_caddy_logs_no_visitor_addresses_or_urls() -> None:
+    """Review M1: Caddy's error log (every 502 during a deploy) would carry the visitor's IP and
+    the full URI with tokens. Checked live with caddy:2.10.2-alpine: the remaining error line
+    has the error, status and duration only (prB-fix-report.md)."""
+    text = _caddy()
+    assert re.search(r"log default \{\s*exclude http\.log\.error http\.stdlib\s*\}", text)
+    errors = re.search(r"log errors \{(.*?)\n\t\}", text, re.S)
+    assert errors, "the error log is kept, filtered"
+    assert "include http.log.error" in errors.group(1)
+    assert re.search(r"fields \{\s*request delete\s*\}", errors.group(1))
+    # No access log anywhere: a `log` directive in a site block (everything after the global
+    # options block, which ends at the first unindented brace) would turn one on, at any depth.
+    global_options, sites = text.split("\n}\n", 1)
+    assert "log errors" in global_options and "{$SITE_DOMAIN}" in sites
+    assert not re.search(r"^\s*(log|log_append|log_name)\b", sites, re.M)
+
+
 # ---- Dockerfile and env example -------------------------------------------------------------
 
 
@@ -255,13 +315,25 @@ case "{name} $*" in
 esac
 case "$*" in
   *"rev-parse"*) echo abc1234 ;;
-  *" ps "*) [ -n "$DB_RUNNING" ] && echo c0ffee ;;
+  *"ps --status running --quiet db"*) [ -n "$DB_RUNNING" ] && echo c0ffee ;;
+  *"ps --status running --services"*) for s in $RUNNING_SERVICES; do echo "$s"; done ;;
+  *"ps --status restarting --services"*) for s in $RESTARTING; do echo "$s"; done ;;
+  *"volume ls"*) [ -n "$HAS_DB_VOLUME" ] && echo ustoiman_db-data ;;
 esac
 exit 0
 """
 
 
-def _deploy(tmp_path: Path, *, fail_on: str = "", db_running: bool = True, backup: bool = True):
+def _deploy(
+    tmp_path: Path,
+    *,
+    fail_on: str = "",
+    db_running: bool = True,
+    db_volume: bool = True,
+    backup: bool = True,
+    running: str = "bot worker",
+    restarting: str = "",
+):
     repo = tmp_path / "repo"
     (repo / "deploy").mkdir(parents=True)
     shutil.copy(DEPLOY, repo / "deploy" / "deploy.sh")
@@ -286,6 +358,9 @@ def _deploy(tmp_path: Path, *, fail_on: str = "", db_running: bool = True, backu
             "CALLS": str(calls),
             "FAIL_ON": fail_on,
             "DB_RUNNING": "1" if db_running else "",
+            "HAS_DB_VOLUME": "1" if db_volume else "",
+            "RUNNING_SERVICES": running,
+            "RESTARTING": restarting,
         },
         capture_output=True,
         text=True,
@@ -354,10 +429,58 @@ def test_missing_backup_script_fails_clearly(tmp_path: Path) -> None:
 
 
 def test_first_deploy_without_a_database_skips_the_backup(tmp_path: Path) -> None:
-    result, calls = _deploy(tmp_path, db_running=False)
+    result, calls = _deploy(tmp_path, db_running=False, db_volume=False)
     assert result.returncode == 0, result.stderr
+    assert "first deploy" in result.stdout
     assert not any("backup.sh" in line for line in calls)
+    assert not any("up -d --wait db" in line for line in calls)
+    assert _index(calls, "volume ls") < _index(calls, "alembic upgrade head")
     assert _index(calls, "alembic upgrade head") < _index(calls, " up -d")
+
+
+def test_a_stopped_database_with_data_is_started_and_backed_up(tmp_path: Path) -> None:
+    """Review M2: a stopped db is not a first deploy; its data gets a backup before migrating."""
+    result, calls = _deploy(tmp_path, db_running=False, db_volume=True)
+    assert result.returncode == 0, result.stderr
+    assert "name=^ustoiman_db-data$" in calls[_index(calls, "docker volume ls")]
+    start = _index(calls, "up -d --wait db")
+    assert start < _index(calls, "backup.sh") < _index(calls, "alembic upgrade head")
+    assert "first deploy" not in result.stdout
+
+
+@pytest.mark.parametrize("fail_on", ["up -d --wait db", "volume ls"])
+def test_a_stopped_database_that_cannot_be_checked_or_started_stops_the_deploy(
+    tmp_path: Path, fail_on: str
+) -> None:
+    result, calls = _deploy(tmp_path, db_running=False, db_volume=True, fail_on=fail_on)
+    assert result.returncode != 0
+    assert "backup was not taken" in result.stderr
+    assert not any("backup.sh" in line or "alembic" in line for line in calls)
+
+
+def test_deploy_checks_that_the_bot_and_the_worker_stay_up(tmp_path: Path) -> None:
+    result, calls = _deploy(tmp_path)
+    assert result.returncode == 0, result.stderr
+    ready = _index(calls, "/health/ready")
+    look = "ps --status running --services bot worker"
+    checks = [i for i, line in enumerate(calls) if look in line]
+    assert len(checks) == 3 and checks[0] > ready
+    assert "sleep 10" in calls[checks[0] - 1]
+    assert "is live" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("running", "restarting"),
+    [("bot", ""), ("worker", ""), ("", ""), ("bot worker", "worker"), ("bot worker", "bot")],
+)
+def test_a_bot_or_worker_that_is_down_or_restarting_fails_the_deploy(
+    tmp_path: Path, running: str, restarting: str
+) -> None:
+    """Review M4: a bot or worker stuck on a startup problem must not read as "is live"."""
+    result, _ = _deploy(tmp_path, running=running, restarting=restarting)
+    assert result.returncode != 0
+    assert "bot or the worker" in result.stderr
+    assert "is live" not in result.stdout
 
 
 def test_health_check_failure_exits_non_zero(tmp_path: Path) -> None:

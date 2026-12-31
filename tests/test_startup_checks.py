@@ -1,9 +1,10 @@
 """Production startup checks (week 12 Task 2; audit a1 C1, a1 I3, a1 M2).
 
 Every process checks the settings all of them share (secret key, SITE_URL, ALLOWED_HOSTS). Each
-service then checks what it itself needs: the site and the worker send email and make or check
-admin codes; only the site keys the blocklist. The bot runs in production without SMTP, the
-blocklist key or R2 (compose.prod.yml), so it must still start.
+service then checks what it itself needs: the site and the worker send email, make or check
+admin codes and delete photo files from R2; only the site keys the blocklist. The bot runs in
+production without SMTP, the blocklist key, the admin-code key or R2 (compose.prod.yml), so it
+must still start.
 """
 
 import pytest
@@ -180,6 +181,7 @@ def test_the_bot_starts_without_smtp_blocklist_or_r2(monkeypatch: pytest.MonkeyP
         R2_SECRET_ACCESS_KEY="",
         R2_BUCKET="",
         R2_PUBLIC_URL="",
+        ADMIN_CODE_SECRET="",
     )
     settings = _settings()
     assert settings.startup_problem("bot") is None
@@ -206,6 +208,78 @@ def test_admin_code_secret_is_needed_by_site_and_worker(
 ) -> None:
     production_env(monkeypatch, ADMIN_CODE_SECRET="")
     assert "ADMIN_CODE_SECRET" in (_settings().startup_problem(service) or "")
+
+
+R2_VARS = ("R2_ENDPOINT", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET", "R2_PUBLIC_URL")
+
+
+@pytest.mark.parametrize("missing", R2_VARS)
+@pytest.mark.parametrize("service", ["web", "worker"])
+def test_services_that_delete_files_need_r2(
+    monkeypatch: pytest.MonkeyPatch, service: str, missing: str
+) -> None:
+    """Review C1: the site and the worker delete photo files; without R2 they would "delete"
+    from a local disk and leave the files public in R2. Uploads off does not excuse it."""
+    production_env(monkeypatch, UPLOADS_ENABLED="false", **{missing: ""})
+    settings = _settings()
+    problem = settings.startup_problem(service)
+    assert problem is not None and missing in problem
+    assert "r2-test-secret-key" not in problem
+    assert settings.startup_problem("bot") is None
+
+
+def test_a_bot_running_the_worker_needs_r2(monkeypatch: pytest.MonkeyPatch) -> None:
+    production_env(monkeypatch, RUN_WORKER="1", R2_BUCKET="")
+    assert "R2_BUCKET" in (_settings().startup_problem("bot") or "")
+
+
+def test_the_worker_refuses_to_start_without_r2(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.worker import __main__ as worker_main
+
+    production_env(monkeypatch, UPLOADS_ENABLED="false", R2_ACCESS_KEY_ID="")
+
+    def never(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise AssertionError("the loop must not start")
+
+    monkeypatch.setattr(worker_main, "run_loop", never)
+    monkeypatch.setattr(worker_main, "init_sentry", lambda *a, **k: None)
+    with pytest.raises(SystemExit) as info:
+        worker_main.main()
+    assert "R2_ACCESS_KEY_ID" in str(info.value.code)
+
+
+def test_production_storage_never_falls_back_to_local_disk(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail closed at use too, for any process that skipped the startup check (a CLI one-off)."""
+    from app.services.storage import (
+        LocalDiskStorage,
+        R2Storage,
+        StorageError,
+        StorageNotConfigured,
+        get_storage,
+    )
+
+    production_env(monkeypatch, UPLOADS_ENABLED="false", R2_ENDPOINT="", R2_PUBLIC_URL="")
+    get_storage.cache_clear()
+    try:
+        with pytest.raises(StorageNotConfigured) as info:
+            get_storage()
+        assert not isinstance(info.value, StorageError)  # never swallowed as "try again"
+        assert "R2_ENDPOINT" in str(info.value) and "r2-test-secret-key" not in str(info.value)
+        production_env(monkeypatch)
+        get_storage.cache_clear()
+        assert isinstance(get_storage(), R2Storage)
+        # Staging, development and tests keep the local disk without R2.
+        for env, site in (("staging", "https://ustoi-staging.example"), ("development", "")):
+            monkeypatch.setenv("APP_ENV", env)
+            monkeypatch.setenv("SITE_URL", site or "http://localhost:8000")
+            monkeypatch.setenv("UPLOADS_ENABLED", "false")
+            monkeypatch.setenv("R2_ENDPOINT", "")
+            get_settings.cache_clear()
+            get_storage.cache_clear()
+            assert isinstance(get_storage(), LocalDiskStorage), env
+    finally:
+        get_settings.cache_clear()
+        get_storage.cache_clear()
 
 
 def test_no_service_checks_outside_production(monkeypatch: pytest.MonkeyPatch) -> None:

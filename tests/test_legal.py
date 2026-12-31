@@ -144,11 +144,15 @@ def test_privacy_section_6_names_the_production_hosting(web: TestClient) -> None
 def test_privacy_section_7_keeps_encrypted_backups_14_days_in_r2_eu(web: TestClient) -> None:
     retention = section(web.get("/privacy").text, "p-retention")
     for needle in (
-        "Зашифрованные резервные копии базы хранятся в Cloudflare R2 (Евросоюз) не дольше 14 дней",
+        "Зашифрованные резервные копии базы хранятся в Cloudflare R2 (Евросоюз) 14 дней",
+        # Review M6: prune never deletes the newest copy (deploy/backup/s3_backup.py).
+        "Самая новая копия не удаляется никогда",
+        "пока не появится следующая",
         "старые записи стираются автоматически",
         "Brevo",
     ):
         assert needle in retention, needle
+    assert "не дольше 14 дней" not in retention
     # The section 2 line no longer promises an access log that does not exist.
     assert "адрес открытой страницы" not in web.get("/privacy").text
 

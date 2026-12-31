@@ -7,7 +7,7 @@ FROM postgres:16-bookworm
 RUN apt-get update \
     && apt-get install -y --no-install-recommends age python3-boto3 tzdata \
     && rm -rf /var/lib/apt/lists/*
-COPY backup.sh restore.sh backup-loop.sh /opt/ustoiman-backup/
+COPY backup.sh restore.sh backup-loop.sh backup-health.sh /opt/ustoiman-backup/
 COPY backup/s3_backup.py /opt/ustoiman-backup/backup/s3_backup.py
 RUN chmod 0755 /opt/ustoiman-backup/*.sh
 ENV PATH="/opt/ustoiman-backup:$PATH"

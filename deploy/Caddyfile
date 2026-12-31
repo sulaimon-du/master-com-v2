@@ -5,9 +5,28 @@
 # No trusted_proxies: visitors connect straight to Caddy (DNS only, no Cloudflare proxy; R-019),
 # so an X-Forwarded-For sent from the internet is dropped and replaced with the real address.
 # The site trusts that header only from the internal network (FORWARDED_ALLOW_IPS).
-# No access log: it would hold visitors' addresses and sign-in links.
+# No access log: it would hold visitors' addresses and sign-in links. The error log is kept
+# (a failed upstream, e.g. a 502 during a deploy) but without the request: Caddy would write the
+# visitor's IP, the full URI (reset and sign-in tokens) and the headers into every error line.
 
 {
+	# Everything except the two loggers that carry visitors' data: the error log and Go's
+	# http.Server messages (TLS handshake errors name the client's address).
+	log default {
+		exclude http.log.error http.stdlib
+	}
+	# The error log again, with the whole `request` object deleted: what remains is the time,
+	# the error ("dial tcp ...: connection refused": the upstream, never the visitor), the
+	# status and the duration.
+	log errors {
+		include http.log.error
+		format filter {
+			wrap json
+			fields {
+				request delete
+			}
+		}
+	}
 	servers {
 		# Slow clients cannot hold connections open: headers within 10 s, idle keep-alive 2 min.
 		# A body may take 5 min: ten phone photos over a slow mobile link.

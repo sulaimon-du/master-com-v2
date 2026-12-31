@@ -87,6 +87,13 @@ def production_env(
         "SMTP_USER": "smtp-user",
         "SMTP_PASSWORD": "smtp-test-password",
         "EMAIL_FROM": "UstoiMan <no-reply@ustoi.example>",
+        # Production storage fails closed without R2 (review C1). Fake values: building the
+        # client opens no connection, and these tests never store or delete a file.
+        "R2_ENDPOINT": "https://0123456789abcdef.r2.cloudflarestorage.com",
+        "R2_ACCESS_KEY_ID": "r2-test-access-key",
+        "R2_SECRET_ACCESS_KEY": "r2-test-secret-key",
+        "R2_BUCKET": "ustoi-test-media",
+        "R2_PUBLIC_URL": "https://media.ustoi.example",
         **extra,
     }
     for name, value in env.items():

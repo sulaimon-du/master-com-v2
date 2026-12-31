@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # The `backup` service in compose.prod.yml: one backup every night at 03:00 Asia/Dushanbe.
-# A failed night is logged and marked in /tmp/backup-status, so the container's healthcheck
-# turns it "unhealthy" (docker compose ps) until the next good night; the loop keeps running.
+# Each night's result is written to /tmp/backup-status as "<state> <epoch seconds>". The
+# container's healthcheck (deploy/backup-health.sh) turns it "unhealthy" (docker compose ps)
+# after a failed night, or when the last good backup is more than 26 hours old (a missed or hung
+# night), until the next good one; the loop keeps running.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-status=/tmp/backup-status
+status="${BACKUP_STATUS_FILE:-/tmp/backup-status}"
 at="${BACKUP_AT:-03:00}"
 echo "starting $(date -u +%s)" >"$status"
 # Stop at once on `docker compose stop`: sleep in the background and wait, so the trap runs.

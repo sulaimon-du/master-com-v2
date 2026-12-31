@@ -20,8 +20,9 @@ DEPLOY = ROOT / "deploy"
 BACKUP = DEPLOY / "backup.sh"
 RESTORE = DEPLOY / "restore.sh"
 LOOP = DEPLOY / "backup-loop.sh"
+HEALTH = DEPLOY / "backup-health.sh"
 HELPER = DEPLOY / "backup" / "s3_backup.py"
-SCRIPTS = (BACKUP, RESTORE, LOOP)
+SCRIPTS = (BACKUP, RESTORE, LOOP, HEALTH)
 
 
 def _helper():  # type: ignore[no-untyped-def]
@@ -207,7 +208,7 @@ def test_restore_test_compose_has_no_named_volumes_and_local_ports_only() -> Non
 def test_backup_image_copies_the_scripts() -> None:
     text = (DEPLOY / "backup" / "Dockerfile").read_text()
     assert text.startswith("#") and "FROM postgres:16-" in text
-    assert "COPY backup.sh restore.sh backup-loop.sh /opt/ustoiman-backup/" in text
+    assert "COPY backup.sh restore.sh backup-loop.sh backup-health.sh /opt/ustoiman-backup/" in text
     assert "USER postgres" in text
 
 
@@ -323,3 +324,57 @@ def test_backup_refuses_a_private_key_as_recipient(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "public key" in result.stderr
     assert "AGE-SECRET-KEY-1XYZ" not in result.stderr
+
+
+# ---- healthcheck (review M3: a missed or hung night also turns the container unhealthy) -------
+
+HOUR = 3600
+
+
+def _health(tmp_path: Path, status: str | None):  # type: ignore[no-untyped-def]
+    path = tmp_path / "backup-status"
+    if status is not None:
+        path.write_text(status + "\n")
+    return subprocess.run(  # noqa: S603
+        ["/usr/bin/env", "bash", str(HEALTH)],
+        env={"PATH": "/usr/bin:/bin", "BACKUP_STATUS_FILE": str(path)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize(
+    ("state", "age", "healthy"),
+    [
+        ("ok", 0, True),
+        ("ok", 25 * HOUR, True),  # last night's backup, checked just before tonight's
+        ("ok", 26 * HOUR + 60, False),  # a night was missed, or tonight's backup hangs
+        ("ok", 30 * 24 * HOUR, False),
+        ("starting", 60, True),
+        ("starting", 23 * HOUR, True),  # the first night is at most 24 h after the start
+        ("starting", 27 * HOUR, False),
+        ("failed", 0, False),
+        ("failed", 30 * HOUR, False),
+        ("running", 0, False),
+    ],
+)
+def test_backup_health(tmp_path: Path, state: str, age: int, healthy: bool) -> None:
+    import time
+
+    result = _health(tmp_path, f"{state} {int(time.time()) - age}")
+    assert (result.returncode == 0) is healthy, result.stdout
+
+
+@pytest.mark.parametrize("status", [None, "", "ok", "ok soon", "ok 12x"])
+def test_backup_health_fails_without_a_readable_status(tmp_path: Path, status: str | None) -> None:
+    assert _health(tmp_path, status).returncode != 0
+
+
+def test_loop_and_healthcheck_share_the_status_file() -> None:
+    for script in (LOOP, HEALTH):
+        assert 'status="${BACKUP_STATUS_FILE:-/tmp/backup-status}"' in script.read_text()
+    loop = LOOP.read_text()
+    assert 'echo "ok $(date -u +%s)" >"$status"' in loop
+    assert 'echo "failed $(date -u +%s)" >"$status"' in loop
+    assert 'echo "starting $(date -u +%s)" >"$status"' in loop

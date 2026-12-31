@@ -111,7 +111,8 @@ class Settings(BaseSettings):
     # Uploaded images (avatars, portfolio) are stored here when R2 is not configured.
     media_root: str = "media"
     # Cloudflare R2 (spec 2026-11-23 §D8). All five set: images go to the bucket and are served
-    # from R2_PUBLIC_URL (no trailing slash); otherwise local disk. Only the site needs them.
+    # from R2_PUBLIC_URL (no trailing slash); otherwise local disk (never in production, where
+    # storage fails closed). The site and the worker (it deletes photo files) need them.
     r2_endpoint: str | None = None
     r2_access_key_id: SecretStr | None = None
     r2_secret_access_key: SecretStr | None = None
@@ -287,8 +288,9 @@ class Settings(BaseSettings):
         """Why this production service must not start, naming the variables (never values).
 
         Per service, because each gets only what it needs (R-021, compose.prod.yml): the site and
-        the worker send email and make or check admin codes; only the site keys the blocklist.
-        The bot sends neither, unless it runs the worker too (RUN_WORKER, staging style).
+        the worker send email, make or check admin codes and delete photo files from R2; only the
+        site keys the blocklist. The bot does none of it, unless it runs the worker too
+        (RUN_WORKER, staging style).
         """
         if self.app_env != "production":
             return None
@@ -304,6 +306,8 @@ class Settings(BaseSettings):
             missing += [name for name, value in smtp.items() if value is None]
             if self.admin_code_secret is None:
                 missing.append("ADMIN_CODE_SECRET")
+            # Review C1: without R2 a delete would hit a local disk and leave the files in R2.
+            missing += self.r2_missing
         if service == "web" and self.blocklist_secret is None:
             missing.append("BLOCKLIST_SECRET")
         if not missing:
