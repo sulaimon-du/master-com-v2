@@ -38,7 +38,7 @@
 {% macro basics_form(show_bio=false) -%}
 <form method="post" action="{{ action('master_basics_submit') }}" class="card grid gap-4">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <h2 class="text-xl">{{ t('master.basics_title') }}</h2>
+  {% if next_ != 'edit' %}<h2 class="text-xl">{{ t('master.basics_title') }}</h2>{% endif %}
   {{ err('basics') }}
   {{ text_field('display_name', t('master.display_name'), basics.display_name, required=true) }}
   <div class="grid gap-1.5">
@@ -66,23 +66,53 @@
 </form>
 {%- endmacro %}
 
+{% macro section_scripts(name) -%}
+{% if name == 'specialties' %}<script src="{{ url_for('static', path='js/trade-picker.js').path | versioned }}" defer></script>{% endif %}
+{%- endmacro %}
+
+{# Every trade is a row with two checkboxes, and that is the whole form without a script. With one
+   (trade-picker.js) the list folds away: a trade is found by its name, added with a tap, and the
+   main ones are marked among those chosen (R-042). #}
 {% macro specialties_form() -%}
-<form method="post" action="{{ action('master_specialties_submit') }}" class="card grid gap-4">
+<form method="post" action="{{ action('master_specialties_submit') }}" class="card grid grid-cols-1 gap-4" data-trade-picker data-max="{{ specialties_max }}" data-primary-max="{{ primary_max }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <h2 class="text-xl">{{ t('master.specialties_title') }}</h2>
   <p class="text-sm text-muted">{{ t('master.specialties_hint') }}</p>
   {{ err('specialties') }}
-  {% for cat in categories %}
-  <fieldset class="grid gap-2">
-    <legend class="font-semibold">{{ cat.name }}</legend>
-    {% for s in cat.specialties %}
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <label class="flex items-center gap-2"><input type="checkbox" name="specialty" value="{{ s.id }}" {% if s.selected %}checked{% endif %}> {{ s.name }}</label>
-      <label class="flex items-center gap-2 text-sm text-muted"><input type="checkbox" name="primary" value="{{ s.id }}" {% if s.primary %}checked{% endif %}> {{ t('master.primary') }}</label>
+  <div class="grid gap-3" data-search hidden>
+    <div class="grid gap-1.5">
+      <label for="trade-search" class="text-sm font-semibold">{{ t('master.trade_search') }}</label>
+      <input id="trade-search" type="search" autocomplete="off" class="input" placeholder="{{ t('master.trade_example') }}">
     </div>
+    <div class="flex flex-wrap gap-2" data-found></div>
+    <p class="text-sm text-muted" role="status" data-none data-text="{{ t('master.trade_none') }}" data-already="{{ t('master.trade_picked') }}" hidden></p>
+  </div>
+  <section class="grid gap-1" data-picked hidden>
+    <h2 class="text-base" role="status" data-count data-text="{{ t('master.trade_count', n='{n}', m='{m}', max=specialties_max | string, primary=primary_max | string) }}"></h2>
+    <ul data-picked-list></ul>
+    <template data-picked-row>
+      <li class="flex min-h-14 flex-wrap items-center gap-2 border-b border-line py-1.5 last:border-0">
+        <strong class="min-w-22 flex-1 font-semibold wrap-anywhere" data-label></strong>
+        <span class="flex items-center gap-1"><button type="button" class="chip" data-primary data-on="{{ t('master.primary_on') }}" data-off="{{ t('master.primary_off') }}"></button>
+        <button type="button" class="grid size-11 cursor-pointer place-items-center" data-remove data-text="{{ t('services.remove', name='{name}') }}">{{ ic.icon('close', 'size-5') }}</button></span>
+      </li>
+    </template>
+  </section>
+  <details class="grid gap-3" data-all open>
+    <summary class="flex min-h-11 cursor-pointer items-center gap-2 font-semibold"><span class="flex-1">{{ t('master.trade_all') }}</span>{{ ic.icon('caret-bold', 'size-4') }}</summary>
+    <div class="grid gap-4 pt-2">
+    {% for cat in categories %}
+    <fieldset class="grid gap-1">
+      <legend class="font-semibold">{{ cat.name }}</legend>
+      {% for s in cat.specialties %}
+      <div class="flex flex-wrap items-center justify-between gap-x-4" data-trade="{{ s.id }}" data-name="{{ s.name }}" data-words="{{ s.words }}">
+        <label class="flex min-h-11 flex-1 items-center gap-2"><input type="checkbox" name="specialty" value="{{ s.id }}" {% if s.selected %}checked{% endif %}> {{ s.name }}</label>
+        <label class="flex min-h-11 items-center gap-2 text-sm text-muted" data-primary-box><input type="checkbox" name="primary" value="{{ s.id }}" {% if s.primary %}checked{% endif %}> {{ t('master.primary') }}</label>
+      </div>
+      {% endfor %}
+    </fieldset>
     {% endfor %}
-  </fieldset>
-  {% endfor %}
+    </div>
+  </details>
   <button class="btn btn-primary" type="submit">{{ t('master.save') if next_ == 'edit' else t('master.next') }}</button>
 </form>
 {%- endmacro %}
@@ -91,7 +121,7 @@
    the sum and the unit hide by CSS when the price has none. #}
 {% macro services_form() -%}
 <section id="services" class="card grid scroll-mt-4 gap-4">
-  <h2 class="text-xl">{{ t('services.title') }}</h2>
+  {% if next_ != 'edit' %}<h2 class="text-xl">{{ t('services.title') }}</h2>{% endif %}
   <p class="text-sm text-muted">{{ t('services.hint', n=services_max) }}</p>
   {% if services %}
   <ul>
@@ -104,7 +134,7 @@
       <form method="post" action="{{ base }}/up{{ back }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="grid size-11 cursor-pointer place-items-center" type="submit" aria-label="{{ t('services.up', name=s.name) }}">{{ ic.icon('caret-bold', 'size-4 rotate-180') }}</button></form>
       {% endif %}
-      <a class="grid size-11 place-items-center" href="{{ url_for('master_edit' if next_ == 'edit' else 'master_services').path }}?edit={{ s.id }}#service-form" aria-label="{{ t('services.edit', name=s.name) }}">{{ ic.icon('edit', 'size-5') }}</a>
+      <a class="grid size-11 place-items-center" href="{{ url_for('master_edit_section', section='services').path if next_ == 'edit' else url_for('master_services').path }}?edit={{ s.id }}#service-form" aria-label="{{ t('services.edit', name=s.name) }}">{{ ic.icon('edit', 'size-5') }}</a>
       <form method="post" action="{{ base }}/remove{{ back }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button class="grid size-11 cursor-pointer place-items-center" type="submit" aria-label="{{ t('services.remove', name=s.name) }}">{{ ic.icon('close', 'size-5') }}</button></form>
     </li>
@@ -153,7 +183,7 @@
 {% macro area_form() -%}
 <form method="post" action="{{ action('master_area_submit') }}" class="card grid gap-4">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <h2 class="text-xl">{{ t('master.area_title') }}</h2>
+  {% if next_ != 'edit' %}<h2 class="text-xl">{{ t('master.area_title') }}</h2>{% endif %}
   <p class="text-sm text-muted">{{ t('master.area_hint') }}</p>
   {{ err('area') }}
   {% for c in cities %}

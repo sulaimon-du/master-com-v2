@@ -126,6 +126,8 @@ def _page(
         cities=master_forms.area_options(db, master, lang),
         services=price_list.services_of(db, master.id) if master is not None else [],
         services_max=settings.limit("services"),
+        specialties_max=settings.limit("specialties"),
+        primary_max=settings.limit("primary_specialties"),
         service=service or ServiceValues(),
         uploads_enabled=bool(settings.uploads_enabled),
         next_=next_,
@@ -148,7 +150,7 @@ def _step_page(
     next_: str = "",
     **kwargs: object,
 ) -> HTMLResponse:
-    template = "pages/master/edit.html" if next_ == "edit" else STEP_TEMPLATES[step]
+    template = "pages/master/edit_section.html" if next_ == "edit" else STEP_TEMPLATES[step]
     return _page(request, db, user, master, template, next_=next_, section=step, **kwargs)  # type: ignore[arg-type]
 
 
@@ -327,7 +329,8 @@ def _service_values(db: Session, master: MasterProfile, raw: str) -> ServiceValu
 
 
 def _services_done(next_: str) -> RedirectResponse:
-    target = "/master/edit?saved=1#services" if next_ == "edit" else f"{SERVICES}#services"
+    # The list of prices is often filled in one sitting, so the editor stays in that section.
+    target = "/master/edit/services?saved=1" if next_ == "edit" else f"{SERVICES}#services"
     return RedirectResponse(target, status_code=303)
 
 
@@ -520,16 +523,31 @@ def finish_onboarding(db: Session, master: MasterProfile) -> RedirectResponse:
 
 
 @router.get("/master/edit", name="master_edit")
-def master_edit(request: Request, db: DbSession, user: CurrentUser, edit: str = "") -> Response:
+def master_edit(request: Request, db: DbSession, user: CurrentUser) -> Response:
+    """The sections of the profile, each with a line about what is in it (R-042)."""
     if user is None:
         return _signin("/master/edit")
     master = masters.master_for_user(db, user)
     if master is None:
         return _to_basics()
-    return _page(
-        request, db, user, master, "pages/master/edit.html", next_="edit",
-        service=_service_values(db, master, edit),
-    )  # fmt: skip
+    return _page(request, db, user, master, "pages/master/edit.html", next_="edit")
+
+
+@router.get("/master/edit/{section}", name="master_edit_section")
+def master_edit_section(
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    section: Literal["basics", "specialties", "services", "area", "phone"],
+    edit: str = "",
+) -> Response:
+    if user is None:
+        return _signin(f"/master/edit/{section}")
+    master = masters.master_for_user(db, user)
+    if master is None:
+        return _to_basics()
+    line = _service_values(db, master, edit) if section == "services" else None
+    return _step_page(request, db, user, master, section, next_="edit", service=line)
 
 
 @router.post("/master/avatar", name="master_avatar", dependencies=[CSRFProtected])

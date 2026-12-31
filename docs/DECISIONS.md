@@ -575,6 +575,12 @@ Second half of "request in 3 steps + sign-in".
 5. **Differs from the mockup:** photos are added after publishing, as before. Uploads from people who are not signed in would open the storage to anyone.
 6. **Privacy page:** the cookie and the 24 hours are named. The edition and `TERMS_VERSION` stay: it is one more technical cookie, and the data is what the person is about to post.
 
+## R-042 The master's own pages (2027-01-01; approved by the owner as mockups, the details are Claude's)
+1. **An entrance page `/for-masters`**: what a master gets, the steps, what it costs, one button. «Стать мастером» leads there from the home page, the menu and the account; guests and search engines can read it.
+2. **The editor is a list of sections** with what each one says now: main things, trades, services and prices, area, contacts, portfolio. One section is one page; saving returns to the list. Before, it was one long page of forms.
+3. **Trades are chosen by search**, by name or by the everyday words of the catalog («кафель» finds the tiler). The chosen ones stand below, with a mark for the main ones. The full list stays under «Все специальности»; it is the form itself, so everything works without a script and the server checks the same limits (10 trades, 3 main).
+4. **A request's own page shows the request first**; the form to change it opens by a button.
+
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); domain `ustoiman.tj` chosen for launch (week 12, not bought yet; one setting, R-031 #10).
 - Visual direction: tentative pick in R-014; final confirmation pending.

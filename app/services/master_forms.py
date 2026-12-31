@@ -1,10 +1,12 @@
 """Read models for the master onboarding and edit forms (no writes here)."""
 
+from collections import defaultdict
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import City, District, MasterArea, MasterProfile, MasterSpecialty, Specialty
-from app.models.catalog import Category
+from app.models.catalog import Category, SpecialtySynonym
 from app.schemas.master import (
     BasicsValues,
     CategoryOption,
@@ -58,6 +60,11 @@ def specialty_options(db: Session, master: MasterProfile | None, lang: str) -> l
         .where(Category.is_active, Specialty.is_active)
         .order_by(Category.sort_order, Category.id, Specialty.sort_order, Specialty.id)
     ).all()
+    synonyms: dict[int, list[str]] = defaultdict(list)
+    for specialty_id, text in db.execute(
+        select(SpecialtySynonym.specialty_id, SpecialtySynonym.text).order_by(SpecialtySynonym.id)
+    ):
+        synonyms[specialty_id].append(text)
     groups: dict[int, CategoryOption] = {}
     for category, specialty in rows:
         group = groups.setdefault(
@@ -67,6 +74,9 @@ def specialty_options(db: Session, master: MasterProfile | None, lang: str) -> l
             SpecialtyOption(
                 id=specialty.id,
                 name=_pick(specialty, lang),
+                words=" ".join(
+                    [specialty.name_ru, specialty.name_tg, *synonyms[specialty.id]]
+                ).lower(),
                 selected=specialty.id in chosen,
                 primary=chosen.get(specialty.id, False),
             )

@@ -310,9 +310,14 @@ def test_the_editor_uses_the_same_form(
 ) -> None:
     as_user(web, db, owner[0])
     r = send(web, f"{STEP}?next=edit", name="Замер", kind="free")
-    assert r.headers["location"] == "/master/edit?saved=1#services"
-    shown = page(web, "/master/edit")
+    assert r.headers["location"] == "/master/edit/services?saved=1"
+    shown = page(web, "/master/edit/services")
     assert "Замер" in shown and "бесплатно" in shown
+    assert "Замер" in page(web, "/master/edit")  # and in the list of sections
+    line = db.scalars(select(MasterService)).one()
+    form = web.get("/master/edit/services").text
+    assert f'href="/master/edit/services?edit={line.id}#service-form"' in form
+    assert 'value="Замер"' in web.get(f"/master/edit/services?edit={line.id}").text
 
 
 def test_the_step_can_be_skipped(

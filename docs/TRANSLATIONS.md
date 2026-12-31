@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1211 texts, 1118 drafts to check.**
+**1222 texts, 1129 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -624,9 +624,14 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `master.onboarding_title` | Профиль мастера | Профили усто | draft |
 | `master.phone_needed` | Чтобы профиль увидели другие, подтвердите телефон в Telegram. | Барои дидани профил аз тарафи дигарон телефонро дар Telegram тасдиқ кунед. | draft |
 | `master.phone_title` | Телефон | Телефон | draft |
+| `master.phone_unverified` | телефон не подтверждён | телефон тасдиқ нашудааст | draft |
 | `master.primary` | основная | асосӣ | draft |
+| `master.primary_off` | Сделать основной | Асосӣ кардан | draft |
+| `master.primary_on` | Основная | Асосӣ | draft |
 | `master.save` | Сохранить | Захира кардан | draft |
 | `master.saved` | Сохранено. | Захира шуд. | draft |
+| `master.section_empty` | не заполнено | пур нашудааст | draft |
+| `master.section_works` | проекты и фото | лоиҳаҳо ва аксҳо | draft |
 | `master.skip` | Пропустить | Гузаронидан | draft |
 | `master.slug` | Адрес профиля | Суроғаи профил | draft |
 | `master.slug_free` | Адрес свободен. | Суроға озод аст. | draft |
@@ -645,6 +650,12 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `master.step_of` | Шаг {n} из {total} | Қадами {n} аз {total} | draft |
 | `master.telegram` | Telegram | Telegram | draft |
 | `master.telegram_hint` | Имя пользователя, например @master_ali | Номи корбар, масалан @master_ali | draft |
+| `master.trade_all` | Все специальности | Ҳамаи ихтисосҳо | draft |
+| `master.trade_count` | Выбрано {n} из {max}, основных {m} из {primary} | {n} аз {max} интихоб шуд, асосӣ {m} аз {primary} | draft |
+| `master.trade_example` | Например, плитка | Масалан, кафел | draft |
+| `master.trade_none` | Ничего не нашлось. Попробуйте другое слово или откройте весь список. | Чизе ёфт нашуд. Калимаи дигарро санҷед ё тамоми рӯйхатро кушоед. | draft |
+| `master.trade_picked` | Это уже есть в вашем списке ниже. | Ин аллакай дар рӯйхати шумо, дар поён ҳаст. | draft |
+| `master.trade_search` | Найдите специальность | Ихтисосро ёбед | draft |
 | `master.view_public` | Открыть публичную страницу | Кушодани саҳифаи оммавӣ | draft |
 | `master.whatsapp` | WhatsApp | WhatsApp | draft |
 | `master.whatsapp_hint` | Номер, например +992 90 123 45 67 | Рақам, масалан +992 90 123 45 67 | draft |

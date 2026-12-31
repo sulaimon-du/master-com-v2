@@ -181,6 +181,18 @@ def test_guest_post_needs_csrf_then_signin(client: TestClient, path: str) -> Non
     assert r.status_code == 303 and r.headers["location"].startswith("/signin")
 
 
+def test_the_edit_form_waits_behind_a_button(client: TestClient) -> None:
+    _signed_in(client)
+    rid = _create(client)
+
+    def block(html: str) -> str:
+        return html.split('<details id="edit"')[1].split(">")[0]
+
+    assert " open" not in block(client.get(f"/requests/{rid}").text)
+    wrong = _post(client, f"/requests/{rid}/edit", _form(description="коротко"))
+    assert wrong.status_code == 422 and " open" in block(wrong.text)  # the mistake is in it
+
+
 # --- new request ------------------------------------------------------------------------------
 
 

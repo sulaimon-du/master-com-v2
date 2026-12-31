@@ -125,6 +125,7 @@ class ProfileView(BaseModel):
 class SpecialtyOption(BaseModel):
     id: int
     name: str
+    words: str  # names in both languages and synonyms, lower case: what the search looks in
     selected: bool
     primary: bool
 
