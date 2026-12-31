@@ -48,9 +48,13 @@ def request_form_options(db: Session, *, lang: str) -> RequestFormOptions:
     )
 
 
-def prefill_values(db: Session, city_slug: str | None, specialty_slug: str | None) -> FormValues:
-    """A new form with the city and specialty the slugs name; invalid slugs are ignored."""
+def prefill_values(
+    db: Session, city_slug: str | None, specialty_slug: str | None, text: str | None = None
+) -> FormValues:
+    """A new form with the city and specialty the slugs name (invalid slugs are ignored) and the
+    text of a search that found nobody (R-034), cleaned as the search cleans it."""
     values = FormValues()
+    values.description = search.parse_query({"q": text or ""})[0].q or ""
     if city_slug and len(city_slug) <= search.SLUG_MAX:
         city_id = db.scalar(select(City.id).where(City.slug == city_slug, City.is_active))
         if city_id is not None:

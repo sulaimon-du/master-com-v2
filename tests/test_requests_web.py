@@ -1,6 +1,7 @@
 import io
 import re
 from datetime import timedelta
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -819,3 +820,14 @@ def test_the_address_limit_has_its_own_text(client: TestClient) -> None:
     assert r.status_code == 429
     assert "с этого адреса" in r.text
     assert "с одного аккаунта" not in r.text
+
+
+def test_the_text_of_an_empty_search_becomes_the_description(client: TestClient) -> None:
+    """The way out of a search that found nobody (R-034), through the sign-in too."""
+    r = client.get("/requests/new", params={"q": "течёт <b>кран", "c": "dushanbe"})
+    assert r.status_code == 303
+    wanted = parse_qs(urlsplit(r.headers["location"]).query)["next"][0]
+    _signed_in(client)
+    page = client.get(wanted).text
+    assert ">течёт &lt;b&gt;кран</textarea>" in page
+    assert client.get("/requests/new", params={"q": "x" * 5000 + "\x00"}).status_code == 200

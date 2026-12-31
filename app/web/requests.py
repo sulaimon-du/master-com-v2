@@ -258,11 +258,14 @@ def request_new(
     user: CurrentUser,
     c: Annotated[str | None, Query()] = None,
     s: Annotated[str | None, Query()] = None,
+    q: Annotated[str | None, Query()] = None,
 ) -> Response:
-    values = request_options.prefill_values(db, c, s)
+    values = request_options.prefill_values(db, c, s, q)
     if user is None:
-        # Keep only the slugs that resolved, so the form is prefilled after sign-in.
+        # Keep only what was understood, so the form is prefilled after sign-in.
         kept = {k: v for k, v, ok in (("c", c, values.city), ("s", s, values.specialty)) if ok}
+        if values.description:
+            kept["q"] = values.description
         return signin_redirect(NEW + (f"?{urlencode(kept)}" if kept else ""))
     return _new_page(request, db, user, values)
 

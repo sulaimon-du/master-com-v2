@@ -14,17 +14,14 @@ from app.core.config import get_settings
 from app.core.db import DbSession
 from app.models.user import User
 from app.services import auth, telegram
-from app.web.auth import _attach_session, notice_page
+from app.web._common import not_found_page
+from app.web.auth import _attach_session, forget_next, next_after_signin, notice_page
 from app.web.cookies import SESSION, cookie_name
 from app.web.csrf import CSRFProtected
 from app.web.deps import client_ip, current_lang, current_user
 from app.web.render import render
 
 router = APIRouter(include_in_schema=False)
-
-
-def _not_found(request: Request, user: User | None = None) -> HTMLResponse:
-    return notice_page(request, user, status=404, title="error.not_found", text="error.not_found")
 
 
 def _bad_link(request: Request) -> HTMLResponse:
@@ -41,7 +38,7 @@ def _bad_link(request: Request) -> HTMLResponse:
 @router.get("/auth/telegram/{token}", name="telegram_signin_page")
 def telegram_signin_page(request: Request, db: DbSession, token: str) -> Response:
     if not get_settings().telegram_enabled:
-        return _not_found(request)
+        return not_found_page(request, None)
     preview = telegram.signin_preview(db, token)
     if preview is None:
         return _bad_link(request)
@@ -52,7 +49,7 @@ def telegram_signin_page(request: Request, db: DbSession, token: str) -> Respons
 def telegram_signin_submit(request: Request, db: DbSession, token: str) -> Response:
     settings = get_settings()
     if not settings.telegram_enabled:
-        return _not_found(request)
+        return not_found_page(request, None)
     outcome, user = telegram.sign_in_with_telegram(
         db, ip=client_ip(request), raw=token, lang=current_lang(request)
     )
@@ -72,7 +69,8 @@ def telegram_signin_submit(request: Request, db: DbSession, token: str) -> Respo
     if outcome is not auth.Outcome.OK or user is None:
         return _bad_link(request)
     raw = auth.open_session(db, user, replace=request.cookies.get(cookie_name(SESSION, settings)))
-    response = RedirectResponse("/account", status_code=303)
+    response = RedirectResponse(next_after_signin(request), status_code=303)
+    forget_next(request, response)
     _attach_session(response, raw, settings, user)
     return response
 
@@ -124,7 +122,7 @@ def telegram_link(
     back: Annotated[str, Form(max_length=32)] = "",
 ) -> Response:
     if not get_settings().telegram_enabled:
-        return _not_found(request, user)
+        return not_found_page(request, user)
     if user is None:
         return RedirectResponse("/signin?next=/account", status_code=303)
     if not telegram.allow_link_start(db, user_id=user.id, ip=client_ip(request)):
@@ -168,7 +166,7 @@ def telegram_link_code(
 ) -> Response:
     settings = get_settings()
     if not settings.telegram_enabled:
-        return _not_found(request, user)
+        return not_found_page(request, user)
     if user is None:
         return RedirectResponse("/signin?next=/account", status_code=303)
     back = _back(back)
@@ -198,7 +196,7 @@ def telegram_linked_page(
     """After linking: the phone is its own next step, in the bot (`?start=phone`). A master
     who started on the onboarding phone step also gets a way back there."""
     if not get_settings().telegram_enabled:
-        return _not_found(request, user)
+        return not_found_page(request, user)
     if user is None:
         return RedirectResponse("/signin?next=/account", status_code=303)
     if user.telegram_id is None:

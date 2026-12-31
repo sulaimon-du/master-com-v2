@@ -486,6 +486,18 @@ The owner: «проверить и закрыть все лишние порты
 11. **`/docs` and `/openapi.json` exist only in development and tests**; staging showed them to everyone.
 12. **Not covered:** an attacker with many addresses is slowed, not stopped (the limit per email and the Telegram code remain), and a large DDoS would need a proxy such as Cloudflare in front, which R-019 leaves out for now.
 
+## R-034 Search by trade, ways out of dead ends (2027-01-01; owner confirmed items 1 and 9)
+From the site audit of 2026-12-31, part "broken, fix first". The owner supplied the first patch and answered «1-3 - Да» on 2027-01-01.
+1. **A trade name finds masters of that trade only (changes R-025).** When the text, or one word of it, names a specialty (similarity 0.6 or more), a master matches by having that specialty, or by saying nearly the same word (0.8 or more) in their own name or headline. A word in the profile text or the name of the direction is not enough: «Сантехника» is the direction of pipe installers too. Reason: «сварщик» found a bricklayer, a tiler and a roofer through the shared ending «-щик».
+2. **Every other word must match at 0.5** (was 0.4), so «сантехник Ахмад» needs both the trade and the name.
+3. **Words like «починить», «поставить», «нужен» are skipped** when the text has other words: they say nothing about the trade.
+4. **Job phrases** («течёт крыша», «поклеить обои») are specialty synonyms in the seed, in Russian. Tajik trade words are still to be supplied by the owner.
+5. **An empty result offers a request** with the text, the trade and the city already filled in (through the sign-in too), the number of masters in the whole country, and up to 4 other specialties of the same direction that have masters in that city.
+6. **Unknown addresses show the site's 404 page** instead of raw JSON, with a search field, "Home" and "All masters". `/admin` without an admin session answers with the very same page, so R-029 #3 (the panel is never revealed) holds; a test compares the two. A signed-in admin keeps the panel's own 404.
+7. **The home block says «Новые мастера», newest first, until 8 visible masters have a rating** (enough to fill it); then it switches by itself to «Лучшие по рейтингу» (R-028).
+8. **Telegram and Google sign-in return to the page the visitor came from.** The sign-in page keeps the address in a cookie for 15 minutes (`mc_next`), checked again when it is read. If Telegram opens the link in its own browser, that browser has no cookie and the account page opens, as before.
+9. **The 15 screen mockups of 2026-12-31 are the new look of the site**: colours and fonts of variant 11 (R-014) with the layouts of the mockups. They are built in five PRs: type scale, header, bottom bar and master card; home and results; profile and gallery; request in 3 steps and sign-in; the master's side.
+
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); domain `ustoiman.tj` chosen for launch (week 12, not bought yet; one setting, R-031 #10).
 - Visual direction: tentative pick in R-014; final confirmation pending.

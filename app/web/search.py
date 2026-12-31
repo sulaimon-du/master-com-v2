@@ -30,7 +30,7 @@ ORDER = ("q", "s", "cat", "c", "d", "available", "sort", "page")
 
 class Pill(BaseModel):
     label: str
-    remove_href: str
+    href: str
 
 
 class SortLink(BaseModel):
@@ -90,7 +90,7 @@ def pills(params: dict[str, str], options: SearchOptions, available_label: str) 
             label = available_label
         else:
             label = names[key].get(params[key], params[key])
-        found.append(Pill(label=label, remove_href=href(without)))
+        found.append(Pill(label=label, href=href(without)))
     return found
 
 
@@ -108,6 +108,20 @@ def suggestion_href(result: SearchResult, params: dict[str, str]) -> str | None:
         if hint.kind == "district":
             link["d"] = hint.slug
     return href(link)
+
+
+def request_href(result: SearchResult, params: dict[str, str]) -> str:
+    """A new request with what the visitor was looking for (R-034)."""
+    trade = result.trade.slug if result.trade else ""
+    prefill = [("q", params.get("q", "")), ("s", trade), ("c", params.get("c", ""))]
+    kept = [(k, v) for k, v in prefill if v]
+    return "/requests/new" + (f"?{urlencode(kept)}" if kept else "")
+
+
+def nearby_links(result: SearchResult, params: dict[str, str]) -> list[Pill]:
+    """Other specialties of the same direction, in the same city."""
+    place = {k: v for k, v in params.items() if k in ("c", "available")}
+    return [Pill(label=s.name, href=href({**place, "s": s.slug})) for s in result.nearby]
 
 
 def sort_links(params: dict[str, str], effective: Sort, has_text: bool) -> list[SortLink]:
@@ -160,6 +174,9 @@ def search_page(request: Request, db: DbSession, user: CurrentUser) -> HTMLRespo
         effective_sort=effective,
         hint_href=hint_href,
         suggestion_href=suggestion_href(result, params),
+        request_href=request_href(result, params),
+        nearby=nearby_links(result, params),
+        country_href=href({k: v for k, v in params.items() if k not in ("c", "d")}),
         prev_href=page_href(result.page - 1) if result.page > 1 else None,
         next_href=page_href(result.page + 1) if result.page < result.pages else None,
         has_text=has_text,

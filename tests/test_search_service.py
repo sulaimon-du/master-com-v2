@@ -337,13 +337,13 @@ def test_every_word_must_match(db: Session) -> None:
 
 def test_specialty_hint_for_a_query_that_names_a_specialty(db: Session) -> None:
     plumber = _master(db, specs=("santekhnik",))
-    electrician = _master(db, "Карим", specs=("elektrik",), bio="Также сантехник")
+    _master(db, "Карим", specs=("elektrik",), bio="Работал рядом с сантехником")
     result = search.search(db, _q(q="сантехник"), lang="ru")
     assert result.specialty_hint is not None
     assert result.specialty_hint.slug == "santekhnik"
     assert result.specialty_hint.name == "Сантехник"
-    # a hint, not a filter: the electrician who mentions it is still listed
-    assert {c.slug for c in result.items} == {plumber.slug, electrician.slug}
+    # A trade name finds that trade only (R-034): a word in somebody's text is not enough.
+    assert {c.slug for c in result.items} == {plumber.slug}
     tg = search.search(db, _q(q="santehnik"), lang="tg").specialty_hint
     assert tg is not None and tg.slug == "santekhnik"
     assert tg.name == _spec(db, "santekhnik").name_tg
@@ -639,3 +639,118 @@ def test_every_notice_code_is_documented() -> None:
     emitted = set(parse_query(hostile)[1]) | set(parse_query({"d": "x"})[1])
     assert emitted | {"specialty", "category", "city", "district"} == set(search.NOTICE_CODES)
     assert "district_without_city" in emitted and "q" in emitted
+
+
+def _found(db: Session, q: str) -> set[str]:
+    return {card.slug for card in search.search(db, _q(q=q), lang="ru").items}
+
+
+def test_a_trade_name_never_finds_other_trades_with_the_same_ending(db: Session) -> None:
+    _master(db, "Каменщик Али", specs=("kamenshchik",))
+    _master(db, "Кровельщик Вали", specs=("krovelshchik",))
+    plumber = _master(db, "Сантехник Сами", specs=("santekhnik",))
+    assert _found(db, "сварщик") == set()
+    assert _found(db, "сантехник") == {plumber.slug}
+
+
+def test_a_typo_in_a_trade_name_still_finds_the_trade(db: Session) -> None:
+    plumber = _master(db, "Сами Каримов", specs=("santekhnik",))
+    electrician = _master(db, "Комрон Мирзоев", specs=("elektrik",))
+    for q in ("сантехнек", "сантехнк", "santehnik"):
+        assert _found(db, q) == {plumber.slug}, q
+    assert _found(db, "элетрик") == {electrician.slug}
+
+
+def test_a_task_finds_the_trade_that_does_it(db: Session) -> None:
+    plumber = _master(db, "Сами Каримов", specs=("santekhnik",))
+    _master(db, "Комрон Мирзоев", specs=("elektrik",))
+    for q in ("починить кран", "протекает кран", "кран"):
+        assert _found(db, q) == {plumber.slug}, q
+
+
+def test_a_trade_and_a_city_must_both_match(db: Session) -> None:
+    here = _master(db, "Сами Каримов", specs=("santekhnik",), cities=("khujand",))
+    _master(db, "Рустам Азизов", specs=("santekhnik",), cities=("dushanbe",))
+    assert _found(db, "сантехник худжанд") == {here.slug}
+
+
+@pytest.mark.parametrize(
+    ("q", "slug"),
+    [
+        ("починить забор", "vorota-i-zabory"),
+        ("поставить дверь", "dveri"),
+        ("нужен сантехник", "santekhnik"),
+        ("ищу мастера кондиционер", "konditsionery"),
+        ("поклеить обои", "oboi"),
+        ("покрасить стены", "malyar"),
+        ("положить плитку", "plitochnik"),
+        ("положить ламинат", "polovshchik"),
+        ("течёт крыша", "krovelshchik"),
+        ("засорилась раковина", "kanalizatsiya"),
+        ("не открывается дверь", "zamki"),
+        ("собрать шкаф", "sborka-mebeli"),
+        ("вывезти мусор", "vyvoz-musora"),
+        ("повесить люстру", "elektrik"),
+    ],
+)
+def test_the_way_people_describe_a_job_finds_its_trade(db: Session, q: str, slug: str) -> None:
+    master = _master(db, "Сами Каримов", specs=(slug,))
+    other = "elektrik" if slug != "elektrik" else "santekhnik"
+    _master(db, "Комрон Мирзоев", specs=(other,))
+    assert _found(db, q) == {master.slug}
+
+
+def test_words_like_need_and_repair_alone_still_search(db: Session) -> None:
+    named = _master(db, "Бригада Починить", specs=("elektrik",))
+    assert _found(db, "починить") == {named.slug}
+
+
+# --- an empty result (audit 2026-12-31, P0 3) ---------------------------------------------------
+
+
+def _search(db: Session, **params: str):  # type: ignore[no-untyped-def]
+    query, _ = search.parse_query(params)
+    return search.search(db, query, lang="ru")
+
+
+def test_an_empty_result_names_the_trade_and_its_neighbours_with_masters(db: Session) -> None:
+    db.execute(text("DELETE FROM master_search"))
+    _master(db, specs=("vodoprovod",), cities=("khujand",))
+    _master(db, specs=("kanalizatsiya",), cities=("dushanbe",))
+    _master(db, specs=("elektrik",), cities=("khujand",))
+    result = _search(db, q="сантехник", c="khujand")
+    assert result.total == 0
+    assert result.trade is not None and result.trade.slug == "santekhnik"
+    # The same direction, with masters in this very city; never a trade nobody has there.
+    assert [n.slug for n in result.nearby] == ["vodoprovod"]
+    assert result.country_total == 0
+
+
+def test_an_empty_result_counts_the_masters_in_the_whole_country(db: Session) -> None:
+    db.execute(text("DELETE FROM master_search"))
+    _master(db, specs=("santekhnik",), cities=("dushanbe",))
+    _master(db, specs=("santekhnik",), cities=("kulob",))
+    _master(db, specs=("santekhnik",), cities=("kulob",), available=False)
+    result = _search(db, s="santekhnik", c="khujand", available="1")
+    assert (result.total, result.country_total) == (0, 2)
+    assert result.trade is not None and result.trade.slug == "santekhnik"
+
+
+def test_a_found_master_needs_no_way_out(db: Session) -> None:
+    _master(db, specs=("santekhnik",))
+    result = _search(db, q="сантехник")
+    assert result.total > 0
+    assert (result.trade, result.nearby, result.country_total) == (None, [], 0)
+
+
+def test_a_trade_and_a_persons_name_must_both_match(db: Session) -> None:
+    ahmad = _master(db, "Ахмад Каримов", specs=("santekhnik",))
+    _master(db, "Рустам Азизов", specs=("santekhnik",))
+    assert _found(db, "сантехник ахмад") == {ahmad.slug}
+
+
+def test_a_direction_named_like_the_trade_does_not_bring_its_other_trades(db: Session) -> None:
+    _master(db, "Иван Петров", specs=("vodoprovod",))
+    plumber = _master(db, "Сами Каримов", specs=("santekhnik",))
+    titled = _master(db, "Али", headline="Сантехник, 10 лет", specs=("vodoprovod",))
+    assert _found(db, "сантехник") == {plumber.slug, titled.slug}

@@ -48,7 +48,8 @@ class Suggestion(BaseModel):
 
 
 class SpecialtyHint(BaseModel):
-    """The query names a specialty: offer to filter by it (D11.3). It never filters by itself."""
+    """The query names a specialty: offer to filter by it (D11.3). The chip only
+    drops the others who say the word in their name or headline (R-034)."""
 
     slug: str
     name: str
@@ -62,6 +63,10 @@ class SearchResult(BaseModel):
     suggestion: Suggestion | None = None
     specialty_hint: SpecialtyHint | None = None
     timed_out: bool = False
+    # Ways out of an empty result (R-034); unset when something was found.
+    trade: SpecialtyHint | None = None  # the specialty the filter or the text names
+    nearby: list[SpecialtyHint] = []  # others of its direction that have masters here
+    country_total: int = 0  # masters without the city filter
     # Codes of URL values that were ignored because no active row has that slug.
     notices: list[str] = []
 
@@ -89,4 +94,5 @@ class HomeMasters(BaseModel):
     cities: list[Choice]  # the top cities by visible masters, most first
     city: str | None  # one of `cities`, or None for "all"
     available: bool
+    rated: bool  # best rated first; False: newest first, too few ratings yet (R-034)
     items: list[MasterCard]

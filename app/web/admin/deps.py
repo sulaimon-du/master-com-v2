@@ -30,6 +30,7 @@ def require_admin(request: Request, db: DbSession) -> User:
         db.commit()
         raise not_found()
     assert user is not None  # noqa: S101  (may_be_admin)
+    request.state.admin_panel = True  # `main.http_error`: the panel's own 404 from here on
     return user
 
 

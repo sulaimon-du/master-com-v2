@@ -1,4 +1,5 @@
 import re
+from urllib.parse import quote, unquote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -411,3 +412,36 @@ def test_linked_page_without_telegram_goes_to_account(client: TestClient, tg) ->
 def test_link_code_is_404_when_not_configured(client: TestClient) -> None:
     assert client.get("/account/telegram/linked").status_code == 404
     assert post(client, CODE, {"t": "x", "code": "12345678"}).status_code == 404
+
+
+# --- back to the page the visitor came from (audit 2026-12-31, P0 7) -----------------------------
+
+
+def test_sign_in_returns_to_the_page_it_was_asked_from(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    client.get("/signin", params={"next": "/requests/new?q=плитка&c=dushanbe"})
+    r = post(client, f"/auth/telegram/{_issue()}")
+    assert r.status_code == 303
+    assert unquote(r.headers["location"]) == "/requests/new?q=плитка&c=dushanbe"
+    assert "mc_next" not in client.cookies  # used once
+    assert post(client, f"/auth/telegram/{_issue()}").headers["location"] == "/account"
+
+
+def test_opening_the_sign_in_again_forgets_the_old_page(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    client.get("/signin?next=/requests/mine")
+    client.get("/signin")
+    assert post(client, f"/auth/telegram/{_issue()}").headers["location"] == "/account"
+
+
+@pytest.mark.parametrize(
+    "value", ["//evil.example", "https://evil.example", "/\\evil", "%2F%2Fevil"]
+)
+def test_a_planted_cookie_never_leads_to_another_site(client: TestClient, tg, value: str) -> None:  # type: ignore[no-untyped-def]
+    client.cookies.set("mc_next", quote(value, safe=""))
+    r = post(client, f"/auth/telegram/{_issue()}")
+    assert not r.headers["location"].lstrip("/").startswith("evil")
+    assert r.headers["location"].startswith("/") and not r.headers["location"].startswith("//")
+
+
+def test_a_very_long_address_is_not_remembered(client: TestClient, tg) -> None:  # type: ignore[no-untyped-def]
+    r = client.get("/signin?next=/" + "x" * 5000)
+    assert r.status_code == 200 and "mc_next" not in client.cookies

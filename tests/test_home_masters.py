@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Iterator
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -118,7 +119,7 @@ def test_city_chip_filters_and_is_marked_current(web: TestClient, db: Session) -
     assert in_dushanbe.slug not in html
     assert re.search(r'<a [^>]*aria-current="true"[^>]*data-chip="khujand"', html)
     assert not re.search(r'<a [^>]*aria-current="true"[^>]*data-chip="all"', html)
-    assert 'href="/search?c=khujand&amp;sort=rating"' in html
+    assert 'href="/search?c=khujand&amp;sort=newest"' in html
 
 
 def test_available_toggle_filters_and_keeps_the_city(web: TestClient, db: Session) -> None:
@@ -133,7 +134,7 @@ def test_available_toggle_filters_and_keeps_the_city(web: TestClient, db: Sessio
     assert 'href="/?m_city=dushanbe#masters"' in html
     assert 'href="/?m_city=khujand&amp;m_available=1#masters"' in html
     assert 'href="/?m_available=1#masters"' in html  # "all"
-    assert 'href="/search?c=dushanbe&amp;available=1&amp;sort=rating"' in html
+    assert 'href="/search?c=dushanbe&amp;available=1&amp;sort=newest"' in html
 
 
 @pytest.mark.parametrize(
@@ -243,3 +244,36 @@ def test_markup_in_master_names_stays_escaped(web: TestClient, db: Session) -> N
     html = _block(web.get("/").text)
     assert master.slug in html
     assert "<b>" not in html and "&lt;b&gt;" in html
+
+
+def _rate(db: Session, master: MasterProfile, rating: float) -> None:
+    master.rating_avg = master.rating_score = rating
+    master.reviews_count = 1
+    db.flush()
+    refresh_search(db, master)
+
+
+def test_without_ratings_the_block_shows_the_newest_and_says_so(
+    web: TestClient, db: Session
+) -> None:
+    """ "Лучшие по рейтингу" over masters nobody has rated is untrue (audit 2026-12-31, P0 6)."""
+    old, new = _master(db, "Старый"), _master(db, "Новый")
+    old.published_at = utcnow() - timedelta(days=3)
+    db.flush()
+    refresh_search(db, old)
+    _rate(db, old, 5)  # one rating does not make a "best rated" list
+    html = web.get("/").text
+    assert "Новые мастера" in html and "Лучшие по рейтингу" not in html
+    assert _profile_links(_block(html)) == [new.slug, old.slug]
+
+
+def test_with_enough_ratings_the_best_come_first(web: TestClient, db: Session) -> None:
+    rated = [_master(db, f"Мастер {i}") for i in range(8)]
+    for i, master in enumerate(rated):
+        _rate(db, master, 5 if i == 0 else 3)
+    newest = _master(db, "Без оценок")
+    html = web.get("/").text
+    assert "Лучшие по рейтингу" in html and "Новые мастера" not in html
+    links = _profile_links(_block(html))
+    assert links[0] == rated[0].slug and newest.slug not in links
+    assert 'href="/search?sort=rating"' in html

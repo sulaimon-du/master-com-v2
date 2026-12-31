@@ -120,6 +120,13 @@ def wrong(code: str) -> str:
 
 # --- 404 for everyone without an admin session ------------------------------------------------
 
+
+def _without_address(page: str, path: str) -> str:
+    """The page without what differs on every request: its own address and the CSRF token."""
+    page = page.replace(f"?next={path}", "?next=")
+    return re.sub(r'"X-CSRF-Token": "[^"]*"', "", page)
+
+
 PATHS = ("/admin", "/admin/", "/admin/anything", "/admin/users/1", "/admin/a/b/c")
 
 
@@ -127,10 +134,11 @@ PATHS = ("/admin", "/admin/", "/admin/anything", "/admin/users/1", "/admin/a/b/c
 def test_guest_gets_404_everywhere(client: TestClient, path: str) -> None:
     response = client.get(path)
     assert response.status_code == 404
-    # The same answer as an unknown path that no site route takes (FastAPI's plain 404).
+    # The same page as an unknown path that no site route takes: nothing reveals the panel.
     unknown = client.get("/no-such-page")
     assert unknown.status_code == 404
-    assert response.json() == unknown.json() == {"detail": "Not Found"}
+    assert response.headers["content-type"] == unknown.headers["content-type"]
+    assert _without_address(response.text, path) == _without_address(unknown.text, "/no-such-page")
     assert client.post(path).status_code == 404
 
 

@@ -6,6 +6,7 @@ Routes parse input, call a service and render. Rules live in app/services/auth.p
 import logging
 from datetime import datetime
 from typing import Annotated
+from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -26,6 +27,8 @@ from app.web.cookies import (
     CSRF_MAX_AGE,
     KNOWN,
     LANG,
+    NEXT,
+    NEXT_MAX_AGE,
     OAUTH,
     OAUTH_MAX_AGE,
     SESSION,
@@ -61,6 +64,29 @@ def safe_next(value: str | None, default: str = "/account") -> str:
     if value and value.startswith("/") and not value.startswith("//") and "\\" not in value:
         return value
     return default
+
+
+NEXT_LIMIT = 1000  # characters of the encoded address; a longer one is not remembered
+
+
+def remember_next(request: Request, response: Response, next_url: str) -> None:
+    """Telegram and Google come back without the address the visitor wanted, so the sign-in page
+    leaves it in a short-lived cookie. A sign-in page without an address forgets the last one."""
+    value = quote(next_url, safe="")
+    if next_url == safe_next(None) or len(value) > NEXT_LIMIT:
+        forget_next(request, response)
+    else:
+        set_cookie(response, NEXT, value, get_settings(), max_age=NEXT_MAX_AGE)
+
+
+def next_after_signin(request: Request) -> str:
+    """Checked again when it is read: a cookie is the visitor's input like any other."""
+    return safe_next(unquote(request.cookies.get(cookie_name(NEXT, get_settings()), "")))
+
+
+def forget_next(request: Request, response: Response) -> None:
+    if cookie_name(NEXT, get_settings()) in request.cookies:
+        delete_cookie(response, NEXT, get_settings())
 
 
 def site_url_for(request: Request, name: str, **params: str) -> str:
@@ -181,7 +207,10 @@ def _attach_session(response: Response, raw: str, settings: Settings, user: User
 
 @router.get("/signin", name="signin_page")
 def signin_page(request: Request, next: str | None = None, notice: str = "") -> HTMLResponse:
-    return signin_page_response(request, next_url=safe_next(next), notice=NOTICES.get(notice))
+    next_url = safe_next(next)
+    response = signin_page_response(request, next_url=next_url, notice=NOTICES.get(notice))
+    remember_next(request, response, next_url)
+    return response
 
 
 @router.post("/signin", name="signin_submit", dependencies=[CSRFProtected])
@@ -619,7 +648,8 @@ def google_callback(
         raw = auth.open_session(
             db, account, replace=request.cookies.get(cookie_name(SESSION, settings))
         )
-        response = RedirectResponse("/account", status_code=303)
+        response = RedirectResponse(next_after_signin(request), status_code=303)
+        forget_next(request, response)
         _attach_session(response, raw, settings, account)
     delete_cookie(response, OAUTH, settings)
     return response
