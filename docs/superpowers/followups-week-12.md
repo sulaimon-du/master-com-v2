@@ -14,6 +14,8 @@ Minor audit findings triaged "can wait" (`.superpowers/sdd/2026-12-03-week-12/tr
 - **a1 M6 — the admin's first factor can be guessed through two counters** (site `/signin` and `/admin/signin` each allow 5 per 15 minutes, and the admin password is the site password). Mostly closed by R-033 (hidden form, shared ban of the address). Left: for admin accounts, also count site sign-in failures on `admin_signin_email`, against an attacker with many addresses.
 - **a1 M8 — the staging email log holds personal data and live tokens** (log sender, R-019 trade-off). Log the body only on `development` and mask the address on staging.
 
+- **R-033 — keyed hashes for addresses.** `ip_bans` and `rate_limits` use plain SHA-256, which can be reversed for IPv4 by trying every address. Use an HMAC with `SECRET_KEY`; the owner's `bans lift` from a laptop then needs the site's key in `.env.staging`.
+
 ## Launch and operations
 - **Registry-based deploy (GHCR).** Build the image in GitHub Actions, push it to GHCR and have the VPS pull it, instead of building on the CX22 (spec "Approaches considered"). Makes deploys faster and rollbacks a matter of choosing an image tag.
 - **Photo copy job.** v1 backs up Postgres only and relies on R2's durability (R-031 #15). Add a periodic copy of the media bucket to a second bucket (other account or provider), and make any future orphan sweep dry-run first.

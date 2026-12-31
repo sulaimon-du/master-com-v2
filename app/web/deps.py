@@ -46,9 +46,13 @@ def client_ip(request: Request) -> str:
 
 def sent_by_another_site(request: Request) -> bool:
     """A picture or a link on another site made the visitor's browser ask for this. Such requests
-    never count towards a ban: anyone could get our visitors banned with a hidden picture.
-    (A scanner may send this header too; it then only keeps getting 404.)"""
-    return request.headers.get("sec-fetch-site") in ("cross-site", "same-site")
+    never count towards a ban: anyone could get our visitors banned with a hidden picture. Old
+    browsers send no Sec-Fetch-Site, but they do say that they want a picture.
+    (A scanner may send these headers too; it then only keeps getting 404.)"""
+    return request.headers.get("sec-fetch-site") in (
+        "cross-site",
+        "same-site",
+    ) or request.headers.get("accept", "").startswith("image/")
 
 
 def current_user(request: Request, db: DbSession) -> User | None:

@@ -162,8 +162,14 @@ def entry_open(value: str | None, *, now: datetime | None = None) -> bool:
     return 0 <= age <= ENTRY_TTL.total_seconds()
 
 
+def passes_ban(cookie: str | None) -> bool:
+    """A browser that opened the secret address is not stopped by a ban of its address: the
+    owner may share it with a scanner behind the same mobile operator."""
+    return _entry_key() is not None and entry_open(cookie)
+
+
 def _refuse_banned(db: Session, ip: str) -> None:
-    until = ip_bans.banned_until(db, ip_bans.SIGNIN, ip)
+    until = ip_bans.banned_until(db, ip_bans.ADMIN, ip)
     if until is not None:
         raise AdminSigninBanned(until)
 

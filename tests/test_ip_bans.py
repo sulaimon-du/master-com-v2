@@ -13,7 +13,7 @@ from app.core.time import utcnow
 from app.models.auth import IpBan
 from app.models.user import User
 from app.services import ip_bans, rate_limit
-from app.services.ip_bans import SIGNIN, SITE
+from app.services.ip_bans import ADMIN, SIGNIN, SITE
 from app.worker import periodic
 from tests.support import make_user
 
@@ -157,13 +157,13 @@ def _banned(scope: str, ip: str = IP) -> bool:
 
 
 def test_cli_lift_removes_every_ban_of_one_address(capsys) -> None:
-    _ban(SITE, SIGNIN)
+    _ban(SITE, SIGNIN, ADMIN)
     _ban(SITE, ip=OTHER)
     assert cli.main(["bans", "count"]) == 0
     assert "site: 2" in capsys.readouterr().out
     assert cli.main(["bans", "lift", "--ip", IP]) == 0
-    assert "2" in capsys.readouterr().out
-    assert not _banned(SITE) and not _banned(SIGNIN)
+    assert "3 bans" in capsys.readouterr().out
+    assert not any(_banned(scope) for scope in ip_bans.SCOPES)
     assert _banned(SITE, OTHER)
 
 
@@ -186,6 +186,6 @@ def test_admin_unlock_with_an_address_lifts_its_signin_ban() -> None:
         assert user is not None
         user.is_admin, user.telegram_id = True, 777001
         session.commit()
-    _ban(SIGNIN)
+    _ban(SIGNIN, ADMIN)
     assert cli.main(["admin", "unlock", "boss@example.com", "--ip", IP]) == 0
-    assert not _banned(SIGNIN)
+    assert not _banned(SIGNIN) and not _banned(ADMIN)

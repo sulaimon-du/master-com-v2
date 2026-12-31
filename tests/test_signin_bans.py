@@ -11,7 +11,7 @@ from app.models.admin import AdminLoginChallenge
 from app.models.user import User
 from app.services import admin_auth, ip_bans
 from app.services.email import get_email_sender
-from app.services.ip_bans import SIGNIN
+from app.services.ip_bans import ADMIN, SIGNIN
 from tests.support import PASSWORD, make_user, post, sign_in
 
 pytestmark = pytest.mark.usefixtures("clean_auth")
@@ -36,15 +36,16 @@ def visitor(app, ip: str) -> TestClient:  # type: ignore[no-untyped-def]
     return TestClient(app, client=(ip, 50000), follow_redirects=False)
 
 
-def ban(ip: str = ATTACKER) -> None:
+def ban(*scopes: str, ip: str = ATTACKER) -> None:
     with get_sessionmaker()() as db:
-        ip_bans.strike(db, SIGNIN, ip)
+        for scope in scopes:
+            ip_bans.strike(db, scope, ip)
         db.commit()
 
 
-def is_banned(ip: str = ATTACKER) -> bool:
+def is_banned(ip: str = ATTACKER, scope: str = SIGNIN) -> bool:
     with get_sessionmaker()() as db:
-        return ip_bans.banned_until(db, SIGNIN, ip) is not None
+        return ip_bans.banned_until(db, scope, ip) is not None
 
 
 def forget_limits() -> None:
@@ -78,7 +79,7 @@ def test_twenty_wrong_passwords_close_the_password_sign_in(app) -> None:  # type
 
 
 def test_a_neighbour_on_the_banned_address_can_do_everything_else(app) -> None:  # type: ignore[no-untyped-def]
-    ban()
+    ban(SIGNIN)
     client = visitor(app, ATTACKER)
     assert client.get("/").status_code == 200
     page = client.get("/signin")
@@ -91,12 +92,12 @@ def test_a_neighbour_on_the_banned_address_can_do_everything_else(app) -> None: 
 
 def test_someone_else_signs_in_normally(app) -> None:  # type: ignore[no-untyped-def]
     make_user()
-    ban()
+    ban(SIGNIN)
     assert sign_in(visitor(app, NEIGHBOUR)).status_code == 303
 
 
 def test_a_banned_address_costs_no_password_check(app, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    ban()
+    ban(SIGNIN, ADMIN)
     calls = []
     monkeypatch.setattr("app.services.auth.verify_password", lambda *a: calls.append(a))
     monkeypatch.setattr("app.services.admin_auth.verify_password", lambda *a: calls.append(a))
@@ -159,6 +160,16 @@ def test_five_wrong_admin_passwords_close_every_password_sign_in(app) -> None:  
     assert CLOSED in sign_in(attacker, "boss@example.com").text
     # A banned address no longer fills the limit of the admin's email either.
     assert admin_password(visitor(app, NEIGHBOUR), PASSWORD).status_code == 303
+
+
+def test_wrong_site_passwords_do_not_close_the_admin_panel(app) -> None:  # type: ignore[no-untyped-def]
+    """A neighbour on the owner's operator address must not be able to lock the owner out."""
+    make_admin()
+    neighbour = visitor(app, ATTACKER)
+    for n in range(ip_bans.SIGNIN_LIMIT):
+        sign_in(neighbour, f"guess{n}@example.com", "wrong horse 9")
+    assert is_banned() and not is_banned(scope=ADMIN)
+    assert admin_password(visitor(app, ATTACKER), PASSWORD).status_code == 303
 
 
 def test_five_wrong_admin_codes_ban_and_the_right_one_no_longer_helps(app) -> None:  # type: ignore[no-untyped-def]

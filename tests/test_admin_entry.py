@@ -55,6 +55,37 @@ def test_without_the_secret_link_the_admin_sign_in_does_not_exist(
     assert "set-cookie" not in answer.headers
 
 
+@pytest.mark.parametrize("path", ["/admin/signin", "/admin/code", "/admin/signout"])
+def test_a_broken_form_does_not_reveal_the_hidden_page(browser: TestClient, path: str) -> None:
+    """The form is parsed before any dependency runs, so the check must come even earlier."""
+    broken = {"Content-Type": "multipart/form-data"}
+    answer = browser.post(path, content=b"x", headers=broken)
+    unknown = browser.post("/admin/no-such-page", content=b"x", headers=broken)
+    assert answer.status_code == unknown.status_code == 404
+    assert answer.content == unknown.content
+
+
+def test_a_neighbours_scan_does_not_lock_the_owner_out(browser: TestClient) -> None:
+    """One mobile operator address serves many people: whoever scans from it bans the owner's
+    phone too, but not a browser that has opened the secret address."""
+    browser.get(f"/admin/enter/{KEY}")
+    neighbour = TestClient(browser.app, client=(IP, 6000), follow_redirects=False)
+    for path in ("/a.php", "/b.php", "/c.php"):
+        neighbour.get(path)
+    assert neighbour.get("/").status_code == 403
+    assert browser.get("/").status_code == 200
+    assert browser.get("/admin/signin").status_code == 200
+    forged = {"Cookie": f"{COOKIE}=1.{'0' * 64}"}
+    assert neighbour.get("/", headers=forged).status_code == 403
+
+
+def test_without_a_key_no_cookie_passes_a_ban(settings) -> None:  # type: ignore[no-untyped-def]
+    scanner = TestClient(create_app(settings), client=(IP, 6000), follow_redirects=False)
+    for path in ("/a.php", "/b.php", "/c.php"):
+        scanner.get(path)
+    assert scanner.get("/", headers={"Cookie": f"{COOKIE}=1.x"}).status_code == 403
+
+
 def test_the_secret_link_opens_the_sign_in_and_nothing_more(browser: TestClient) -> None:
     answer = browser.get(f"/admin/enter/{KEY}")
     assert answer.status_code == 303

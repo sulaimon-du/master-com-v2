@@ -25,12 +25,21 @@ DISALLOW = (
     "/partials/",
     "/admin",
 )
+# Other software's pages, which this site never had: a few requests for them ban the address
+# (app/core/guard.py), so an honest robot that follows somebody's wrong link must know to skip them.
+TRAPS = (
+    *("/*.php", "/*.asp", "/*.jsp", "/*.cgi", "/*.sql", "/*.bak", "/*/."),
+    *("/.env", "/.git", "/.aws", "/.ssh", "/.svn", "/.hg", "/.ht", "/.vscode", "/.idea"),
+    *("/.ds_store", "/.DS_Store", "/wp-", "/wordpress", "/xmlrpc", "/phpmyadmin", "/phpMyAdmin"),
+    *("/php-myadmin", "/pma", "/myadmin", "/adminer", "/administrator", "/cgi-bin", "/actuator"),
+    *("/server-status", "/_ignition"),
+)
 
 
 def robots_txt(*, production: bool) -> str:
     if not production:
         return "User-agent: *\nDisallow: /\n"
-    lines = ["User-agent: *", "Allow: /", *(f"Disallow: {path}" for path in DISALLOW)]
+    lines = ["User-agent: *", "Allow: /", *(f"Disallow: {path}" for path in (*DISALLOW, *TRAPS))]
     lines.append(f"Sitemap: {absolute('/sitemap.xml')}")
     return "\n".join(lines) + "\n"
 

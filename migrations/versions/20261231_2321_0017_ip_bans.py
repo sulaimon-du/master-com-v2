@@ -27,7 +27,7 @@ def upgrade() -> None:
         sa.Column("strikes", sa.Integer(), nullable=False),
         sa.Column("banned_until", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
-        sa.CheckConstraint("scope IN ('site', 'signin')", name=op.f("ck_ip_bans_scope")),
+        sa.CheckConstraint("scope IN ('site', 'signin', 'admin')", name=op.f("ck_ip_bans_scope")),
         sa.PrimaryKeyConstraint("key_hash", name=op.f("pk_ip_bans")),
     )
     # ### end Alembic commands ###

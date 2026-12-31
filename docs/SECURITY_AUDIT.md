@@ -35,7 +35,7 @@ Severity counts: Critical 1, Important 11, Minor 23 (35 findings; four pairs are
 | M3 | `CLIENT_IP_HEADER` has no production guard | **In PR B** (Task 3: production refuses it unless explicitly allowed) |
 | M4 | A Telegram sign-in link can be forwarded (one-click login CSRF) | **Accepted**: the victim must press "Sign in" on a page that shows the Telegram first name ("Sign in as <first name>?"; that name is whatever the sender set in Telegram, so it proves nothing), and lands in an account that is not theirs, with no data of theirs in it. The fix (a nonce cookie bound to the browser that started) breaks the common case where Telegram opens the link in its in-app browser. Residual risk below |
 | M5 | Some privilege changes do not rotate the session | Partly **Fixed (`06166d2`, fix wave)**: Telegram linking now finishes on the site (by the bot's code) and rotates the session. Phone verification in the bot and admin claim approval: **Deferred** (low risk: `__Host-` cookies plus rotation at sign-in already stop fixation) |
-| M6 | The admin's first factor can be guessed through two counters (site and admin sign-in) | **Mitigated (R-033)**: in production the admin form is 404 without the secret address, and failures on either form ban the address from both. The two per-email counters remain; the bot code is still needed |
+| M6 | The admin's first factor can be guessed through two counters (site and admin sign-in) | **Mitigated (R-033)**: in production the admin form is 404 without the secret address, and failures on it ban the address from both forms (failures on the site form close only that one). The two per-email counters remain; the bot code is still needed |
 | M7 | Argon2 memory under concurrent load; no rehash | **Deferred** |
 | M8 | The staging email log holds personal data and live tokens | **Deferred** (goes away when the provider from C1 is on; staging only, R-019) |
 | M9 | The CSRF route test covers POST only | **Fixed (`06166d2`)**: the walk checks every route whose methods include anything beyond GET, HEAD and OPTIONS, with a self-test on PUT, PATCH and DELETE |
@@ -98,7 +98,8 @@ Guessing: one wrong guess has odds of 1 in 10^8, so one "Yes" by a victim gives 
 - **Respond probing (audit 2 M3)**: a matching master can learn whether a request in their own feed scope is closed or paused.
 - **Free text after account deletion (audit 2 M6)**: request descriptions and complaint text stay in the database and the backups.
 - **Jobs table growth (audit 3 M3)**: notification jobs are kept forever; a followup purges done jobs older than their dedupe window.
-- **Bans and shared addresses (R-033).** People behind one mobile operator address share its bans: a scanner there closes the site for them for an hour (longer if it repeats). `bans lift` ends it.
+- **Bans and shared addresses (R-033).** People behind one mobile operator address share its bans: a scanner there closes the site for them for 1 hour, then 24 hours, then 7 days, and anyone on that address can cause this on purpose with three requests. The owner's browser passes (R-033 #3); `bans lift` ends the ban for everyone.
+- **Hashes of addresses.** `ip_bans` and `rate_limits` hold plain SHA-256 hashes. There are only about 4 billion IPv4 addresses, so whoever steals the database can work them out. A keyed hash is a followup.
 - **Admin first factor (audit 1 M6)** and **Argon2 under load (audit 1 M7)**: followups.
 
 ## Decisions for R-031 (PR A)

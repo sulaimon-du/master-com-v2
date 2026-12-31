@@ -1,6 +1,7 @@
 """The first thing every request meets (R-033): bans, the scanner trap and the flood limit.
 
-- An address with a site ban gets a short 403 and nothing else.
+- An address with a site ban gets a short 403 and nothing else. Only the owner passes, in a
+  browser that has opened the secret admin address.
 - A few requests for pages this site never had (`/wp-login.php`, `/.env`, `/phpmyadmin`...)
   ban the address: only a scanner looking for another product's sign-in asks for them.
 - More than `REQUESTS_PER_MINUTE` from one address get 429 until the next minute.
@@ -24,10 +25,12 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from app.core.config import get_settings
 from app.core.db import app_session
 from app.core.i18n import LANGS, translate
 from app.core.time import utcnow
-from app.services import ip_bans
+from app.services import admin_auth, ip_bans
+from app.web.cookies import ADMIN_ENTRY, cookie_name
 from app.web.deps import client_ip, sent_by_another_site
 
 log = logging.getLogger(__name__)
@@ -62,6 +65,10 @@ def _is_under(path: str, prefix: str) -> bool:
     return path == prefix or path.startswith(prefix + "/")
 
 
+def _is_owner(request: Request) -> bool:
+    return admin_auth.passes_ban(request.cookies.get(cookie_name(ADMIN_ENTRY, get_settings())))
+
+
 class GuardMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -84,7 +91,7 @@ class GuardMiddleware:
         until = self._banned_until(ip)
         if until is None and is_trap(path) and not sent_by_another_site(request):
             until = await self._count_probe(scope.get("app"), ip)
-        if until is not None:
+        if until is not None and not _is_owner(request):
             seconds = max(1, ceil((until - utcnow()).total_seconds()))
             await _refuse(send, 403, "guard.banned", seconds)
             return
@@ -104,8 +111,12 @@ class GuardMiddleware:
         if self._loaded_at is not None and monotonic() - self._loaded_at < REFRESH_SECONDS:
             return
         self._loaded_at = monotonic()
+        before = dict(self._bans)
         try:
-            self._bans = await run_in_threadpool(_read_bans, app)
+            bans = await run_in_threadpool(_read_bans, app)
+            # A ban added while the list was being read may be missing from it.
+            bans.update({k: v for k, v in self._bans.items() if before.get(k) != v})
+            self._bans = bans
         except Exception as exc:
             # The type only: the text may quote the database address.
             log.warning("bans not read: %s", type(exc).__name__)

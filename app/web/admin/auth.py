@@ -5,11 +5,13 @@ the browser has opened the secret address, /admin/enter/<ADMIN_ENTRY_KEY> (R-033
 only admin pages a guest can open; every other /admin path is 404 without an admin session.
 """
 
+from collections.abc import Callable, Coroutine
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.routing import APIRoute
 from pydantic import ValidationError
 
 from app.core.config import get_settings
@@ -32,22 +34,36 @@ from app.web.csrf import CSRFProtected
 from app.web.deps import client_ip, sent_by_another_site
 from app.web.render import render
 
-router = APIRouter(prefix="/admin", include_in_schema=False)
+
+def require_entry(request: Request) -> None:
+    """With ADMIN_ENTRY_KEY set, these pages exist only in a browser that opened the secret
+    address (`enter`); anyone else gets the 404 of an unknown page."""
+    if not admin_auth.entry_open(request.cookies.get(cookie_name(ADMIN_ENTRY, get_settings()))):
+        raise not_found()
+
+
+class EntryRoute(APIRoute):
+    """Checks `require_entry` before FastAPI reads the form: as a dependency it would run after,
+    and a broken form would get 400 instead of the 404 of an unknown page."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handler = super().get_route_handler()
+        if self.name == "admin_enter":
+            return handler
+
+        async def checked(request: Request) -> Response:
+            require_entry(request)
+            return await handler(request)
+
+        return checked
+
+
+router = APIRouter(prefix="/admin", include_in_schema=False, route_class=EntryRoute)
 
 ADMIN_MAX_AGE = int(auth.ADMIN_SESSION_ABSOLUTE.total_seconds())
 CHALLENGE_MAX_AGE = int(admin_auth.CHALLENGE_TTL.total_seconds())
 CODE_MAX = 16
 ENTRY_MAX_AGE = int(admin_auth.ENTRY_TTL.total_seconds())
-
-
-def require_entry(request: Request) -> None:
-    """With ADMIN_ENTRY_KEY set, these pages exist only in a browser that opened the secret
-    address (`enter`); anyone else gets the 404 of an unknown page, before the CSRF check."""
-    if not admin_auth.entry_open(request.cookies.get(cookie_name(ADMIN_ENTRY, get_settings()))):
-        raise not_found()
-
-
-EntryOpen = Depends(require_entry)
 
 
 def _remember_entry(response: Response) -> None:
@@ -101,12 +117,12 @@ def _code_page(
     return render(request, "admin/code.html", status=status, error=error, banned_until=banned_until)
 
 
-@router.get("/signin", name="admin_signin_page", dependencies=[EntryOpen])
+@router.get("/signin", name="admin_signin_page")
 def signin_page(request: Request) -> HTMLResponse:
     return _signin_page(request)
 
 
-@router.post("/signin", name="admin_signin_submit", dependencies=[EntryOpen, CSRFProtected])
+@router.post("/signin", name="admin_signin_submit", dependencies=[CSRFProtected])
 def signin_submit(
     request: Request,
     db: DbSession,
@@ -142,7 +158,7 @@ def signin_submit(
     return response
 
 
-@router.get("/code", name="admin_code_page", dependencies=[EntryOpen])
+@router.get("/code", name="admin_code_page")
 def code_page(request: Request) -> Response:
     cookie = request.cookies.get(cookie_name(ADMIN_CHALLENGE, get_settings()))
     if admin_auth.read_challenge(cookie) is None:
@@ -150,7 +166,7 @@ def code_page(request: Request) -> Response:
     return _code_page(request)
 
 
-@router.post("/code", name="admin_code_submit", dependencies=[EntryOpen, CSRFProtected])
+@router.post("/code", name="admin_code_submit", dependencies=[CSRFProtected])
 def code_submit(request: Request, db: DbSession, code: Annotated[str, Form()] = "") -> Response:
     settings = get_settings()
     challenge_id = admin_auth.read_challenge(
@@ -179,7 +195,7 @@ def code_submit(request: Request, db: DbSession, code: Annotated[str, Form()] = 
     return response
 
 
-@router.post("/signout", name="admin_signout", dependencies=[EntryOpen, CSRFProtected])
+@router.post("/signout", name="admin_signout", dependencies=[CSRFProtected])
 def signout(request: Request, db: DbSession) -> RedirectResponse:
     """Ends the admin session only; the site session (if any) stays."""
     settings = get_settings()

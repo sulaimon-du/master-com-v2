@@ -4,6 +4,7 @@
 is what the site sees behind Caddy in production.
 """
 
+import asyncio
 import json
 import re
 from datetime import timedelta
@@ -19,6 +20,7 @@ from app.core.db import get_db, get_sessionmaker
 from app.main import create_app
 from app.services import ip_bans
 from app.services.ip_bans import SITE
+from app.web.robots import robots_txt
 from tests.test_consent import _concrete, _routes
 
 pytestmark = pytest.mark.usefixtures("clean_auth")
@@ -170,6 +172,34 @@ def test_a_hidden_picture_on_another_site_cannot_ban_our_visitor(app) -> None:  
     victim = visitor(app, SCANNER, **{"Sec-Fetch-Site": "cross-site"})
     assert scan(victim) + scan(victim) == [404] * 6
     assert visitor(app, SCANNER).get("/").status_code == 200
+
+
+def test_a_hidden_picture_cannot_ban_an_old_phone_either(app) -> None:  # type: ignore[no-untyped-def]
+    """Safari before 16.4 sends no Sec-Fetch-Site, but it still says that it wants a picture."""
+    victim = visitor(app, SCANNER, Accept="image/webp,image/avif,image/*;q=0.8,video/*;q=0.8")
+    assert scan(victim) + scan(victim) == [404] * 6
+
+
+def test_honest_search_robots_are_told_to_keep_out_of_the_trap() -> None:
+    """Links to these paths on other sites must not get a search robot banned."""
+    rules = robots_txt(production=True).splitlines()
+    for rule in ("/*.php", "/wp-", "/.env", "/phpmyadmin", "/administrator"):
+        assert f"Disallow: {rule}" in rules
+
+
+def test_a_ban_added_while_the_list_is_being_read_is_kept(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    middleware = guard.GuardMiddleware(app=None)  # type: ignore[arg-type]
+    until = guard.utcnow() + timedelta(hours=1)
+    middleware._bans = {"lifted": until, "again": until}
+
+    def slow_read(_app: object) -> dict:  # type: ignore[type-arg]
+        middleware._bans["fresh"] = until
+        middleware._bans["again"] = until + timedelta(hours=23)
+        return {}
+
+    monkeypatch.setattr(guard, "_read_bans", slow_read)
+    asyncio.run(middleware._refresh(None))
+    assert middleware._bans == {"fresh": until, "again": until + timedelta(hours=23)}
 
 
 @pytest.mark.parametrize("ip", ["testclient", "172.30.0.1", "127.0.0.1"])

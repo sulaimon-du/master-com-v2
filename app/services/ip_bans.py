@@ -1,8 +1,10 @@
 """Temporary bans of addresses that attack the site (R-033).
 
-Two scopes: `site` (someone looking for other software's sign-in pages: nothing is served) and
-`signin` (someone guessing passwords or admin codes: only the password sign-in is refused, so
-neighbours behind the same mobile operator address can still browse and use Telegram or Google).
+Three scopes: `site` (someone looking for other software's sign-in pages: nothing is served),
+`signin` (someone guessing passwords: only the password sign-in is refused, so neighbours behind
+the same mobile operator address can still browse and use Telegram or Google) and `admin` (someone
+guessing at the admin sign-in: both sign-ins are refused). Failures on the site never close the
+admin sign-in, or a neighbour could lock the owner out.
 Each further ban of the same address is longer: 1 hour, 24 hours, 7 days.
 
 `ip` is always the rate-limit key of the address (`rate_limit.ip_key`, from `deps.client_ip`).
@@ -23,7 +25,7 @@ from app.models.auth import BAN_SCOPES, IpBan
 from app.services import rate_limit
 
 SCOPES = BAN_SCOPES
-SITE, SIGNIN = SCOPES
+SITE, SIGNIN, ADMIN = SCOPES
 STEPS = (timedelta(hours=1), timedelta(hours=24), timedelta(days=7))
 BANS_KEPT = timedelta(days=30)
 
@@ -138,9 +140,12 @@ def count_signin_failure(db: Session, ip: str) -> datetime | None:
 
 
 def count_admin_failure(db: Session, ip: str) -> datetime | None:
-    return count_failure(
-        db, ADMIN_FAILURES, ip, limit=ADMIN_LIMIT, window=FAILURE_WINDOW, ban=SIGNIN
+    until = count_failure(
+        db, ADMIN_FAILURES, ip, limit=ADMIN_LIMIT, window=FAILURE_WINDOW, ban=ADMIN
     )
+    if until is not None:
+        strike(db, SIGNIN, ip)  # the admin password is also that account's site password
+    return until
 
 
 def lift(db: Session, ip: str) -> int:
