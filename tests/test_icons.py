@@ -91,11 +91,16 @@ def test_the_password_button_is_hidden_without_a_script(web: TestClient) -> None
 
 @pytest.mark.parametrize(
     ("code", "look"),
-    [("linked", "notice-ok"), ("taken", "notice-error"), ("failed", "notice-error")],
+    [
+        ("linked", "notice-ok"),
+        ("already", ""),
+        ("taken", "notice-error"),
+        ("failed", "notice-error"),
+    ],
 )
 def test_a_failed_link_does_not_look_like_a_success(
     web: TestClient, db: Session, code: str, look: str
 ) -> None:
     web.cookies.set("mc_session", auth.open_session(db, fs.user(db)))
     notice = re.search(r'<p role="status" class="([^"]+)"', web.get(f"/account?notice={code}").text)
-    assert notice and notice.group(1).split() == ["notice", look]
+    assert notice and notice.group(1).split() == ["notice", *look.split()]

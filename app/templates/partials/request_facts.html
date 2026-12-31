@@ -1,5 +1,6 @@
 {# Budget and timing of a request (or a response's price), shared by the master pages.
-   Import with context. Never the address, never contacts. #}
+   Import with context. Never contacts; the address only when
+   the client's own page passes it. #}
 {% import "partials/icons.html" as ic %}
 {% macro money(amount, unit) -%}
 {{ ('%.2f' % amount) | replace('.00', '') }} {{ t('requests.currency') }}, {{ t(request_keys.unit[unit]) }}

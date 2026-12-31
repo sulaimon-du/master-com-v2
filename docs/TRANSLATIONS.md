@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1178 texts, 1082 drafts to check.**
+**1179 texts, 1083 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -928,6 +928,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.status.master_chosen` | Мастер выбран | Усто интихоб шуд | draft |
 | `requests.status.open` | Открыта | Кушода | draft |
 | `requests.submit` | Опубликовать заявку | Нашри дархост | draft |
+| `requests.their_price` | Цена мастера | Нархи усто | draft |
 | `requests.timing` | Когда нужно | Кай лозим аст | draft |
 | `requests.timing.date` | К дате | То санаи муайян | draft |
 | `requests.timing.flexible` | Не срочно | Фаврӣ нест | draft |

@@ -1,7 +1,7 @@
 {# The hide/unhide or block/unblock box of a detail page; HTMX swaps it in place.
    `box`: state (translation key), url (POST target or none), button (translation key). #}
 <div id="mod-box" class="card grid gap-3">
-  {% if box_done %}<p role="status" class="notice">{% set key = 'admin.done_' ~ box_done %}{{ t(key) }}</p>{% endif %}
+  {% if box_done %}<p role="status" class="notice notice-ok">{% set key = 'admin.done_' ~ box_done %}{{ t(key) }}</p>{% endif %}
   {% if error %}<p role="alert" class="notice notice-error">{{ t(error) }}</p>{% endif %}
   <p>{{ t('admin.state') }}: <strong>{{ t(box.state) }}</strong></p>
   {% if box.url %}

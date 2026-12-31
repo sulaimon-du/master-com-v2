@@ -54,7 +54,7 @@ templates.env.globals["request_keys"] = {
         "chosen": "chosen",
         "completed": "done",
         "closed": "closed",
-        "cancelled": "closed",
+        "cancelled": "close",
         "other_chosen": "closed",
         "unavailable": "unavailable",
     },

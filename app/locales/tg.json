@@ -565,6 +565,7 @@
   "requests.responses_none_suit": "Ҳоло устои мувофиқ нест. Вақте ки усто посух медиҳад, посух дар ин ҷо пайдо мешавад.",
   "requests.chosen": "Интихобшуда",
   "requests.master_unavailable": "Уста дигар дастрас нест.",
+  "requests.their_price": "Нархи усто",
   "requests.choose": "Ин усторо интихоб кардан",
   "requests.choose_phone": "Телефони шумо барои усто",
   "requests.choose_phone_hint": "Онро танҳо устои интихобшуда мебинад.",

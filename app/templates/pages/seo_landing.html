@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% import "partials/master_card.html" as mc with context %}
+{% import "partials/icons.html" as ic %}
 {# A landing page (spec D4, D11): title, robots, canonical, hreflang and OG come from `meta`
    through base.html. Every name is plain text and autoescaped. #}
 {% block content %}
 <section class="grid gap-6">
   {% if view.city_link %}
-  <nav aria-label="{{ t('seo.breadcrumb') }}"><a class="link" href="{{ view.city_link.href }}">&larr; {{ t('seo.city_link', specialty=view.specialty, place=view.city) }}</a></nav>
+  <nav aria-label="{{ t('seo.breadcrumb') }}"><a class="back-link" href="{{ view.city_link.href }}">{{ ic.icon('back', 'size-5') }}{{ t('seo.city_link', specialty=view.specialty, place=view.city) }}</a></nav>
   {% endif %}
   <h1 class="text-4xl">{{ view.heading }}</h1>
 

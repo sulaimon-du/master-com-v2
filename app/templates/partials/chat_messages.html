@@ -25,6 +25,6 @@
     <p class="whitespace-pre-line break-words">{{ m.text }}</p>
     {% endif %}
   </div>
-  {% if not m.mine and not m.hidden %}<p>{{ rl.report_link('chat_message', m.id) }}</p>{% endif %}
+  {% if not m.mine and not m.hidden %}<p class="-mt-1">{{ rl.report_link('chat_message', m.id, small=true) }}</p>{% endif %}
 </li>
 {% endfor %}

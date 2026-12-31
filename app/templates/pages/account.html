@@ -4,7 +4,7 @@
 {% block content %}
 <section class="mx-auto grid max-w-2xl gap-8">
   <h1 class="text-4xl">{{ t('account.title') }}</h1>
-  {% if notice %}{% set ok = notice in ('account.linked_ok', 'confirm.done_title') %}<p role="status" class="notice {{ 'notice-ok' if ok else 'notice-error' }}">{{ t(notice) }}</p>{% endif %}
+  {% if notice %}{% set look = {'account.linked_ok': ' notice-ok', 'confirm.done_title': ' notice-ok', 'account.linked_taken': ' notice-error', 'account.linked_email_taken': ' notice-error', 'account.linked_failed': ' notice-error'} %}<p role="status" class="notice{{ look.get(notice, '') }}">{{ t(notice) }}</p>{% endif %}
 
   <div class="card grid gap-2 text-sm">
     <p><span class="text-muted">{{ t('account.name') }}:</span> {{ user.name or '—' }}</p>
@@ -74,7 +74,7 @@
         <a class="btn btn-secondary no-underline" href="{{ url_for('responses_mine').path }}">{{ ic.icon('responses', 'size-5') }}{{ t('responses.mine_title') }}</a>
       </div>
       {% else %}
-      <a class="btn btn-secondary no-underline" href="{{ url_for('master_basics').path }}">{{ ic.icon('works', 'size-5') }}{{ t('account.master_become') }}</a>
+      <a class="btn btn-secondary no-underline" href="{{ url_for('master_basics').path }}">{{ ic.icon('profile', 'size-5') }}{{ t('account.master_become') }}</a>
       {% endif %}
     </div>
   </div>
