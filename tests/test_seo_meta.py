@@ -105,12 +105,12 @@ def test_profile_og_image_is_avatar_made_absolute(client: TestClient) -> None:
     assert _og(html, "image") == f"{SITE}/media/{AVATAR_KEY}"
 
 
-def test_profile_og_image_falls_back_to_first_public_photo_thumb(client: TestClient) -> None:
+def test_profile_og_image_is_the_first_public_photo(client: TestClient) -> None:
     _make_master()
     _add_collection("Кухня", photos=2)
     html = client.get("/m/ali-rahimov").text
     image = _og(html, "image")
-    assert image.startswith(f"{SITE}/media/") and image.endswith("-t.webp")
+    assert image.startswith(f"{SITE}/media/") and not image.endswith("-t.webp")
 
 
 def test_long_bio_description_is_clipped_plain_text(client: TestClient) -> None:

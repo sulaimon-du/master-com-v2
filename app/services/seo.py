@@ -359,9 +359,8 @@ def profile_meta(view: ProfileView, *, lang: str) -> PageMeta:
     description = clip(" ".join(part for part in (view.headline, view.bio) if part)) or clip(
         translate(lang, "seo.profile_description", name=view.display_name, app=app)
     )
-    image = view.avatar_url or next(
-        (c.cover_thumb_url for c in view.collections if c.cover_thumb_url), None
-    )
+    # A work says more in a messenger than a face (R-038).
+    image = next((c.cover_url for c in view.collections if c.cover_url), view.avatar_url)
     return _page_meta(
         title=title,
         description=description,

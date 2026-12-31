@@ -343,6 +343,18 @@ def public_master(db: Session, slug: str, viewer: User | None) -> MasterProfile 
     return master
 
 
+def _phone_verified(db: Session, master: MasterProfile) -> bool:
+    """Whether the owner confirmed a number through the bot and the profile shows that one."""
+    if master.user_id is None or master.contact_phone is None:
+        return False
+    owner = db.get(User, master.user_id)
+    return (
+        owner is not None
+        and owner.phone_verified_at is not None
+        and owner.phone == master.contact_phone
+    )
+
+
 def profile_view(
     db: Session, master: MasterProfile, *, lang: str, viewer: User | None
 ) -> ProfileView:
@@ -387,6 +399,7 @@ def profile_view(
         bio=master.bio,
         experience_years=master.experience_years,
         is_available=master.is_available,
+        phone_verified=_phone_verified(db, master),
         completed=master.completed_requests_count,
         since=master.created_at.date(),
         specialties=[SpecialtyView(name=pick(s), primary=p) for s, p in spec_rows],

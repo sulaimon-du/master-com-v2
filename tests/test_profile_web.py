@@ -340,5 +340,5 @@ def test_the_profile_counts_completed_requests_from_the_first_one(client: TestCl
         db.scalars(select(MasterProfile)).one().completed_requests_count = 3
         db.commit()
     page = client.get("/m/ali-rahimov").text  # a guest sees it too
-    assert "3 выполненные заявки" in page
-    assert "опыт 5 лет" in page
+    facts = " ".join(re.sub("<[^>]+>", " ", page.split('id="facts"')[1].split("</dl>")[0]).split())
+    assert "выполненные заявки 3" in facts and "опыт 5 лет" in facts

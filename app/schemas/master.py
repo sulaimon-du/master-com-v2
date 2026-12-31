@@ -56,6 +56,7 @@ class CollectionCard(BaseModel):
     title: str
     description: str | None
     cover_thumb_url: str | None
+    cover_url: str | None = None  # the same photo in full, for shared links
     photo_count: int
     hidden: bool
 
@@ -109,6 +110,7 @@ class ProfileView(BaseModel):
     bio: str | None
     experience_years: int | None
     is_available: bool
+    phone_verified: bool = False  # the fact only; the number is in `contacts`
     completed: int  # requests finished through the site
     since: date
     specialties: list[SpecialtyView]

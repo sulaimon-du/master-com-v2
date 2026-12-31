@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1165 texts, 1069 drafts to check.**
+**1181 texts, 1085 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -417,9 +417,12 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `claim.submit` | Это я, забрать профиль | Ин манам, профилро гирам | draft |
 | `claim.title` | Это мой профиль | Ин профили ман аст | draft |
 | `claim.your_phone` | Ваш подтверждённый номер: {phone} | Рақами тасдиқшудаи шумо: {phone} | draft |
+| `collection.back` | Назад к профилю | Бозгашт ба профил | draft |
 | `collection.breadcrumb` | Навигация | Паймоиш | draft |
 | `collection.edit` | Редактировать проект | Таҳрири лоиҳа | draft |
+| `collection.next` | Следующее фото | Акси навбатӣ | draft |
 | `collection.photos` | Фото работ | Аксҳои корҳо | draft |
+| `collection.prev` | Предыдущее фото | Акси қаблӣ | draft |
 | `collection.thumbs` | Миниатюры | Тасвирҳои хурд | draft |
 | `confirm.done_title` | Почта подтверждена | Почта тасдиқ шуд | approved |
 | `confirm.invalid` | Ссылка недействительна или устарела. Запросите новую. | Пайванд нодуруст аст ё мӯҳлаташ гузаштааст. Пайванди нав дархост кунед. | approved |
@@ -756,12 +759,22 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `portfolio.visible_badge` | Видна всем | Ба ҳама намоён | draft |
 | `profile.areas` | Где работает | Дар куҷо кор мекунад | draft |
 | `profile.available` | Принимает заказы | Фармоиш қабул мекунад | draft |
+| `profile.call` | Позвонить | Занг задан | draft |
 | `profile.completed` | {n} {n\|выполненная заявка\|выполненные заявки\|выполненных заявок} | {n} дархости иҷрошуда | draft |
 | `profile.contacts_signin` | Войдите, чтобы увидеть контакты | Барои дидани тамос ворид шавед | draft |
 | `profile.draft` | Черновик — профиль пока не публичный | Нусхаи пешакӣ — профил ҳанӯз ҷамъиятӣ нест | draft |
 | `profile.experience` | опыт {years} {years\|год\|года\|лет} | таҷриба {years} сол | draft |
+| `profile.fact_completed` | {n\|выполненная заявка\|выполненные заявки\|выполненных заявок} | дархости иҷрошуда | draft |
+| `profile.fact_experience` | опыт | таҷриба | draft |
+| `profile.fact_phone` | подтверждён | тасдиқ шудааст | draft |
+| `profile.fact_phone_value` | Телефон | Телефон | draft |
+| `profile.fact_rating` | оценка | баҳо | draft |
+| `profile.fact_works` | {n\|проект\|проекта\|проектов} | лоиҳа | draft |
 | `profile.manage_portfolio` | Управлять портфолио | Идоракунии портфолио | draft |
 | `profile.notice_published` | Профиль опубликован. Теперь его видят все. | Профил нашр шуд. Акнун ҳама онро мебинанд. | draft |
+| `profile.photos` | {n} фото | {n} акс | draft |
+| `profile.share` | Поделиться | Фиристодан | draft |
+| `profile.share_copied` | Ссылка скопирована | Пайванд нусхабардорӣ шуд | draft |
 | `profile.since` | На сайте с {date} | Дар сомона аз {date} | draft |
 | `profile.specialties` | Специальности | Ихтисосҳо | draft |
 | `profile.unavailable` | Сейчас не принимает заказы | Ҳоло фармоиш қабул намекунад | draft |
@@ -769,6 +782,9 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `profile.works` | Работы | Корҳо | draft |
 | `profile.works_empty` | Пока нет фото работ. | Ҳоло аксҳои корҳо нестанд. | draft |
 | `profile.works_owner_hint` | Добавьте первый проект с фото работ в портфолио. | Аввалин лоиҳаро бо аксҳои корҳо ба портфолио илова кунед. | draft |
+| `profile.write_telegram` | Telegram | Telegram | draft |
+| `profile.write_whatsapp` | WhatsApp | WhatsApp | draft |
+| `profile.years` | {n} {n\|год\|года\|лет} | {n} сол | draft |
 | `pwa.description` | Мастера по строительству и ремонту в Таджикистане | Устоҳои сохтмон ва таъмир дар Тоҷикистон | draft |
 | `register.email` | Почта | Почта | approved |
 | `register.have` | Уже есть аккаунт? | Ҳисоб доред? | approved |
