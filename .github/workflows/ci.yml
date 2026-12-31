@@ -73,7 +73,10 @@ jobs:
         with:
           version: "0.11.32"
       - run: uv sync --frozen
-      - run: uv run pip-audit
+      # CVE-2026-137940 (Pillow <= 13.0.0, no fixed release yet): a crash in ImageMath integer
+      # division only. The app never uses ImageMath, and ruff bans it (pyproject.toml, TID251).
+      # Remove both once a fixed Pillow is out.
+      - run: uv run pip-audit --ignore-vuln CVE-2026-137940
       - uses: actions/setup-node@v7
         with:
           node-version: "22.22.0"

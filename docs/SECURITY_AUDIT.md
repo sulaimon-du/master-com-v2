@@ -126,3 +126,7 @@ R-031 is written in PR B's `docs/DECISIONS.md` (`week-12-launch`); code comments
 
 ## pip-audit
 `uv run pip-audit` on 2026-12-03 after the fixes: **No known vulnerabilities found.** (Audit 1 got the same result before the fixes.)
+
+On 2026-12-31 newly published advisories appeared:
+- **filelock** 4.2.4 (used only by `pip-audit` itself, not by the site): updated to 4.3.2.
+- **Pillow** 13.0.0, CVE-2026-137940: `ImageMath` integer division can crash the process on a crafted image. There is no fixed release yet. The app never uses `ImageMath`, so uploads cannot reach it. CI ignores this one advisory, and ruff refuses any import of `ImageMath`. **Follow-up:** remove both once a fixed Pillow is out.
