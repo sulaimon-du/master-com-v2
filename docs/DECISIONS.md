@@ -413,7 +413,7 @@ Week 11 (spec `docs/superpowers/specs/2026-11-29-week-11-claim-support-pwa-legal
 53. **A withdrawn master keeps a link to their read-only chat:** "My responses" lists withdrawn responses whose thread has messages (without request details when the request is no longer available), and the request page links the thread while the request is still open in their feed.
 
 ## R-031 Security audit, email, production VPS and backups (week 12, 2026-12-03; DRAFT, Claude's calls, owner to confirm)
-Week 12 (spec `docs/superpowers/specs/2026-12-03-week-12-audit-prod-backups-launch-design.md`, its builder-check answers 1–4). The owner approved the plan («Остальное ок», «почту подключим»); the details below are Claude's calls. Answer by number. Lines marked (PR A) land in the sibling PR `week-12-audit`.
+Week 12 (spec `docs/superpowers/specs/2026-12-03-week-12-audit-prod-backups-launch-design.md`, its builder-check answers 1–4). The owner approved the plan («Остальное ок», «почту подключим»); the details below are Claude's calls. Answer by number. PR A's detailed decisions are in `docs/SECURITY_AUDIT.md`, «Decisions for R-031 (PR A)» 1–17 (cited below as A1–A17); lines 21–26 sum up the main ones.
 
 **Email (Task 2)**
 1. **SMTP through the standard library, provider Brevo** (free tier, 300 emails a day, EU company): no new dependency, the provider can be swapped by settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURITY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`). STARTTLS is required (never plain text); timeout 10 s; errors are logged by type only and never raise. Closes PRODUCT_RULES A4 and audit a1 C1. Brevo is a new data processor, named in privacy §6.
@@ -446,12 +446,12 @@ Week 12 (spec `docs/superpowers/specs/2026-12-03-week-12-audit-prod-backups-laun
 20. **Privacy §6–7 name the production providers**: Hetzner (Germany) with Postgres on the server, Cloudflare R2 (EU) for photos at `media.ustoiman.tj` and for nightly encrypted backups kept 14 days (the newest is never deleted, so if backups stop it stays until the next one), Brevo (EU) for email, server logs rotated with no access log. Edition date 3 December 2026, `TERMS_VERSION` `2026-12-launch`: everyone accepts again. Updates R-030 #44 and #48.
 
 **Audit decisions (Task 1, from the triage)**
-21. (PR A) **One review per author–master pair counts toward the rating and the review count** — the newest; older ones stay visible. No completion delay (it would hurt same-day jobs) (a2 I1).
-22. (PR A) **Request limits: 5 created a day per user (counted on success), 10 a day per IP, at most 10 open requests per client**; friendly 429/409, no notification jobs on refusal (a2 I2, a3 I1).
-23. (PR A) **Portfolio photos soft-deleted more than 30 days ago are purged** with their files by a periodic job; chat and request photos are cached for a day, not "immutable"; hiding a chat message deletes its photo files (a2 I3, a3 I4).
-24. (PR A) **At most 20 automatic hides a day** (removal requests and `wrong_number` complaints together); past it, requests queue for an admin without hiding and the admins get an alert (a3 I5).
-25. (PR A) **IPv6 rate limits key on the /64**, through one helper used by every IP limiter (a3 I5, a2 M4).
-26. (PR A) **Telegram linking is confirmed on the site**: the bot's "Yes" no longer links; it sends a one-time site URL, and the signed-in owner of the original link token confirms with a CSRF POST; the phone request comes after linking (a1 I2, a3 M4). The forwarded Telegram sign-in link (a1 M4) is accepted as a residual risk.
+21. (A1) **One review per author–master pair counts toward the rating and the review count** — the newest; older ones stay visible. No completion delay (it would hurt same-day jobs) (a2 I1).
+22. (A2) **Request limits: 5 created a day per user (counted on success), 10 a day per IP, at most 10 open requests per client**; friendly 429/409, no notification jobs on refusal (a2 I2, a3 I1).
+23. (A5–A7) **Portfolio photos soft-deleted more than 30 days ago are purged** with their files by a periodic job; chat and request photos are cached for a day, not "immutable"; hiding a chat message deletes its photo files (a2 I3, a3 I4).
+24. (A4) **At most 20 automatic hides a day** (removal requests and `wrong_number` complaints together); past it, requests queue for an admin without hiding and the admins get an alert (a3 I5).
+25. (A3) **IPv6 rate limits key on the /64**, through one helper used by every IP limiter (a3 I5, a2 M4).
+26. (A11–A13, A17) **Telegram linking finishes on the site, by code**: the bot's "Yes" no longer links; it sends an 8-digit code (10 minutes) to that chat, and the signed-in owner of the link types it on the page where the link started. 5 wrong codes burn the link. The phone request comes after linking (a1 I2, a3 M4). The forwarded Telegram sign-in link (a1 M4) is accepted as a residual risk.
 
 **PR B review fixes**
 27. **Sign-up, resend and forgot-password accept only addresses the SMTP sender accepts** (plain ASCII, the `mailbox_address` rule): a Cyrillic or other non-ASCII address gets a friendly ru/tg message on the form instead of an account that never receives its confirmation (review M7). Sign-in keeps the looser check, so nothing stored earlier is locked out.

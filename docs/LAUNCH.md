@@ -345,7 +345,7 @@ docker compose -f compose.prod.yml --env-file .env.prod ps
    Есть строка `strict-transport-security`, **нет** `x-robots-tag`; `robots.txt` разрешает индексацию и указывает на `sitemap.xml`.
 4. База закрыта снаружи (на своём компьютере): `nc -zv -w 5 <IPv4 сервера> 5432` должна завершиться ошибкой или тайм-аутом.
 5. **Почта:** зарегистрируйтесь на сайте по email. Письмо должно прийти (проверьте «Спам»). В Gmail: письмо → «Показать оригинал» → SPF, DKIM и DMARC = `PASS`. Затем «Забыли пароль» — письмо тоже приходит.
-6. **Telegram:** на сервере `docker compose -f compose.prod.yml --env-file .env.prod logs bot | grep "webhook set"` показывает строку `bot webhook set`. Напишите боту `/start` — он отвечает. Войдите на сайт через Telegram и привяжите Telegram к аккаунту из пункта 5. Если бот молчит после первого запуска (сертификат ещё получался), выполните `docker compose -f compose.prod.yml --env-file .env.prod restart bot`.
+6. **Telegram:** на сервере `docker compose -f compose.prod.yml --env-file .env.prod logs bot | grep "webhook set"` показывает строку `bot webhook set`. Напишите боту `/start` — он отвечает. Привяжите Telegram к аккаунту из пункта 5: нажмите «Да» в боте, он пришлёт код из 8 цифр, введите код на той странице сайта, где начали привязку. Затем выйдите и войдите через Telegram. Если бот молчит после первого запуска (сертификат ещё получался), выполните `docker compose -f compose.prod.yml --env-file .env.prod restart bot`.
 7. **Google:** войдите через Google.
 8. **Фото:** создайте анкету мастера, загрузите фото. Адрес картинки (правый клик → «Открыть изображение в новой вкладке») начинается с `https://media.ustoiman.tj/`.
 9. **Подделанный X-Forwarded-For не помогает обойти ограничения** (на своём компьютере, после пункта 7):

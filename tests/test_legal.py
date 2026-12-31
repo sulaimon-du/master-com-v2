@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.db import get_db
 from app.core.time import utcnow
 from app.models import User
-from app.services import auth, consent
+from app.services import auth, consent, portfolio
 from tests import feed_support as fs
 from tests.test_admin_imports import imported
 from tests.test_imports_service import a_phone
@@ -153,6 +153,9 @@ def test_privacy_section_7_keeps_encrypted_backups_14_days_in_r2_eu(web: TestCli
     ):
         assert needle in retention, needle
     assert "не дольше 14 дней" not in retention
+    # The purge job (app/worker/periodic.py) erases them after portfolio.UNDO_WINDOW.
+    assert portfolio.UNDO_WINDOW.days == 30
+    assert "её файлы стираются примерно через 30 дней" in retention
     # The section 2 line no longer promises an access log that does not exist.
     assert "адрес открытой страницы" not in web.get("/privacy").text
 
