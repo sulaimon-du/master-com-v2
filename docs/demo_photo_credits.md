@@ -69,3 +69,7 @@ These ten photos are part of the site (`app/static/categories/<direction slug>.w
 | `okna-dveri-zamki` | [Betsy's house - porch scroll work.jpg](https://commons.wikimedia.org/wiki/File:Betsy%27s_house_-_porch_scroll_work.jpg) | Jas9494 | Public domain |
 | `arkhitektura-i-proektirovanie` | [Albert B. Koett House, Mutter Gottes, Covington, KY - 32690485587.jpg](https://commons.wikimedia.org/wiki/File:Albert_B._Koett_House,_Mutter_Gottes,_Covington,_KY_-_32690485587.jpg) | w_lemay | CC0 |
 | `uborka-vyvoz-musora-gruzchiki` | [Locaux Mairie École avant travaux Estrablin 06.jpg](https://commons.wikimedia.org/wiki/File:Locaux_Mairie_%C3%89cole_avant_travaux_Estrablin_06.jpg) | Jlgay38 | CC0 |
+
+## The sign-in page (R-040)
+
+`app/static/img/signin.webp` is a crop of [Blue white kitchen interior (Unsplash).jpg](https://commons.wikimedia.org/wiki/File:Blue_white_kitchen_interior_(Unsplash).jpg), NeONBRAND neonbrand, CC0. It stays after the demo accounts are removed.

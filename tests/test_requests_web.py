@@ -173,8 +173,7 @@ def test_guest_is_sent_to_signin(client: TestClient, path: str) -> None:
         "/requests/1/edit",
         "/requests/1/photos",
         "/requests/1/photos/1/delete",
-        "/requests/1/close",
-        "/requests/1/cancel",
+        "/requests/1/end",
         "/requests/1/reopen",
     ],
 )
@@ -600,30 +599,38 @@ def test_photo_files_survive_a_failed_delete_commit(client: TestClient, monkeypa
 # --- close, cancel, reopen --------------------------------------------------------------------
 
 
-def test_close_and_cancel(client: TestClient) -> None:
+def test_one_button_takes_a_request_down_with_a_reason(client: TestClient) -> None:
     _signed_in(client)
     rid = _create(client)
-    r = _post(client, f"/requests/{rid}/close")
+    page = client.get(f"/requests/{rid}").text
+    assert page.count("Снять заявку") == 2  # the button and, inside, its confirmation
+    assert "Отменить заявку" not in page and "Закрыть заявку" not in page
+    for reason in ("", "auto_expired", "x" * 5000):
+        r = _post(client, f"/requests/{rid}/end", {"reason": reason})
+        assert r.status_code == 422 and "Выберите причину" in r.text
+    assert _row(rid).status == "open"
+    r = _post(client, f"/requests/{rid}/end", {"reason": "closed"})
     assert r.status_code == 303
+    assert "Заявка снята" in client.get(r.headers["location"]).text
     row = _row(rid)
     assert (row.status, row.close_reason) == ("closed", "client_closed") and row.closed_at
     rid2 = _create(client)
-    assert _post(client, f"/requests/{rid2}/cancel").status_code == 303
+    assert _post(client, f"/requests/{rid2}/end", {"reason": "cancelled"}).status_code == 303
     row = _row(rid2)
     assert (row.status, row.close_reason) == ("cancelled", "client_cancelled")
     page = client.get(f"/requests/{rid2}").text
-    assert f'action="/requests/{rid2}/close"' not in page
+    assert f'action="/requests/{rid2}/end"' not in page
     assert f'action="/requests/{rid2}/edit"' not in page
 
 
 def test_double_close_is_a_friendly_message(client: TestClient) -> None:
     _signed_in(client)
     rid = _create(client)
-    assert _post(client, f"/requests/{rid}/close").status_code == 303
+    assert _post(client, f"/requests/{rid}/end", {"reason": "closed"}).status_code == 303
     safe = TestClient(client.app, follow_redirects=False, raise_server_exceptions=False)
     safe.cookies.update(client.cookies)
-    for action in ("close", "cancel", "reopen"):
-        r = _post(safe, f"/requests/{rid}/{action}")
+    for action, reason in (("end", "closed"), ("end", "cancelled"), ("reopen", "")):
+        r = _post(safe, f"/requests/{rid}/{action}", {"reason": reason})
         assert r.status_code == 409 and 'role="alert"' in r.text, action
     assert _row(rid).close_reason == "client_closed"
 
@@ -642,13 +649,14 @@ def test_reopen_needs_a_paused_request(client: TestClient) -> None:
     assert _post(client, f"/requests/{rid}/reopen").status_code == 409
 
 
-@pytest.mark.parametrize("action", ["close", "cancel", "reopen"])
+@pytest.mark.parametrize("action", ["end", "reopen"])
 def test_lifecycle_by_someone_else_is_404(client: TestClient, action: str) -> None:
     _signed_in(client)
     rid = _create(client)
     _update(rid, feed_paused_at=utcnow(), responses_count=15)
     other = _other(client)
-    assert _post(other, f"/requests/{rid}/{action}").status_code == 404
+    form = {"reason": "closed"}
+    assert _post(other, f"/requests/{rid}/{action}", form).status_code == 404
     row = _row(rid)
     assert row.status == "open" and row.feed_paused_at is not None
 

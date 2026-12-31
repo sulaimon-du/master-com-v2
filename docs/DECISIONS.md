@@ -559,6 +559,13 @@ Fifth of the design PRs, by the sheet «Иконки · весь сайт».
 6. **Not used, because the site has nothing for them:** drag, more, expand, loading, sort, small arrow down, language, settings, the bold pin (list in `tests/test_icons.py`).
 7. **Fixed on the way:** the mark of unread chats in the bottom bar was a thin line, not a dot.
 
+## R-040 Choosing a master, taking a request down, the sign-in page (2027-01-01; items 6 and 7 are the owner's audit part 2, the details are Claude's)
+Sixth of the design PRs, first half of "request in 3 steps + sign-in".
+1. **One «Выбрать» button per response**, then a page of its own: this master, their price and message, the client's phone, and what happens to the other masters. The choice is made only there. A response that is gone meanwhile shows the request with a word about it.
+2. **One «Снять заявку»** instead of «Закрыть» and «Отменить». It opens two reasons: not needed any more, posted by mistake. Both are stored as before (`client_closed`, `client_cancelled`), so nothing changes in the database; people see one status, «Закрыта»; a moderator sees the reason. Masters who already responded still see the request, marked as closed.
+3. **A client reads «Цена мастера»** above a response's price; it said «Ваша цена».
+4. **Sign-in by the mockup:** Telegram first, then Google, then the email form; on computers a photo stands beside it (CC0, `docs/demo_photo_credits.md`).
+
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); domain `ustoiman.tj` chosen for launch (week 12, not bought yet; one setting, R-031 #10).
 - Visual direction: tentative pick in R-014; final confirmation pending.

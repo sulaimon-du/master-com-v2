@@ -26,7 +26,6 @@ REQUEST_DONE_CODES = (
     "saved",
     "photos",
     "closed",
-    "cancelled",
     "reopened",
     "chosen",
     "completed",
@@ -43,6 +42,12 @@ MASTER_STATUSES = ("open", "other_chosen", "chosen", "closed", "cancelled", "una
 templates.env.globals["request_keys"] = {
     "status": {s: f"requests.status.{s}" for s in REQUEST_STATUSES},
     "close_reason": {r: f"requests.close_reason.{r}" for r in CLOSE_REASONS},
+    # The same for a moderator: the texts above speak to the client («Вы сняли»).
+    "end_reason": {
+        **{r: f"requests.close_reason.{r}" for r in CLOSE_REASONS},
+        "client_closed": "requests.end_closed",
+        "client_cancelled": "requests.end_cancelled",
+    },
     "unit": {u: f"requests.unit.{u}" for u in PRICE_UNITS},
     "timing": {k: f"requests.timing.{k}" for k in TIMINGS},
     "done": {d: f"requests.done.{d}" for d in REQUEST_DONE_CODES},
@@ -54,7 +59,7 @@ templates.env.globals["request_keys"] = {
         "chosen": "chosen",
         "completed": "done",
         "closed": "closed",
-        "cancelled": "close",
+        "cancelled": "closed",
         "other_chosen": "closed",
         "unavailable": "unavailable",
     },

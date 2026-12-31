@@ -4,31 +4,33 @@
 {% block title %}{{ t('signin.title') }} · {{ app_name }}{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', path='js/password.js').path | versioned }}" defer></script>{% endblock %}
 {% block content %}
-<section class="mx-auto grid max-w-md gap-6">
-  <h1 class="text-4xl">{{ t('signin.title') }}</h1>
-  {% if notice %}<p role="status" class="notice{{ '' if notice == 'account.delete.reauth' else ' notice-ok' }}">{{ t(notice) }}</p>{% endif %}
-  {% if banned_until %}<p role="alert" class="notice notice-error">{{ t('signin.banned', time=banned_until|local_datetime) }}</p>{% endif %}
-  {% if error %}<p role="alert" class="notice notice-error">{{ t(error) }}</p>{% endif %}
-  <form method="post" action="{{ url_for('signin_submit').path }}" class="grid gap-4">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="next" value="{{ next_url }}">
-    {{ forms.field('email', t('signin.email'), errors, type='email', value=email, autocomplete='email') }}
-    {{ forms.field('password', t('signin.password'), errors, type='password', autocomplete='current-password') }}
-    <button class="btn btn-primary" type="submit">{{ t('signin.submit') }}</button>
-  </form>
-  <p class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-    <a class="link" href="{{ url_for('forgot_page').path }}">{{ t('signin.forgot') }}</a>
-    {% if show_resend %}<a class="link" href="{{ url_for('resend_page').path }}">{{ t('signin.resend') }}</a>{% endif %}
-  </p>
-  {% if google_enabled %}
-  <div class="grid gap-3">
-    <p class="text-sm text-muted">{{ t('signin.or') }}</p>
+<section class="mx-auto grid w-full max-w-md grid-cols-1 gap-8 lg:max-w-none lg:grid-cols-2 lg:items-stretch lg:gap-14">
+  {#- A photo beside the form on computers only: phones do not load it (lazy and not shown). #}
+  <img src="{{ '/static/img/signin.webp' | versioned }}" alt="" width="1000" height="1116" loading="lazy" class="hidden h-full min-h-[36rem] w-full rounded-card bg-surface-2 object-cover lg:block">
+  <div class="grid w-full max-w-sm grid-cols-1 content-center gap-3.5 max-lg:max-w-none lg:mx-auto">
+    <h1 class="mb-1.5">{{ t('signin.title') }}</h1>
+    {% if notice %}<p role="status" class="notice{{ '' if notice == 'account.delete.reauth' else ' notice-ok' }}">{{ t(notice) }}</p>{% endif %}
+    {% if banned_until %}<p role="alert" class="notice notice-error">{{ t('signin.banned', time=banned_until|local_datetime) }}</p>{% endif %}
+    {% if error %}<p role="alert" class="notice notice-error">{{ t(error) }}</p>{% endif %}
+    {% if telegram_enabled %}
+    <a class="btn btn-accent no-underline" href="{{ telegram_signin_url }}">{{ ic.icon('telegram', 'size-5') }}{{ t('telegram.signin_button') }}</a>
+    {% endif %}
+    {% if google_enabled %}
     <a class="btn btn-secondary no-underline" href="{{ url_for('google_start').path }}">{{ ic.icon('google', 'size-5') }}{{ t('signin.google') }}</a>
+    {% endif %}
+    {% if telegram_enabled or google_enabled %}<p class="divider text-xs text-muted">{{ t('signin.or') }}</p>{% endif %}
+    <form method="post" action="{{ url_for('signin_submit').path }}" class="grid gap-3.5">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      {{ forms.field('email', t('signin.email'), errors, type='email', value=email, autocomplete='email') }}
+      {{ forms.field('password', t('signin.password'), errors, type='password', autocomplete='current-password') }}
+      <button class="btn btn-primary" type="submit">{{ t('signin.submit') }}</button>
+    </form>
+    <p class="flex flex-wrap justify-between gap-x-4">
+      <a class="link inline-flex min-h-11 items-center" href="{{ url_for('forgot_page').path }}">{{ t('signin.forgot') }}</a>
+      <a class="link inline-flex min-h-11 items-center font-semibold" href="{{ url_for('register_page').path }}{{ next_query }}">{{ t('register.submit') }}</a>
+    </p>
+    {% if show_resend %}<p><a class="link" href="{{ url_for('resend_page').path }}">{{ t('signin.resend') }}</a></p>{% endif %}
   </div>
-  {% endif %}
-  {% if telegram_enabled %}
-  <a class="btn btn-secondary no-underline" href="{{ telegram_signin_url }}">{{ ic.icon('telegram', 'size-5') }}{{ t('telegram.signin_button') }}</a>
-  {% endif %}
-  <p class="text-sm text-muted">{{ t('signin.more') }} <a class="link" href="{{ url_for('register_page').path }}{{ next_query }}">{{ t('signin.register') }}</a></p>
 </section>
 {% endblock %}

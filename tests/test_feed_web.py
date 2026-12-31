@@ -335,9 +335,57 @@ def test_client_sees_responses_with_contacts_and_a_prefilled_choose_form(scene: 
     page = scene["ana"].get(f"/requests/{rid}").text
     assert "Готов прийти сегодня" in page and f"Мастер {scene['ali_id']}" in page
     assert f"@{MASTER_TG}" in page  # contacts for the signed-in client (D4)
-    assert f'action="/requests/{rid}/choose"' in page
-    assert f'value="{CLIENT_PHONE}"' in page
+    # One button; the phone is asked on the next page (site audit part 2, item 6).
+    resp = _response_id(rid, scene["ali_profile"])
+    assert f'href="/requests/{rid}/choose/{resp}"' in page and 'name="phone"' not in page
     assert ADDRESS in page  # the client's own page
+    confirm = scene["ana"].get(f"/requests/{rid}/choose/{resp}")
+    assert confirm.status_code == 200
+    assert f"Мастер {scene['ali_id']}" in confirm.text and "Готов прийти сегодня" in confirm.text
+    assert f'action="/requests/{rid}/choose"' in confirm.text
+    assert f'name="response_id" value="{resp}"' in confirm.text
+    assert f'value="{CLIENT_PHONE}"' in confirm.text and "Другие мастера" in confirm.text
+
+
+def test_only_the_client_opens_the_confirmation(client: TestClient, scene: dict) -> None:
+    rid = scene["rid"]
+    assert _respond(scene["ali"], rid).status_code == 303
+    path = f"/requests/{rid}/choose/{_response_id(rid, scene['ali_profile'])}"
+    for browser in (scene["ali"], scene["plain"]):
+        assert browser.get(path).status_code == 404
+    guest = TestClient(client.app, follow_redirects=False)
+    assert guest.get(path).headers["location"] == f"/signin?next=/requests/{rid}"
+
+
+def test_confirmation_of_a_response_that_is_gone(scene: dict) -> None:
+    rid = scene["rid"]
+    assert _respond(scene["ali"], rid).status_code == 303
+    resp = _response_id(rid, scene["ali_profile"])
+    assert _post(scene["ali"], f"/requests/{rid}/withdraw").status_code == 303
+    for gone in (resp, 999_999):
+        r = scene["ana"].get(f"/requests/{rid}/choose/{gone}")
+        assert r.status_code == 409 and "больше недоступен" in r.text
+
+
+def test_back_after_choosing_shows_the_request_not_a_mistake(scene: dict) -> None:
+    """The browser's "back" opens the confirmation again: the master is chosen by then."""
+    rid = scene["rid"]
+    assert _respond(scene["ali"], rid).status_code == 303
+    resp = _response_id(rid, scene["ali_profile"])
+    path = f"/requests/{rid}/choose/{resp}"
+    form = {"response_id": str(resp), "phone": CLIENT_PHONE}
+    assert _post(scene["ana"], f"/requests/{rid}/choose", form).status_code == 303
+    r = scene["ana"].get(path)
+    assert r.status_code == 303 and r.headers["location"] == f"/requests/{rid}"
+
+
+def test_confirmation_of_a_closed_request_goes_to_the_request(scene: dict) -> None:
+    rid = scene["rid"]
+    assert _respond(scene["ali"], rid).status_code == 303
+    path = f"/requests/{rid}/choose/{_response_id(rid, scene['ali_profile'])}"
+    assert _post(scene["ana"], f"/requests/{rid}/end", {"reason": "closed"}).status_code == 303
+    r = scene["ana"].get(path)
+    assert r.status_code == 303 and r.headers["location"] == f"/requests/{rid}"
 
 
 def test_unpublished_responder_card_has_no_profile_link(scene: dict) -> None:

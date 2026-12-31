@@ -7,7 +7,7 @@ to the client and otherwise the master's view (`app.web.feed`), or a 404 (spec D
 """
 
 import logging
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, File, Form, Path, Query, Request
@@ -52,7 +52,7 @@ MAX_FORM_SPECIALTIES = 20  # more than the 3 the service accepts; keeps a forged
 MAX_ID_DIGITS = 9  # ids are 32-bit; longer digit strings can never match a row
 FileError = tuple[int, str]
 # 32-bit ids: a bigger number can never be a row, and the database would refuse it.
-PhotoId = Annotated[int, Path(ge=1, le=2_147_483_647)]
+RowId = Annotated[int, Path(ge=1, le=2_147_483_647)]
 # Refusals of a new request that are not about the form: the day's limit and the open cap.
 CREATE_STATUS = {"rate_limited": 429, "rate_limited_ip": 429, "too_many_open": 409}
 
@@ -201,12 +201,10 @@ def _detail_page(
     file_errors: list[FileError] | None = None,
     values: FormValues | None = None,
     form_error: str | None = None,
-    choose: tuple[int, str] | None = None,
     review_error: str | None = None,
     review_values: tuple[str, str] | None = None,
 ) -> HTMLResponse:
-    """`choose` = (response id, phone as typed) to show again after a refused choice;
-    `review_values` = (rating, text as typed) likewise for a refused review."""
+    """`review_values` = (rating, text as typed) to show again after a refused review."""
     view = requests.request_for_client(db, user, request_id, lang=current_lang(request))
     cards = requests.responses_for_client(db, user, request_id)
     done = request.query_params.get("done", "")
@@ -236,9 +234,6 @@ def _detail_page(
         suitable=None if cards else feed.suitable_masters_count(db, user, request_id),
         threads=threads,
         unread_masters={t.master_id for t in threads if t.unread},
-        phone_prefill=requests.contact_phone_prefill(user) or "",
-        choose_response=choose[0] if choose else None,
-        choose_phone=choose[1] if choose else None,
         review=review,
         can_review=view.status == "completed" and review is None and is_active(user),
         review_error=review_error,
@@ -453,7 +448,7 @@ def request_photos(
     dependencies=[CSRFProtected],
 )
 def request_photo_delete(
-    request: Request, db: DbSession, user: CurrentUser, request_id: RequestId, photo_id: PhotoId
+    request: Request, db: DbSession, user: CurrentUser, request_id: RequestId, photo_id: RowId
 ) -> Response:
     if user is None:
         return signin_redirect(request_url(request_id))
@@ -482,22 +477,31 @@ def request_photo_delete(
     return see_other(request_url(request_id))
 
 
-# --- close, cancel, reopen --------------------------------------------------------------------
+# --- take down, reopen ------------------------------------------------------------------------
+
+END_REASONS: dict[str, Literal["closed", "cancelled"]] = {
+    "closed": "closed",
+    "cancelled": "cancelled",
+}
 
 
 def _lifecycle(
-    request: Request, db: Session, user: User | None, request_id: int, action: str
+    request: Request, db: Session, user: User | None, request_id: int, reason: str | None
 ) -> Response:
+    """Take the request down for a reason from the form, or put it back (`reason` None)."""
     if user is None:
         return signin_redirect(request_url(request_id))
     try:
-        if action == "reopen":
+        if reason is None:
             requests.reopen_feed(db, user, request_id)
             done = "reopened"
+        elif reason in END_REASONS:
+            requests.close_request(db, user, request_id, END_REASONS[reason])
+            done = "closed"
         else:
-            reason = "cancelled" if action == "cancel" else "closed"
-            requests.close_request(db, user, request_id, reason)
-            done = reason
+            return _detail_page(
+                request, db, user, request_id, status=422, error="requests.err.end_reason"
+            )
     except RequestError as exc:
         db.rollback()
         if exc.code in ("not_found", "inactive"):
@@ -509,30 +513,71 @@ def _lifecycle(
     return see_other(request_url(request_id, f"?done={done}"))
 
 
-@router.post("/requests/{request_id}/close", name="request_close", dependencies=[CSRFProtected])
-def request_close(
-    request: Request, db: DbSession, user: CurrentUser, request_id: RequestId
+@router.post("/requests/{request_id}/end", name="request_end", dependencies=[CSRFProtected])
+def request_end(
+    request: Request,
+    db: DbSession,
+    user: CurrentUser,
+    request_id: RequestId,
+    reason: Annotated[str, Form()] = "",
 ) -> Response:
-    return _lifecycle(request, db, user, request_id, "close")
-
-
-@router.post("/requests/{request_id}/cancel", name="request_cancel", dependencies=[CSRFProtected])
-def request_cancel(
-    request: Request, db: DbSession, user: CurrentUser, request_id: RequestId
-) -> Response:
-    return _lifecycle(request, db, user, request_id, "cancel")
+    return _lifecycle(request, db, user, request_id, reason)
 
 
 @router.post("/requests/{request_id}/reopen", name="request_reopen", dependencies=[CSRFProtected])
 def request_reopen(
     request: Request, db: DbSession, user: CurrentUser, request_id: RequestId
 ) -> Response:
-    return _lifecycle(request, db, user, request_id, "reopen")
+    return _lifecycle(request, db, user, request_id, None)
 
 
 # --- choose a master, the job is done ---------------------------------------------------------
 
 MAX_PHONE_CHARS = 32  # a phone is ~13 characters; a longer value is never one
+
+
+def _choose_page(
+    request: Request,
+    db: Session,
+    user: User,
+    request_id: int,
+    response_id: int,
+    *,
+    phone: str | None = None,
+    error: str | None = None,
+) -> Response:
+    """One question before the choice (site audit part 2, item 6): this master, this phone. A
+    response that cannot be chosen any more shows the request itself, with a word about it."""
+    try:
+        cards = requests.responses_for_client(db, user, request_id)
+        card = next((c for c in cards if c.response_id == response_id and c.choosable), None)
+        if card is None:
+            view = requests.request_for_client(db, user, request_id, lang=current_lang(request))
+            if view.status != "open":  # chosen or closed by now: "back" of the browser leads here
+                return see_other(request_url(request_id))
+            gone = _err("response_gone")
+            return _detail_page(request, db, user, request_id, status=409, error=gone)
+    except RequestError:
+        return not_found_page(request, user)
+    return render(
+        request,
+        "pages/requests/choose.html",
+        user=user,
+        status=422 if error else 200,
+        request_id=request_id,
+        card=card,
+        phone=phone if phone is not None else requests.contact_phone_prefill(user) or "",
+        error=error,
+    )
+
+
+@router.get("/requests/{request_id}/choose/{response_id}", name="request_choose_confirm")
+def request_choose_confirm(
+    request: Request, db: DbSession, user: CurrentUser, request_id: RequestId, response_id: RowId
+) -> Response:
+    if user is None:
+        return signin_redirect(request_url(request_id))
+    return _choose_page(request, db, user, request_id, response_id)
 
 
 @router.post("/requests/{request_id}/choose", name="request_choose", dependencies=[CSRFProtected])
@@ -556,16 +601,14 @@ def request_choose(
         db.rollback()
         if exc.code == "inactive":
             return not_found_page(request, user)
+        if exc.code == "phone":
+            return _choose_page(
+                request, db, user, request_id, chosen, phone=phone, error=_err("phone")
+            )
         # On the client's own request, a response that is gone is a stale page, not a 404.
         code = "response_gone" if exc.code == "not_found" else exc.code
         try:
-            again = (chosen, phone) if exc.code == "phone" else None
-            return _detail_page(
-                request, db, user, request_id,
-                status=422 if exc.code == "phone" else 409,
-                error=_err(code),
-                choose=again,
-            )  # fmt: skip
+            return _detail_page(request, db, user, request_id, status=409, error=_err(code))
         except RequestError:
             return not_found_page(request, user)
     return see_other(request_url(request_id, "?done=chosen"))
