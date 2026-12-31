@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1233 texts, 1140 drafts to check.**
+**1247 texts, 1154 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -460,7 +460,9 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `feed.contact_name` | Имя | Ном | draft |
 | `feed.contact_phone` | Телефон | Телефон | draft |
 | `feed.contact_title` | Контакт клиента | Тамоси мизоҷ | draft |
+| `feed.details` | Подробнее | Муфассал | draft |
 | `feed.empty` | Подходящих заявок пока нет. Загляните позже. | Ҳоло дархости мувофиқ нест. Баъдтар бинед. | draft |
+| `feed.empty_filtered` | По этим условиям заявок пока нет. | Аз рӯи ин шартҳо ҳоло дархост нест. | draft |
 | `feed.end` | Больше заявок нет. | Дигар дархост нест. | draft |
 | `feed.err.already` | Вы уже откликнулись на эту заявку. | Шумо аллакай ба ин дархост посух додаед. | draft |
 | `feed.err.chosen` | Клиент выбрал вас: отклик уже нельзя отозвать. | Мизоҷ шуморо интихоб кард: посухро дигар бозпас гирифтан мумкин нест. | draft |
@@ -471,18 +473,24 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `feed.err.state` | Заявка уже не принимает отклики. | Дархост дигар посух қабул намекунад. | draft |
 | `feed.err.title` | Действие недоступно | Амал дастрас нест | draft |
 | `feed.err.withdrawn` | Отклик уже отозван. | Посух аллакай бозпас гирифта шудааст. | draft |
-| `feed.lead` | Заявки по вашим специальностям и районам, новые сверху. | Дархостҳо аз рӯи ихтисос ва ноҳияҳои шумо, навтаринҳо дар боло. | draft |
+| `feed.for_you` | Заявки для вас | Дархостҳо барои шумо | draft |
 | `feed.message` | Сообщение клиенту | Паём ба мизоҷ | draft |
 | `feed.message_hint` | Необязательно, до {max} символов: опыт, сроки, вопросы. | Ихтиёрӣ, то {max} аломат: таҷриба, мӯҳлат, саволҳо. | draft |
 | `feed.more` | Показать ещё | Боз нишон додан | draft |
 | `feed.no_address` | Точный адрес клиент сообщит сам. | Суроғаи дақиқро мизоҷ худаш мегӯяд. | draft |
 | `feed.not_eligible` | Лента заявок доступна мастерам с опубликованным профилем: заполните специальности, районы работы и контакты. | Лентаи дархостҳо барои устоҳое дастрас аст, ки профилашон нашр шудааст: ихтисосҳо, ноҳияҳои кор ва тамосҳоро пур кунед. | draft |
 | `feed.not_eligible_link` | Перейти в аккаунт | Ба аккаунт гузаштан | draft |
-| `feed.open` | Открыть заявку | Кушодани дархост | draft |
+| `feed.photo_alt` | Фото от клиента | Акс аз мизоҷ | draft |
 | `feed.price` | Ваша цена | Нархи шумо | draft |
 | `feed.price_hint` | Необязательно: сумма и за что она. | Ихтиёрӣ: маблағ ва барои чӣ. | draft |
+| `feed.reset` | Показать все | Ҳамаро нишон додан | draft |
 | `feed.respond_submit` | Готов взяться | Омодаам кор кунам | draft |
 | `feed.respond_title` | Готовы взяться? | Омодаед кор кунед? | draft |
+| `feed.show` | Какие заявки | Кадом дархостҳо | draft |
+| `feed.show_all` | Все | Ҳама | draft |
+| `feed.show_budget` | С бюджетом | Бо буҷет | draft |
+| `feed.show_photo` | С фото | Бо акс | draft |
+| `feed.show_urgent` | Срочные | Фаврӣ | draft |
 | `feed.status.cancelled` | Заявка закрыта | Дархост баста шуд | draft |
 | `feed.status.chosen` | Вас выбрали | Шуморо интихоб карданд | draft |
 | `feed.status.closed` | Заявка закрыта | Дархост баста шуд | draft |
@@ -490,10 +498,16 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `feed.status.other_chosen` | Клиент выбрал другого мастера | Мизоҷ устои дигарро интихоб кард | draft |
 | `feed.status.unavailable` | Больше недоступна | Дигар дастрас нест | draft |
 | `feed.title` | Лента заявок | Лентаи дархостҳо | draft |
+| `feed.today` | сегодня | имрӯз | draft |
 | `feed.unavailable_text` | Эту заявку больше нельзя открыть. | Ин дархостро дигар кушодан мумкин нест. | draft |
 | `feed.unavailable_title` | Заявка больше недоступна | Дархост дигар дастрас нест | draft |
 | `feed.withdraw` | Отозвать отклик | Посухро бозпас гирифтан | draft |
 | `feed.withdraw_hint` | Передумали? Отклик можно отозвать, пока клиент не выбрал мастера. | Фикратонро дигар кардед? То интихоби мизоҷ посухро бозпас гирифтан мумкин аст. | draft |
+| `feed.works_add` | Добавить фото | Илова кардани акс | draft |
+| `feed.works_none` | В профиле пока нет работ. Клиенты сначала смотрят на фото. | Дар профил ҳоло кор нест. Мизоҷон аввал ба аксҳо нигоҳ мекунанд. | draft |
+| `feed.works_text` | В профиле {works}. Клиенты сначала смотрят на фото. | Дар профил {works}. Мизоҷон аввал ба аксҳо нигоҳ мекунанд. | draft |
+| `feed.works_title` | Добавьте ещё работы | Корҳои дигарро илова кунед | draft |
+| `feed.yesterday` | вчера | дирӯз | draft |
 | `feed.your_response` | Ваш отклик | Посухи шумо | draft |
 | `footer.email` | Почта поддержки | Почтаи дастгирӣ | draft |
 | `footer.info` | Информация | Маълумот | draft |

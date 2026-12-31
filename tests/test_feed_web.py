@@ -677,3 +677,35 @@ def test_a_request_out_of_the_feed_makes_no_promise(scene: dict) -> None:
         page = scene["ana"].get(f"/requests/{scene['rid']}").text
         assert "Откликов пока нет." in page
         assert "Заявка подходит" not in page and "Подходящих мастеров" not in page
+
+
+# --- filters (R-043) --------------------------------------------------------------------------
+
+
+def test_the_feed_page_keeps_its_filters(client: TestClient) -> None:
+    browser, uid = _browser(client, "master@example.com")
+    _make_master(uid, specs=("santekhnik", "elektrik"))
+    _, client_uid = _browser(client, "client@example.com")
+    rid = _make_request(client_uid)
+    page = browser.get("/feed").text
+    assert "Заявки для вас" in page and f'href="/requests/{rid}#respond"' in page
+    assert "сегодня" in page and "Добавьте ещё работы" in page
+    assert 'style="' not in page
+    with get_sessionmaker()() as db:
+        plumber, electrician = spec(db, "santekhnik").id, spec(db, "elektrik").id
+    page = browser.get(f"/feed?s={plumber}&show=urgent").text
+    assert f'href="/requests/{rid}"' not in page  # not urgent
+    assert "По этим условиям заявок пока нет" in page and 'href="/feed"' in page
+    assert f'href="/feed?show=photo&amp;s={plumber}"' in page  # a chip keeps the trades
+    assert f'name="s" value="{plumber}" checked' in page
+    assert f'name="s" value="{electrician}">' in page
+    assert '<input type="hidden" name="show" value="urgent">' in page
+    for rubbish in ("s=x", "s=" + "9" * 40, "p=%3Cb%3E", "show=%27", "s=" + "1&s=" * 200 + "1"):
+        assert browser.get(f"/feed?{rubbish}").status_code == 200, rubbish[:20]
+
+
+def test_the_response_form_has_its_anchor(client: TestClient) -> None:
+    browser, uid = _browser(client, "master@example.com")
+    _make_master(uid)
+    _, client_uid = _browser(client, "client@example.com")
+    assert 'id="respond"' in browser.get(f"/requests/{_make_request(client_uid)}").text

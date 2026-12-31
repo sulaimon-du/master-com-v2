@@ -7,6 +7,7 @@ Every rule lives in the feed and responses services; a request id a master may n
 
 from decimal import Decimal
 from typing import Annotated
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, Response
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.db import DbSession
 from app.models.common import PRICE_UNITS
 from app.models.user import User
-from app.schemas.requests import ResponseInput
+from app.schemas.requests import FeedFilter, FeedPage, ResponseInput
 from app.services import feed, responses
 from app.services.responses import MAX_MESSAGE, ResponseError
 from app.web._common import (
@@ -128,17 +129,41 @@ def master_request_page(
     )
 
 
+def _feed_href(page: FeedPage, **other: str) -> str:
+    """The feed with the filters it has, and what `other` changes (`show`, `after`)."""
+    query = [("show", other.get("show", page.show))]
+    for name, options in (("s", page.trades), ("p", page.places)):
+        if not all(o.on for o in options):
+            query += [(name, o.value) for o in options if o.on]
+    query.append(("after", other.get("after", "")))
+    found = urlencode([(k, v) for k, v in query if v])
+    return f"{FEED}?{found}" if found else FEED
+
+
 @router.get(FEED, name="feed")
 def feed_page(
     request: Request,
     db: DbSession,
     user: CurrentUser,
     after: Annotated[str | None, Query(max_length=64)] = None,
+    show: str = "",
+    s: Annotated[list[str] | None, Query()] = None,
+    p: Annotated[list[str] | None, Query()] = None,
 ) -> Response:
     if user is None:
         return signin_redirect(FEED)
-    page = feed.feed(db, user, after, lang=current_lang(request))
-    return render(request, "pages/feed.html", user=user, page=page, first=after is None)
+    trades = [int(v) for v in s or [] if v.isascii() and v.isdigit() and len(v) < 10]
+    chosen = FeedFilter(show=show, trades=trades, places=p or [])
+    page = feed.feed(db, user, after, lang=current_lang(request), chosen=chosen)
+    return render(
+        request,
+        "pages/feed.html",
+        user=user,
+        page=page,
+        first=after is None,
+        chips=[(v, _feed_href(page, show=v)) for v in ("", "urgent", "photo", "budget")],
+        more_href=_feed_href(page, after=page.next_cursor) if page.next_cursor else None,
+    )
 
 
 @router.get(MY_RESPONSES, name="responses_mine")
