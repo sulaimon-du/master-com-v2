@@ -20,6 +20,7 @@ from app.models.master import SLUG_RE
 from app.schemas.master import ContactsView, ProfileView, SpecialtyView
 from app.services.auth import is_active
 from app.services.portfolio import public_collections
+from app.services.price_list import services_of
 from app.services.search_index import refresh_search
 from app.services.storage import get_storage
 from app.services.telegram import normalize_phone
@@ -394,4 +395,5 @@ def profile_view(
         contacts=contacts,
         is_draft=master.published_at is None,
         collections=public_collections(db, master),
+        services=services_of(db, master.id),
     )

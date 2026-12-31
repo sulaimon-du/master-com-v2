@@ -14,6 +14,7 @@ from app.models import (
     MasterArea,
     MasterProfile,
     MasterSearch,
+    MasterService,
     MasterSpecialty,
     PortfolioCollection,
     PortfolioPhoto,
@@ -116,7 +117,18 @@ def refresh_search(db: Session, master: MasterProfile) -> None:
     spec_rows, spec_words = _specialty_words(db, master)
     areas, area_words = _area_words(db, master)
 
-    head = [master.display_name, master.headline or "", *spec_words, *area_words]
+    service_names = db.scalars(
+        select(MasterService.name)
+        .where(MasterService.master_id == master.id)
+        .order_by(MasterService.position)
+    )
+    head = [
+        master.display_name,
+        master.headline or "",
+        *spec_words,
+        *area_words,
+        *service_names,
+    ]
     head_text = " ".join(t for t in (translit(w) for w in head) if t)
     bio = translit(master.bio or "")
     room = max(DOCUMENT_LIMIT - len(head_text) - 1, 0)  # the bio is what gets cut first

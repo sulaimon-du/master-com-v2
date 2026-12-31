@@ -180,7 +180,7 @@ def test_specialties_and_area_forms_save(client: TestClient) -> None:
         "/master/onboarding/specialties",
         {"specialty": [str(i) for i in ids], "primary": str(ids[0])},
     )
-    assert r.status_code == 303 and r.headers["location"] == "/master/onboarding/area"
+    assert r.status_code == 303 and r.headers["location"] == "/master/onboarding/services"
     area = client.get("/master/onboarding/area").text
     assert 'name="district"' in area
     r = post(client, "/master/onboarding/area", {"district": str(district.id)})

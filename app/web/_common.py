@@ -1,5 +1,6 @@
 """Helpers shared by the request pages (`app.web.requests`) and the feed pages (`app.web.feed`)."""
 
+from decimal import Decimal, InvalidOperation
 from typing import Annotated
 from urllib.parse import quote
 
@@ -15,6 +16,27 @@ RequestId = Annotated[int, Path(ge=1, le=2_147_483_647)]
 
 # Banners after a redirect; anything else in the query is ignored.
 DONE = set(REQUEST_DONE_CODES)
+
+MAX_AMOUNT_CHARS = 32  # the fields allow 16; a forged longer value is simply "not a sum"
+
+
+def parse_amount(raw: str) -> Decimal | None:
+    """ "1 000", "1 000" (NBSP) and "1,5" are what people type. None for an empty field;
+    `ValueError` for anything that is not a number."""
+    for space in (" ", "\u00a0", "\u202f"):
+        raw = raw.replace(space, "")
+    raw = raw.replace(",", ".").strip()
+    if not raw:
+        return None
+    if len(raw) > MAX_AMOUNT_CHARS:
+        raise ValueError("too long")
+    try:
+        amount = Decimal(raw)
+    except InvalidOperation as exc:
+        raise ValueError("not a number") from exc
+    if not amount.is_finite():  # "NaN" and "Infinity" are numbers for Decimal
+        raise ValueError("not a sum")
+    return amount
 
 
 def request_url(request_id: int, query: str = "") -> str:

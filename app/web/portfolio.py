@@ -1,4 +1,4 @@
-"""Portfolio management pages and onboarding step 5.
+"""Portfolio management pages and onboarding step 6.
 
 Every route acts on the signed-in user's own master profile; collection and photo ids from the URL
 are only ever resolved through app/services/portfolio.py, so a foreign id is "not found" (404).
@@ -491,7 +491,7 @@ def portfolio_photo_undo(
     return _redirect(_collection_url(collection_id))
 
 
-# --- onboarding step 5: first collection ------------------------------------------------------
+# --- onboarding step 6: first collection ------------------------------------------------------
 
 
 @router.get(STEP_PATH, name="master_collection")

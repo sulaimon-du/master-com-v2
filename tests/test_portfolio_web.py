@@ -523,13 +523,13 @@ def test_user_b_cannot_undo_or_see_a_deleted_photo_of_a(client: TestClient) -> N
 # --- onboarding step 5 ------------------------------------------------------------------------
 
 
-def test_step_four_goes_on_to_step_five_and_wizard_shows_five_steps(client: TestClient) -> None:
+def test_step_four_goes_on_to_step_five_and_wizard_shows_the_step(client: TestClient) -> None:
     _make_master(client)
     r = post(client, "/master/onboarding/phone", {"telegram": "@ali_master"})
     assert r.status_code == 303 and r.headers["location"] == "/master/onboarding/collection"
     page = client.get("/master/onboarding/collection")
     assert page.status_code == 200
-    assert "5. Первый проект" in page.text and "1. Основное" in page.text
+    assert "Шаг 6 из 6" in page.text and "Первый проект" in page.text
     assert 'name="photos"' in page.text and 'name="skip"' in page.text
 
 

@@ -1,5 +1,6 @@
 import re
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 
 from fastapi.templating import Jinja2Templates
@@ -87,7 +88,14 @@ def initials(name: str) -> str:
     return "".join(w[0] for w in words[:2]).upper() or "?"
 
 
+def money(value: Decimal) -> str:
+    """ "1 800" or "1 800,50", with no-break spaces."""
+    text = f"{value:,.2f}".removesuffix(".00")
+    return text.replace(",", "\u00a0").replace(".", ",")
+
+
 templates.env.filters["initials"] = initials
+templates.env.filters["money"] = money
 templates.env.filters["local_date"] = local_date
 templates.env.filters["local_datetime"] = local_datetime
 templates.env.filters["local_month_year"] = local_month_year

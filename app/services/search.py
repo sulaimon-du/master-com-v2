@@ -47,6 +47,7 @@ from app.models import (
 from app.models.catalog import Category, SpecialtySynonym
 from app.models.common import REF_SLUG_RE
 from app.models.search import PlaceSynonym
+from app.schemas.master import ServiceView
 from app.schemas.search import (
     CardPhoto,
     MasterCard,
@@ -58,6 +59,7 @@ from app.schemas.search import (
     Suggestion,
 )
 from app.services import cache
+from app.services.price_list import services_by_master
 from app.services.storage import get_storage
 from app.services.translit import translit
 
@@ -840,6 +842,16 @@ def _cards(
     ):
         photos[master_id].append(CardPhoto(url=storage.url(thumb_key), title=title))
 
+    offered = services_by_master(db, ids)
+
+    def service(master_id: int) -> ServiceView | None:
+        """The one with the most words of the query in its name; the first when none has any."""
+        return max(
+            offered.get(master_id, []),
+            key=lambda s: sum(_token_matches(w, words) for w in _TOKEN.findall(s.name)),
+            default=None,
+        )
+
     cards = []
     for row in rows:
         own_areas = sorted(areas[row.master_id], key=lambda a: a[0])  # stable: keeps the order
@@ -862,6 +874,7 @@ def _cards(
                 completed=row.completed_requests_count,
                 experience_years=None if row.unclaimed else row.experience_years,
                 unclaimed=row.unclaimed,
+                service=service(row.master_id),
             )
         )
     return cards

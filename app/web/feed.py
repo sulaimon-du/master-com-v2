@@ -5,7 +5,7 @@ Every rule lives in the feed and responses services; a request id a master may n
 `app.web.requests`: the client's view first, then `master_request_page` from here.
 """
 
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, Query, Request
@@ -23,6 +23,7 @@ from app.web._common import (
     DONE,
     RequestId,
     not_found_page,
+    parse_amount,
     request_url,
     see_other,
     signin_redirect,
@@ -38,7 +39,6 @@ CurrentUser = Annotated[User | None, Depends(current_user)]
 
 FEED = "/feed"
 MY_RESPONSES = "/responses/mine"
-MAX_PRICE_CHARS = 32  # the field allows 16; a forged longer value is simply "not a price"
 
 # A rule broken by the typed values is the form's 422; a state that moved is a 409.
 _FORM_CODES = {"message", "price"}
@@ -57,17 +57,9 @@ def _done(request: Request) -> str | None:
 
 
 def _price(raw: str) -> Decimal | None:
-    """ "1 000", "1 000" (NBSP) and "1,5" are what people type; anything else is not a price."""
-    for space in (" ", "\u00a0", "\u202f"):
-        raw = raw.replace(space, "")
-    raw = raw.replace(",", ".").strip()
-    if not raw:
-        return None
-    if len(raw) > MAX_PRICE_CHARS:
-        raise ResponseError("price")
     try:
-        return Decimal(raw)
-    except InvalidOperation as exc:
+        return parse_amount(raw)
+    except ValueError as exc:
         raise ResponseError("price") from exc
 
 

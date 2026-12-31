@@ -3,7 +3,7 @@
 Originally the open-questions list (2026-10-22). All proposals below are **approved** (R-013), with the changes listed in the status block. Treat each "Proposal" column as the rule. Later decisions in `DECISIONS.md` override this file.
 
 **Status 2026-10-22:** all proposals approved except the changes below (see R-013 in `decisions.md`).
-- C3: all price units allowed (fixed, m², running metre, piece, hour).
+- C3: all price units allowed (fixed, m², running metre, piece, hour; since R-037 also day).
 - D1, D2: owner runs two research prompts (`design_research_prompts.md`) before round 5.
 - E3: no registered business for now.
 - E4: support by email + a support question that becomes a temporary chat once answered.
@@ -35,7 +35,7 @@ Each item has my proposed default. "Needed by" refers to the 12-week plan in `BR
 |---|---|---|---|
 | C1 | Minimum for a master to appear in search | Verified phone + at least 1 specialty + work area; photos optional but rank higher | Week 5. **Status: implemented (R-022)** |
 | C2 | Master's profile URL from a Cyrillic name | Auto-transliterated slug, editable | Week 5. **Status: implemented (R-022)** |
-| C3 | Price units in requests and responses | Fixed price or per unit: m², running metre, piece, hour | Week 8. **Status: implemented (R-026)** |
+| C3 | Price units in requests and responses | Fixed price or per unit: m², running metre, piece, hour, day (R-037) | Week 8. **Status: implemented (R-026)** |
 | C4 | Open requests that nobody closes | Auto-close after 30 days, reminder 3 days before | Week 8. **Status: implemented (R-026; worker, weeks 8–9)** |
 | C5 | Requests stuck in "master chosen" | Ask the client "Is the job done?" after 14 days; close without review after 30 | Week 8. **Status: implemented (R-026; worker, weeks 8–9)** |
 | C6 | Review rules | Client can edit for 14 days; master can reply once publicly; master cannot delete | Week 10 |
