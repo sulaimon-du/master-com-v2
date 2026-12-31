@@ -15,13 +15,12 @@ the session itself.
 import re
 from collections.abc import Mapping
 
-from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import cookie_parser
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import get_settings
-from app.core.db import get_db
+from app.core.db import app_session
 from app.models.request import MAX_REQUEST_PHOTOS
 from app.services.auth import session_alive
 from app.services.images import MAX_UPLOAD_BYTES
@@ -83,14 +82,8 @@ def _session_cookie(path: str, cookies: Mapping[str, str]) -> tuple[str, str]:
 def _session_alive(app: object, kind: str, raw: str) -> bool:
     """Look the cookie up with the routes' own database dependency (so an override, as in
     tests, applies here too). Read-only; the session is closed without a commit."""
-    overrides = getattr(app, "dependency_overrides", {})
-    made = overrides.get(get_db, get_db)()
-    if isinstance(made, Session):
-        return session_alive(made, raw, kind=kind)
-    try:
-        return session_alive(next(made), raw, kind=kind)
-    finally:
-        made.close()
+    with app_session(app) as db:
+        return session_alive(db, raw, kind=kind)
 
 
 def request_cap(path: str, cookies: Mapping[str, str]) -> int:

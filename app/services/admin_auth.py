@@ -16,7 +16,7 @@ import hashlib
 import hmac
 import logging
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, select, update
@@ -29,7 +29,7 @@ from app.core.time import utcnow
 from app.models.admin import MAX_CODE_ATTEMPTS, AdminAction, AdminLoginChallenge
 from app.models.auth import AuthSession
 from app.models.user import User
-from app.services import jobs, rate_limit, telegram_send
+from app.services import ip_bans, jobs, rate_limit, telegram_send
 from app.services.auth import is_active, open_session, revoke_all_sessions
 
 log = logging.getLogger(__name__)
@@ -40,10 +40,20 @@ SIGNIN_WINDOW = timedelta(minutes=15)
 # Code tries per address: each challenge allows 5 anyway; this caps guessing across challenges.
 CODE_IP_LIMIT = 20
 CODE_DIGITS = 6
+# How long a browser that opened the secret sign-in address may see the sign-in (R-033).
+ENTRY_TTL = timedelta(days=30)
 
 
 class AdminRateLimited(Exception):
     """Too many sign-in or code attempts from this address or for this email."""
+
+
+class AdminSigninBanned(Exception):
+    """Password sign-in is closed for this address until `until` (R-033)."""
+
+    def __init__(self, until: datetime) -> None:
+        super().__init__("banned")
+        self.until = until
 
 
 class AdminCodeSecretMissing(Exception):
@@ -114,6 +124,56 @@ def read_challenge(value: str | None) -> int | None:
     return challenge_id
 
 
+def _entry_key() -> bytes | None:
+    key = get_settings().admin_entry_key
+    return key.get_secret_value().encode() if key else None
+
+
+def entry_key_matches(given: str) -> bool:
+    """`given` is the secret part of the admin sign-in address. Never when no key is set."""
+    key = _entry_key()
+    return key is not None and hmac.compare_digest(key, given.encode())
+
+
+def _entry_tag(key: bytes, issued: int) -> str:
+    return hmac.new(key, f"admin_entry:{issued}".encode(), hashlib.sha256).hexdigest()
+
+
+def sign_entry(*, now: datetime | None = None) -> str:
+    """The cookie of a browser that opened the secret address: when, signed with the key."""
+    key = _entry_key()
+    if key is None:
+        return ""
+    issued = int((now or utcnow()).timestamp())
+    return f"{issued}.{_entry_tag(key, issued)}"
+
+
+def entry_open(value: str | None, *, now: datetime | None = None) -> bool:
+    """May this browser see the admin sign-in? Always when no key is set (staging)."""
+    key = _entry_key()
+    if key is None:
+        return True
+    raw, _, tag = (value or "").partition(".")
+    if not (raw.isascii() and raw.isdigit()) or len(raw) > 18:
+        return False
+    if not hmac.compare_digest(_entry_tag(key, int(raw)).encode(), tag.encode()):
+        return False
+    age = (now or utcnow()).timestamp() - int(raw)
+    return 0 <= age <= ENTRY_TTL.total_seconds()
+
+
+def passes_ban(cookie: str | None) -> bool:
+    """A browser that opened the secret address is not stopped by a ban of its address: the
+    owner may share it with a scanner behind the same mobile operator."""
+    return _entry_key() is not None and entry_open(cookie)
+
+
+def _refuse_banned(db: Session, ip: str) -> None:
+    until = ip_bans.banned_until(db, ip_bans.ADMIN, ip)
+    if until is not None:
+        raise AdminSigninBanned(until)
+
+
 def _new_code() -> str:
     return f"{secrets.randbelow(10**CODE_DIGITS):0{CODE_DIGITS}d}"
 
@@ -152,8 +212,10 @@ def start(db: Session, *, ip: str, email: str, password: str) -> AdminLoginChall
 
     Wrong email, wrong password, a blocked account, a non-admin and an admin without Telegram
     all get None (the same page). The password is always checked, so timing does not tell them
-    apart either. Raises `AdminRateLimited` past 5 tries per 15 minutes per address or email.
+    apart either. Raises `AdminRateLimited` past 5 tries per 15 minutes per address or email,
+    and `AdminSigninBanned` for an address with too many failures (R-033).
     """
+    _refuse_banned(db, ip)
     if not rate_limit.allow(db, "admin_signin_ip", ip, limit=SIGNIN_LIMIT, window=SIGNIN_WINDOW):
         raise AdminRateLimited
     # The limiter stores only a hash of the key, so the email is not kept in plain text.
@@ -166,6 +228,7 @@ def start(db: Session, *, ip: str, email: str, password: str) -> AdminLoginChall
     if user is None or not password_ok or not may_be_admin(user):
         # Never the email: it may be a stranger's address, or a password typed into that field.
         log.warning("admin sign-in refused")
+        ip_bans.count_admin_failure(db, ip)
         return None
     if not code_secret_ready():
         log.error("admin sign-in refused: %s", AdminCodeSecretMissing.__name__)
@@ -203,8 +266,10 @@ def verify(db: Session, *, ip: str, challenge_id: int, code: str) -> str | None:
 
     Every try on a live challenge counts, right or wrong (the caller commits either way). A
     used, expired or exhausted challenge, a code that is not sent yet, a code of another
-    challenge and an account that lost admin rights all get None. Raises `AdminRateLimited`.
+    challenge and an account that lost admin rights all get None. Raises `AdminRateLimited`
+    and `AdminSigninBanned`; only a wrong code counts towards a ban.
     """
+    _refuse_banned(db, ip)
     if not rate_limit.allow(db, "admin_code_ip", ip, limit=CODE_IP_LIMIT, window=SIGNIN_WINDOW):
         raise AdminRateLimited
     # Locked: two tries at once cannot both pass the attempt count.
@@ -232,6 +297,7 @@ def verify(db: Session, *, ip: str, challenge_id: int, code: str) -> str | None:
             log.error("admin code refused: key mismatch between the site and the worker")
         else:
             log.warning("admin code refused: wrong code (try %d)", challenge.attempts)
+            ip_bans.count_admin_failure(db, ip)
         db.flush()
         return None
     user = db.scalar(
@@ -367,10 +433,10 @@ def emergency_code(db: Session, email: str) -> str:
 
 def unlock(db: Session, email: str, ip: str | None = None) -> User:
     """Clear the per-email sign-in limiter of an admin (a stranger can keep it full with five
-    wrong passwords every 15 minutes). With `ip`, also clear the per-address sign-in and code
-    limiters of that address, keyed as the limiters key it (an IPv6 address by its /64): the
-    owner's own address, or the proxy's when every visitor shares one (audit-1 I1).
-    Logged in the audit log."""
+    wrong passwords every 15 minutes). With `ip`, also lift the bans and clear the per-address
+    sign-in and code limiters of that address, keyed as the limiters key it (an IPv6 address by
+    its /64): the owner's own address, or the proxy's when every visitor shares one (audit-1
+    I1). Logged in the audit log."""
     user = _user_by_email(db, email)
     if not user.is_admin:
         raise AdminAuthError("not_admin")
@@ -380,6 +446,7 @@ def unlock(db: Session, email: str, ip: str | None = None) -> User:
         key = rate_limit.ip_key(ip)
         rate_limit.forget(db, "admin_signin_ip", key)
         rate_limit.forget(db, "admin_code_ip", key)
+        ip_bans.lift(db, key)
     _log(db, user, "unlock")
     db.flush()
     return user

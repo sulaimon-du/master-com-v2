@@ -219,7 +219,7 @@ def _create(request: Request, db: Session, user: User, form: BasicsForm) -> Resp
         db, user, replace=request.cookies.get(cookie_name(SESSION, settings)), signed_in=False
     )
     response = _after("", "specialties")
-    _attach_session(response, raw, settings)
+    _attach_session(response, raw, settings, user)
     return response
 
 

@@ -20,6 +20,9 @@ TOKEN_PURPOSES = ("confirm_email", "reset_password", "tg_link")
 GOOGLE_CLAIM_STATUSES = ("pending", "approved", "rejected")
 # A site session, or the separate admin-panel session (own cookie and lifetimes, week 10).
 SESSION_KINDS = ("site", "admin")
+# What a banned address may not use (R-033): the whole site, the password sign-in of the site,
+# or the sign-in of the admin panel.
+BAN_SCOPES = ("site", "signin", "admin")
 
 
 class AuthSession(IdPk, Base):
@@ -66,6 +69,24 @@ class RateLimit(Base):
     key_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     hits: Mapped[int] = mapped_column(Integer)
+
+
+class IpBan(Base):
+    """An address that may not use the site, or a password sign-in, for a while (R-033).
+
+    The key is a hash of scope and address, like the rate limits. The row outlives the ban, so
+    a repeated guesser gets a longer one; it is deleted 30 days after its last change.
+    """
+
+    __tablename__ = "ip_bans"
+
+    key_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    scope: Mapped[str] = mapped_column(String(6))
+    strikes: Mapped[int] = mapped_column(Integer)
+    banned_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (CheckConstraint(one_of("scope", BAN_SCOPES), name="scope"),)
 
 
 class OAuthFlow(IdPk, Base):

@@ -143,6 +143,7 @@ def test_secrets_stay_with_the_process_that_needs_them(compose: dict) -> None:
     for name in ("bot", "worker"):
         env = _env(compose["services"][name])
         assert env["BLOCKLIST_SECRET"] == "", name
+        assert env["ADMIN_ENTRY_KEY"] == "", name
         assert env["GOOGLE_CLIENT_SECRET"] == "", name
         assert env["UPLOADS_ENABLED"] == "false", name
     bot = _env(compose["services"]["bot"])
@@ -284,6 +285,7 @@ def test_env_prod_example_names_variables_without_secret_values() -> None:
         "POSTGRES_PASSWORD",
         "SECRET_KEY",
         "ADMIN_CODE_SECRET",
+        "ADMIN_ENTRY_KEY",
         "BLOCKLIST_SECRET",
         "TELEGRAM_BOT_TOKEN",
         "TELEGRAM_WEBHOOK_SECRET",

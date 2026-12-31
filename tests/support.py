@@ -82,6 +82,7 @@ def production_env(
         "SITE_URL": site,
         "ALLOWED_HOSTS": json.dumps([host, "testserver", "localhost"]),
         "CLIENT_IP_HEADER": "",
+        "ADMIN_ENTRY_KEY": "test-admin-entry-key-long-enough-0123456789",
         "SMTP_HOST": "127.0.0.1",
         "SMTP_PORT": "9",
         "SMTP_USER": "smtp-user",

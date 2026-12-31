@@ -13,6 +13,7 @@ from app.api import health
 from app.core.body_limit import BodyLimitMiddleware
 from app.core.config import R2_VARS, Settings, get_settings
 from app.core.db import get_db
+from app.core.guard import GuardMiddleware
 from app.core.monitoring import init_sentry
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.web import (
@@ -39,6 +40,7 @@ from app.web import (
     search,
     seo,
     sitemap,
+    still_here,
     support,
     telegram,
 )
@@ -71,20 +73,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title=settings.app_name,
-        # API docs only outside production.
-        docs_url=None if settings.app_env == "production" else "/docs",
+        # API docs only on a developer's machine: they list every route (R-033).
+        docs_url=None if settings.is_production_like else "/docs",
         redoc_url=None,
-        openapi_url=None if settings.app_env == "production" else "/openapi.json",
+        openapi_url=None if settings.is_production_like else "/openapi.json",
     )
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
+    # The body is capped before anything parses it.
+    app.add_middleware(BodyLimitMiddleware)
+    # Runs before all of the above: a banned visitor or a flood costs nothing further (R-033).
+    app.add_middleware(GuardMiddleware)
+    # Added last, so it is outermost: the guard's own pages get the headers too.
     app.add_middleware(
         SecurityHeadersMiddleware,
         hsts=settings.is_production_like,
         img_origin=settings.r2_public_origin,
         noindex=settings.app_env != "production",
     )
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
-    # Added last, so it runs first: the body is capped before anything else sees it.
-    app.add_middleware(BodyLimitMiddleware)
 
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.include_router(health.router)
@@ -111,6 +116,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         feed,
         complaints,
         support,
+        still_here,
     ):
         app.include_router(module.router, dependencies=gated)
     app.include_router(media.router)

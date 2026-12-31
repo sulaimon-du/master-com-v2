@@ -1,6 +1,6 @@
 """The worker's timers (spec D6, PRODUCT_RULES C4/C5), the purge of expired sign-in rows,
 of finished timer jobs older than a week, of CSV import previews nobody decided in a week, of
-rate-limit counters whose window started 30 days ago and of portfolio photos deleted more than
+rate-limit counters and address bans from 30 days ago and of portfolio photos deleted more than
 30 days ago (with their files, after the commit; audit week 12 A3), and the close of support
 threads silent for 7 days (week 11, spec Part 2).
 
@@ -39,7 +39,7 @@ from app.models.jobs import (
     Job,
 )
 from app.models.request import JobRequest
-from app.services import imports, jobs, portfolio, support
+from app.services import imports, ip_bans, jobs, portfolio, support
 from app.services.auth import ADMIN_SESSION_IDLE, SESSION_IDLE
 
 WINDOW = timedelta(minutes=10)
@@ -194,6 +194,11 @@ def purge_rate_limits(db: Session, now: datetime) -> int:
     return result.rowcount  # type: ignore[attr-defined, no-any-return]
 
 
+def purge_ip_bans(db: Session, now: datetime) -> int:
+    """Delete bans last changed 30 days ago or earlier (the longest ban is 7 days)."""
+    return ip_bans.purge(db, now)
+
+
 def purge_import_previews(db: Session, now: datetime) -> int:
     """Delete import previews older than a week: they hold people's data from the file."""
     return imports.purge_previews(db, now)
@@ -227,6 +232,7 @@ def _run_purge(db: Session, payload: dict[str, Any]) -> None:
     purge_timer_jobs(db, now)
     purge_import_previews(db, now)
     purge_rate_limits(db, now)
+    purge_ip_bans(db, now)
     purge_deleted_photos(db, now)
 
 

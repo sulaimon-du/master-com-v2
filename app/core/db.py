@@ -4,6 +4,7 @@ The whole app is synchronous (decision R-001): never mix in async sessions.
 """
 
 from collections.abc import Iterator
+from contextlib import contextmanager
 from functools import lru_cache
 from typing import Annotated
 
@@ -64,6 +65,21 @@ def get_db() -> Iterator[Session]:
 # before its session row exists, and a failed commit must not look like success. Every
 # dependency that asks for it in one request shares the same session.
 DbSession = Annotated[Session, Depends(get_db, scope="function")]
+
+
+@contextmanager
+def app_session(app: object) -> Iterator[Session]:
+    """A session for code outside the routes (middleware), from the same provider the routes use,
+    so an override in `app.dependency_overrides` applies here too. The caller commits."""
+    provider = getattr(app, "dependency_overrides", {}).get(get_db, get_db)
+    made = provider()
+    if isinstance(made, Session):
+        yield made
+        return
+    try:
+        yield next(made)
+    finally:
+        made.close()
 
 
 def ping(session: Session) -> bool:

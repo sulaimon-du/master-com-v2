@@ -76,6 +76,10 @@ class Settings(BaseSettings):
     # Keys the HMAC of the admin sign-in code (week 10). The same value on the site (which checks
     # the code) and the bot service (whose worker makes it); unset: admin sign-in is refused.
     admin_code_secret: SecretStr | None = Field(default=None, min_length=32)
+    # The secret part of the admin sign-in address, /admin/enter/<key> (R-033). Site only. Set:
+    # the sign-in pages are 404 in a browser that has not opened that address. A new value
+    # closes them for everyone until they open the new address. Unset (staging): always open.
+    admin_entry_key: SecretStr | None = Field(default=None, min_length=32)
     # Keys the HMACs of the re-import blocklist (R-015, R-029). Site only; never rotate it: the
     # stored hashes would stop matching and removed people could be imported again. Unset: the
     # CSV import and approving a removal refuse (fail closed).
@@ -168,6 +172,7 @@ class Settings(BaseSettings):
         "sentry_release",
         "worker_wake_url",
         "admin_code_secret",
+        "admin_entry_key",
         "blocklist_secret",
         "smtp_host",
         "smtp_port",
@@ -291,8 +296,8 @@ class Settings(BaseSettings):
 
         Per service, because each gets only what it needs (R-021, compose.prod.yml): the site and
         the worker send email, make or check admin codes and delete photo files from R2; only the
-        site keys the blocklist. The bot does none of it, unless it runs the worker too
-        (RUN_WORKER, staging style).
+        site keys the blocklist and hides the admin sign-in. The bot does none of it, unless it
+        runs the worker too (RUN_WORKER, staging style).
         """
         if self.app_env != "production":
             return None
@@ -312,6 +317,8 @@ class Settings(BaseSettings):
             missing += self.r2_missing
         if service == "web" and self.blocklist_secret is None:
             missing.append("BLOCKLIST_SECRET")
+        if service == "web" and self.admin_entry_key is None:
+            missing.append("ADMIN_ENTRY_KEY")
         if not missing:
             return None
         return f"APP_ENV=production: the {service} service cannot start without " + ", ".join(

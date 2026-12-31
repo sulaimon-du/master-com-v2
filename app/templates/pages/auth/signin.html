@@ -5,6 +5,7 @@
 <section class="mx-auto grid max-w-md gap-6">
   <h1 class="text-4xl">{{ t('signin.title') }}</h1>
   {% if notice %}<p role="status" class="notice">{{ t(notice) }}</p>{% endif %}
+  {% if banned_until %}<p role="alert" class="notice notice-error">{{ t('signin.banned', time=banned_until|local_datetime) }}</p>{% endif %}
   {% if error %}<p role="alert" class="notice notice-error">{{ t(error) }}</p>{% endif %}
   <form method="post" action="{{ url_for('signin_submit').path }}" class="grid gap-4">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

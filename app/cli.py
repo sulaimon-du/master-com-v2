@@ -5,6 +5,9 @@
     uv run python -m app.cli admin emergency-code <email>
     uv run python -m app.cli admin unlock <email> [--ip <address>]
 
+    uv run python -m app.cli bans count
+    uv run python -m app.cli bans lift --ip <address>
+
     uv run python -m app.cli claims list
     uv run python -m app.cli claims approve <id>
     uv run python -m app.cli claims reject <id>
@@ -31,7 +34,7 @@ from app.core.config import Settings, get_settings
 from app.core.db import get_sessionmaker
 from app.models.user import User
 from app.schemas.auth import PASSWORD_MAX, PASSWORD_MIN
-from app.services import admin_auth, auth, jobs, search_index
+from app.services import admin_auth, auth, ip_bans, jobs, rate_limit, search_index
 from app.services.storage import get_storage
 from app.worker import loop, periodic
 
@@ -156,6 +159,24 @@ def run_admin(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_bans(args: argparse.Namespace) -> int:
+    """Count the current bans, or lift those of one address (R-033). Only hashes are stored, so
+    banned addresses cannot be listed. The site notices a lifted ban within seconds."""
+    with get_sessionmaker()() as db:
+        if args.action == "count":
+            for scope in ip_bans.SCOPES:
+                print(f"{scope}: {len(ip_bans.active(db, scope))}")
+            return 0
+        key = rate_limit.ip_key(args.ip)
+        if not ip_bans.is_address(key):
+            print("not an IP address; nothing was changed", file=sys.stderr)
+            return 1
+        lifted = ip_bans.lift(db, key)
+        db.commit()
+    print(f"{lifted} bans lifted")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     groups = parser.add_subparsers(dest="group", required=True)
@@ -179,9 +200,16 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("grant", "revoke", "emergency-code", "unlock"):
         admin_actions.add_parser(name).add_argument("email")
     admin_actions.choices["unlock"].add_argument(
-        "--ip", help="also clear the admin sign-in counters of this address (its /64 for IPv6)"
+        "--ip",
+        help="also clear the admin sign-in counters and bans of this address (IPv6: its /64)",
     )
+    bans_cmd = groups.add_parser("bans", help="Addresses banned for attacking the site (R-033)")
+    bans_actions = bans_cmd.add_subparsers(dest="action", required=True)
+    bans_actions.add_parser("count")
+    bans_actions.add_parser("lift").add_argument("--ip", required=True)
     args = parser.parse_args(argv)
+    if args.group == "bans":
+        return run_bans(args)
     if args.group == "admin":
         return run_admin(args)
     if args.group == "demo":

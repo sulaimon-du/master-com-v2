@@ -37,11 +37,13 @@ x-app-env: &app-env
   BACKUP_SECRET_ACCESS_KEY: ""
   BACKUP_PING_URL: ""
 
-# Least privilege for the bot and the worker (R-021): no blocklist key, no Google secret, no
+# Least privilege for the bot and the worker (R-021): no blocklist key, no admin
+# sign-in address, no Google secret, no
 # uploads. They send Telegram messages (the worker also email); they never take photos or
 # imports.
 x-no-site-secrets: &no-site-secrets
   BLOCKLIST_SECRET: ""
+  ADMIN_ENTRY_KEY: ""
   GOOGLE_CLIENT_SECRET: ""
   UPLOADS_ENABLED: "false"
 

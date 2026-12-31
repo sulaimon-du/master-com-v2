@@ -9,6 +9,7 @@ os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-that-is-long-enough-123456")
 os.environ.setdefault("ADMIN_CODE_SECRET", "test-admin-code-secret-long-enough-654321")
 os.environ.setdefault("BLOCKLIST_SECRET", "test-blocklist-secret-long-enough-987654")
+os.environ.setdefault("ADMIN_ENTRY_KEY", "")  # tests of the secret address set it
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://mc:mc@localhost:5432/mastercom_test")
 # Process env wins over a developer's .env, so a local .env cannot drop the test host.
 os.environ.setdefault("ALLOWED_HOSTS", '["testserver", "localhost", "127.0.0.1"]')
@@ -112,7 +113,7 @@ def clean_auth(migrated_engine) -> None:
     with migrated_engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE auth_sessions, auth_tokens, oauth_flows, rate_limits, "
+                "TRUNCATE auth_sessions, auth_tokens, oauth_flows, rate_limits, ip_bans, "
                 "telegram_signins, jobs, master_profiles, users RESTART IDENTITY CASCADE"
             )
         )
