@@ -22,7 +22,15 @@ from app.models.auth import AuthSession
 from app.models.user import User
 from app.services import admin_auth, auth, jobs, notifications, rate_limit, telegram_send
 from app.web.robots import robots_txt
-from tests.support import PASSWORD, csrf_token, make_user, post, production_env, sign_in
+from tests.support import (
+    PASSWORD,
+    csrf_token,
+    make_user,
+    post,
+    production_env,
+    sign_in,
+    without_address,
+)
 
 pytestmark = pytest.mark.usefixtures("clean_auth")
 
@@ -120,13 +128,6 @@ def wrong(code: str) -> str:
 
 # --- 404 for everyone without an admin session ------------------------------------------------
 
-
-def _without_address(page: str, path: str) -> str:
-    """The page without what differs on every request: its own address and the CSRF token."""
-    page = page.replace(f"?next={path}", "?next=")
-    return re.sub(r'"X-CSRF-Token": "[^"]*"', "", page)
-
-
 PATHS = ("/admin", "/admin/", "/admin/anything", "/admin/users/1", "/admin/a/b/c")
 
 
@@ -138,7 +139,7 @@ def test_guest_gets_404_everywhere(client: TestClient, path: str) -> None:
     unknown = client.get("/no-such-page")
     assert unknown.status_code == 404
     assert response.headers["content-type"] == unknown.headers["content-type"]
-    assert _without_address(response.text, path) == _without_address(unknown.text, "/no-such-page")
+    assert without_address(response.text, path) == without_address(unknown.text, "/no-such-page")
     assert client.post(path).status_code == 404
 
 
