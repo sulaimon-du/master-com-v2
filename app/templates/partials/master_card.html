@@ -7,6 +7,7 @@
 {%- endmacro %}
 
 {% macro card(m, level=2, wide=false) -%}
+{% set name = m.display_name | map(attribute=0) | join %}
 <article class="group relative grid content-start gap-2.5{% if wide %} lg:gap-3.5 lg:border-b lg:border-line lg:pb-7{% endif %}">
   {% if m.photos %}
   <ul class="grid grid-cols-3 gap-0.5 overflow-hidden rounded-card">
@@ -14,7 +15,7 @@
   </ul>
   {% endif %}
   <div class="flex gap-2.5{% if wide %} lg:items-center lg:gap-3{% endif %}">
-    {{ av.avatar(m.avatar_url, m.display_name | map(attribute=0) | join, 'size-8 lg:size-11' if wide else 'size-8') }}
+    {{ av.avatar(m.avatar_url, name, 'size-8 lg:size-11' if wide else 'size-8') }}
     <div class="grid min-w-0 flex-1 content-start">
       <h{{ level }} class="text-sm/[1.125rem] break-words"><a class="no-underline after:absolute after:inset-0 group-hover:underline" href="{{ url_for('master_profile', slug=m.slug).path }}">{{ hl(m.display_name) }}</a></h{{ level }}>
       <p class="text-xs text-muted">
@@ -34,8 +35,8 @@
     </div>
     {% if wide %}
     <p class="relative hidden shrink-0 gap-3 lg:flex">
-      {% if m.photos %}<a class="btn btn-secondary min-h-11 no-underline" href="{{ url_for('master_profile', slug=m.slug).path }}#works">{{ t('search.all_works') }}</a>{% endif %}
-      <a class="btn btn-primary min-h-11 no-underline" href="{{ url_for('master_profile', slug=m.slug).path }}#contacts">{{ t('search.contact') }}</a>
+      {% if m.photos %}<a class="btn btn-secondary min-h-11 no-underline" href="{{ url_for('master_profile', slug=m.slug).path }}#works" aria-label="{{ t('search.about', what=t('search.all_works'), name=name) }}">{{ t('search.all_works') }}</a>{% endif %}
+      <a class="btn btn-primary min-h-11 no-underline" href="{{ url_for('master_profile', slug=m.slug).path }}#contacts" aria-label="{{ t('search.about', what=t('search.contact'), name=name) }}">{{ t('search.contact') }}</a>
     </p>
     {% endif %}
   </div>

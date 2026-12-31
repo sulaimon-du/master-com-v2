@@ -520,9 +520,10 @@ Second of the five design PRs.
 5. **Filters are a sheet on phones and a column on computers**, one specialty and one district at a time as before, not the tick boxes of the mockup. The sheet is the browser's own (`popover`), without a script; an old browser shows the filters in the page.
 6. **New filter «Есть фото работ»** (`photos=1`), from the mockup.
 7. **The text of the search is not repeated as a chip**: the field shows it and has a "clear" button.
-8. **The mockup's «Сварщиков в Душанбе пока нет» is «Сварщик — Душанбе: пока никого нет»** for the same reason as item 4. The text promises only what happens: a master who appears later sees open requests in the feed.
+8. **The mockup's «Сварщиков в Душанбе пока нет» is «Сварщик — Душанбе: пока никого нет»** for the same reason as item 4. It is said only when a trade or direction and a place are the whole search; when a name, a second trade or a filter emptied it, the page says «Пока никого не нашли» and offers to reset the filters. The text promises only what happens: an open request is in the feed of every matching master, new ones too.
 9. **The price line of the mockups comes with services and prices**, not here.
 10. **The home page has a description and Open Graph tags** for search engines and messengers.
+11. **Words from the mockups:** the filter is «Свободны сейчас» (was «Принимают заказы сейчас»), as the quick filter on the home page already said; the block of masters is «Лучшие мастера» (was «Лучшие по рейтингу», R-034 #7). Its order is the same.
 
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); domain `ustoiman.tj` chosen for launch (week 12, not bought yet; one setting, R-031 #10).

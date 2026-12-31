@@ -874,6 +874,18 @@ def _named_trade(filters: _Filters, words: list[str], catalog: _Catalog) -> _Can
     return next((trade for _, trade in _read(words, catalog) if trade is not None), None)
 
 
+def _only_trade(
+    filters: _Filters, words: list[str], trade: _Candidate | None, catalog: _Catalog
+) -> bool:
+    """Whether the search names one trade or direction and nothing else but a place: no second
+    trade, no name, no direction the trade does not belong to."""
+    if any(part is None or part != trade for _, part in _read(words, catalog)):
+        return False
+    if trade is None:
+        return filters.category_id is not None
+    return filters.category_id in (None, trade.category_id)
+
+
 def _nearby(
     db: Session, filters: _Filters, trade: _Candidate | None, specialties: Sequence[_Candidate]
 ) -> list[_Candidate]:
@@ -968,8 +980,10 @@ def _run(
     trade = None
     nearby: list[_Candidate] = []
     country_total = 0
+    only_trade = False
     if total == 0:
         trade = _named_trade(filters, words, catalog)
+        only_trade = _only_trade(filters, words, trade, catalog)
         nearby = _nearby(db, filters, trade, catalog.specialties)
         if filters.city_id is not None:
             wide = replace(filters, city_id=None, district_id=None)
@@ -986,6 +1000,7 @@ def _run(
         page=page,
         pages=pages,
         trade=offer(trade) if trade else None,
+        only_trade=only_trade,
         nearby=[offer(s) for s in nearby],
         country_total=country_total,
         suggestion=suggestion,

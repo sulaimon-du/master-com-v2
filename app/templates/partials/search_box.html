@@ -3,7 +3,7 @@
 {% import "partials/icons.html" as ic %}
 {% macro search_box(cities, q='', city='', keep={}, clear_href=none) %}
 <form method="get" action="{{ url_for('search_page').path }}" id="search-form" role="search" aria-label="{{ t('search.form_label') }}" class="search-box">
-  <div class="search-box-what">
+  <div>
     {{ ic.icon('search', 'size-5') }}
     <input name="q" type="search" maxlength="100" value="{{ q or '' }}" placeholder="{{ t('search.q_placeholder') }}" aria-label="{{ t('search.q_label') }}" enterkeyhint="search">
     {% if clear_href %}<a id="clear-q" class="grid size-11 shrink-0 place-items-center" href="{{ clear_href }}" aria-label="{{ t('search.clear') }}">{{ ic.icon('close', 'size-5') }}</a>{% endif %}

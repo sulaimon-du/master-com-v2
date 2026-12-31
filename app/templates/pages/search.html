@@ -26,7 +26,7 @@
     {#- A sheet over the page on phones (the browser's own popover, no script), a column beside
         the results on computers. The fields belong to the search form above. #}
     <aside id="filters" popover aria-label="{{ t('search.filters') }}" class="sheet">
-      <div class="flex items-center justify-between lg:hidden">
+      <div class="sheet-only items-center justify-between">
         <h2 class="text-lg">{{ t('search.filters') }}</h2>
         <button type="button" popovertarget="filters" popovertargetaction="hide" class="-me-3 grid size-11 place-items-center" aria-label="{{ t('search.close') }}">{{ ic.icon('close') }}</button>
       </div>
@@ -56,12 +56,16 @@
     </aside>
 
     <div class="grid min-w-0 grid-cols-1 content-start gap-4 lg:col-start-2">
-      <ul class="chip-row" aria-label="{{ t('search.active') }}">
-        <li class="lg:hidden"><button type="button" class="chip" popovertarget="filters">{{ ic.icon('filters', 'size-5') }}{{ t('search.filters') }}</button></li>
+      <div class="chip-row">
+        <button type="button" class="chip sheet-only" popovertarget="filters">{{ ic.icon('filters', 'size-5') }}{{ t('search.filters') }}</button>
+        {% if pills %}
+        <ul class="contents" aria-label="{{ t('search.active') }}">
         {% for p in pills %}
         <li><a class="chip chip-on" href="{{ p.href }}" aria-label="{{ t('search.remove', name=p.label) }}">{{ p.label }}{{ ic.icon('close-bold', 'size-3.5') }}</a></li>
         {% endfor %}
-      </ul>
+        </ul>
+        {% endif %}
+      </div>
 
       {% if result.timed_out %}
       <h1 class="results-title">{{ heading }}</h1>
@@ -70,10 +74,11 @@
       <section class="grid justify-items-start gap-5 py-3" id="search-empty">
         {{ ic.icon(empty_icon, 'size-14') }}
         <div class="grid gap-2.5">
-          <h1>{{ t('search.empty_named', name=heading) if named else t('search.empty_title') }}</h1>
+          <h1>{{ t('search.empty_named', name=heading) if nobody else t('search.empty_title') }}</h1>
           <p class="max-w-prose text-muted">{{ t('search.empty') }}</p>
         </div>
         <a class="btn btn-accent w-full no-underline sm:w-auto" href="{{ request_href }}">{{ t('seo.post_request') }}</a>
+        {% if reset_href and not nobody %}<a class="link inline-flex min-h-11 items-center" href="{{ reset_href }}">{{ t('search.reset') }}</a>{% endif %}
         {% if suggestion_href %}
         <p id="search-suggestion"><a class="link" href="{{ suggestion_href }}">{{ t('search.suggestion', name=result.suggestion.name) }}</a></p>
         {% endif %}

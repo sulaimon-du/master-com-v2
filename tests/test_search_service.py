@@ -636,6 +636,7 @@ def test_every_notice_code_is_documented() -> None:
         "sort": "price",
         "page": "x",
         "available": "0",
+        "photos": "0",
     }
     emitted = set(parse_query(hostile)[1]) | set(parse_query({"d": "x"})[1])
     assert emitted | {"specialty", "category", "city", "district"} == set(search.NOTICE_CODES)

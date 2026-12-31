@@ -260,7 +260,7 @@ def test_with_enough_ratings_the_best_come_first(web: TestClient, db: Session) -
     assert "Лучшие мастера" in html and "Новые мастера" not in html
     links = _profile_links(_block(html))
     assert links[0] == rated[0].slug and newest.slug not in links
-    assert 'href="/search?sort=rating"' in html
+    assert 'href="/search"' in html.split('id="masters"')[1] and "sort=rating" not in html
 
 
 def test_the_heading_is_true_for_the_chosen_city(web: TestClient, db: Session) -> None:

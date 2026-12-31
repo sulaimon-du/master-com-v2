@@ -983,6 +983,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `reviews.text_hint` | От {min} до {max} символов. Не указывайте телефоны и адреса. | Аз {min} то {max} аломат. Рақами телефон ва суроғаро нанависед. | draft |
 | `reviews.title` | Отзывы | Шарҳҳо | draft |
 | `reviews.your_title` | Ваш отзыв | Шарҳи шумо | draft |
+| `search.about` | {what}: {name} | {what}: {name} | draft |
 | `search.active` | Выбранные фильтры | Филтрҳои интихобшуда | draft |
 | `search.all_works` | Все работы | Ҳамаи корҳо | draft |
 | `search.apply` | Показать | Нишон додан | draft |
@@ -997,7 +998,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `search.country` | Во всём Таджикистане: {n} | Дар тамоми Тоҷикистон: {n} | draft |
 | `search.district` | Район | Ноҳия | draft |
 | `search.district_any` | Любой район | Ҳар ноҳия | draft |
-| `search.empty` | Оставьте заявку. Когда подходящий мастер появится, он увидит её и сможет откликнуться. Или измените запрос и фильтры. | Дархост гузоред. Вақте усто пайдо шавад, онро мебинад ва ҷавоб дода метавонад. Ё матни ҷустуҷӯ ва филтрҳоро дигар кунед. | draft |
+| `search.empty` | Оставьте заявку: пока она открыта, её видят все подходящие мастера, в том числе новые. Или измените запрос и фильтры. | Дархост гузоред: то он кушода аст, ҳамаи устоҳои мувофиқ, аз ҷумла навҳо, онро мебинанд. Ё ҷустуҷӯ ва филтрҳоро тағйир диҳед. | draft |
 | `search.empty_named` | {name}: пока никого нет | {name}: ҳоло касе нест | draft |
 | `search.empty_title` | Пока никого не нашли | Ҳоло касе ёфт нашуд | draft |
 | `search.filters` | Фильтры | Филтрҳо | draft |
@@ -1039,7 +1040,6 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `search.submit` | Найти | Ҷустуҷӯ | draft |
 | `search.suggestion` | Возможно, вы искали: {name} | Шояд шумо инро ҷустуҷӯ кардед: {name} | draft |
 | `search.timeout` | Поиск занял слишком много времени. Попробуйте уточнить запрос или обновить страницу. | Ҷустуҷӯ хеле дароз давом кард. Дархостро дақиқтар кунед ё саҳифаро нав кунед. | draft |
-| `search.title` | Поиск мастера | Ҷустуҷӯи уста | draft |
 | `seo.breadcrumb` | Навигация | Роҳнамо | draft |
 | `seo.city_link` | {specialty} — {place}, весь город | {specialty} дар {place}, тамоми шаҳр | draft |
 | `seo.collection_description` | {title}: фото работ мастера {name}. | {title}: аксҳои корҳои усто {name}. | draft |

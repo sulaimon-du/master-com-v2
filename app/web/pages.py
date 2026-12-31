@@ -92,7 +92,9 @@ def _block(view: HomeMasters, lang: str) -> MastersBlock:
     params = {
         "c": view.city or "",
         "available": "1" if view.available else "",
-        "sort": "rating" if view.rated else "newest",  # the same order on /search
+        # The same order on /search. By rating is its default, and named in the link it would
+        # also replace "by match" once the visitor types a text.
+        "sort": "" if view.rated else "newest",
     }
     return MastersBlock(chips=chips, items=view, search_href=search_href(params))
 

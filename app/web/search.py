@@ -97,11 +97,14 @@ def pills(params: dict[str, str], options: SearchOptions, flags: dict[str, str])
 def suggestion_href(result: SearchResult, params: dict[str, str]) -> str | None:
     """The "did you mean" link: sets the suggested filter and drops the text it came from."""
     hint = result.suggestion
-    if hint is None or (result.trade is not None and hint.slug == result.trade.slug):
-        return None  # the text was already read as this trade
+    if hint is None:
+        return None
+    if result.only_trade and result.trade is not None and hint.slug == result.trade.slug:
+        return None  # the text was read as just this trade: the link would repeat the search
     link = {k: v for k, v in params.items() if k != "q"}
     if hint.kind == "specialty":
         link["s"] = hint.slug
+        link.pop("cat", None)  # it may be a direction this trade does not belong to
     else:
         link.pop("d", None)
         link["c"] = hint.city_slug if hint.kind == "district" and hint.city_slug else hint.slug
@@ -200,7 +203,7 @@ def search_page(request: Request, db: DbSession, user: CurrentUser) -> HTMLRespo
         result=result,
         notices=[{"code": c, "text_key": f"search.notice_{c}"} for c in codes],
         heading=heading(trade, params, options, lang),
-        named=bool(trade.slug or params.get("cat")),
+        nobody=result.only_trade and not (query.available or query.photos),
         empty_icon=empty_icon(trade, params, options),
         clear_href=href({k: v for k, v in params.items() if k != "q"}) if query.q else None,
         reset_href=href({k: v for k, v in params.items() if k in ("q", "c", "sort")})
@@ -212,7 +215,6 @@ def search_page(request: Request, db: DbSession, user: CurrentUser) -> HTMLRespo
             {k: translate(lang, f"search.{k}") for k in ("available", "photos")},
         ),
         sorts=sort_links(params, effective, has_text),
-        effective_sort=effective,
         hint_href=hint_href,
         suggestion_href=suggestion_href(result, params),
         request_href=request_href(trade.slug, params),
@@ -220,5 +222,4 @@ def search_page(request: Request, db: DbSession, user: CurrentUser) -> HTMLRespo
         country_href=href({k: v for k, v in params.items() if k not in ("c", "d")}),
         prev_href=page_href(result.page - 1) if result.page > 1 else None,
         next_href=page_href(result.page + 1) if result.page < result.pages else None,
-        has_text=has_text,
     )
