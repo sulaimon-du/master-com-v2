@@ -1,4 +1,4 @@
-"""The home page's masters block (R-028): a few visible masters with quick filters.
+"""The home page's masters block (R-028, R-034): a few visible masters with quick filters.
 
 Visibility, ordering and cards are the search service's; this module only picks the city chips
 and cleans the two parameters (anything unexpected falls back to "all", never an error).
@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import City
-from app.schemas.search import Choice, HomeMasters
+from app.schemas.search import Choice, HomeMasters, MasterCard
 from app.services import search
 
 HOME_MASTERS = 8
@@ -33,7 +33,8 @@ def top_cities(db: Session, *, lang: str) -> list[Choice]:
 
 
 def home_masters(db: Session, *, lang: str, city: str | None, available: str | None) -> HomeMasters:
-    """Up to 8 visible masters, best rated first, in one of the chip cities and/or available.
+    """Up to 8 visible masters in one of the chip cities and/or available: the best rated or,
+    until enough of those have a rating to fill the block, the newest first.
 
     A city that is not one of the chips (unknown, inactive, or simply not in the top 4) and any
     `available` other than "1" are ignored.
@@ -41,11 +42,22 @@ def home_masters(db: Session, *, lang: str, city: str | None, available: str | N
     cities = top_cities(db, lang=lang)
     chosen = city if city in {c.slug for c in cities} else None
     is_available = available == "1"
-    params = {"sort": "rating"}
+    params: dict[str, str] = {}
     if chosen:
         params["c"] = chosen
     if is_available:
         params["available"] = "1"
-    query, _ = search.parse_query(params)
-    result = search.search(db, query, lang=lang, limit=HOME_MASTERS)
-    return HomeMasters(cities=cities, city=chosen, available=is_available, items=result.items)
+
+    def items(sort: str) -> list[MasterCard]:
+        query, _ = search.parse_query({**params, "sort": sort})
+        return search.search(db, query, lang=lang, limit=HOME_MASTERS).items
+
+    found = items("rating")  # masters without a rating come last
+    rated = len(found) == HOME_MASTERS and found[-1].rating is not None
+    return HomeMasters(
+        cities=cities,
+        city=chosen,
+        available=is_available,
+        rated=rated,
+        items=found if rated else items("newest"),
+    )

@@ -1,5 +1,7 @@
 """The /search page and the home page (spec D2, D3, D10, D11.3)."""
 
+import html
+import re
 from collections.abc import Iterator
 
 import pytest
@@ -190,3 +192,54 @@ def test_every_notice_code_has_a_text(lang: str) -> None:
     catalog = _catalog(lang)
     for code in search.NOTICE_CODES:
         assert catalog.get(f"search.notice_{code}"), (lang, code)
+
+
+# --- ways out of an empty result and of a missing page (audit 2026-12-31) ------------------------
+
+
+def test_an_empty_result_offers_a_request_with_the_text(web: TestClient, db: Session) -> None:
+    _master(db, specs=("vodoprovod",), cities=("khujand",))
+    _master(db, specs=("santekhnik",), cities=("dushanbe",))
+    r = web.get("/search", params={"q": "сантехник", "c": "khujand"})
+    html = r.text.replace("&amp;", "&")
+    assert "Оставить заявку" in html
+    q = "%D1%81%D0%B0%D0%BD%D1%82%D0%B5%D1%85%D0%BD%D0%B8%D0%BA"
+    assert f'href="/requests/new?q={q}&s=santekhnik&c=khujand"' in html
+    assert 'href="/search?s=vodoprovod&c=khujand"' in html
+    assert f'href="/search?q={q}"' in html and "Во всём Таджикистане: 1" in html
+
+
+def test_an_empty_result_without_text_still_offers_a_request(web: TestClient) -> None:
+    html = web.get("/search").text
+    assert 'href="/requests/new"' in html
+    assert "Во всём Таджикистане" not in html
+
+
+def test_the_404_page_leads_back(web: TestClient) -> None:
+    r = web.get("/nope", headers={"accept": "text/html"})
+    assert r.status_code == 404
+    assert 'action="/search"' in r.text and 'name="q"' in r.text
+    assert 'href="/search"' in r.text and "Все мастера" in r.text
+    assert "На главную" in r.text
+
+
+def test_the_card_counts_completed_requests_from_the_first_one(
+    web: TestClient, db: Session
+) -> None:
+    fresh = _master(db, "Новый Мастер")
+    assert "выполненн" not in web.get("/search").text
+    fresh.completed_requests_count = 1
+    db.flush()
+    assert "1 выполненная заявка" in web.get("/search").text
+    fresh.completed_requests_count = 12
+    db.flush()
+    assert "12 выполненных заявок" in web.get("/search").text
+
+
+def test_neighbour_links_never_lead_to_an_empty_page(web: TestClient, db: Session) -> None:
+    _master(db, specs=("vodoprovod",), cities=("khujand",), available=False)
+    page = web.get("/search", params={"q": "сантехник", "c": "khujand", "available": "1"}).text
+    links = re.findall(r'href="(/search\?[^"]*s=vodoprovod[^"]*)"', page)
+    assert links
+    for link in links:
+        assert "Найдено мастеров: 1" in web.get(html.unescape(link)).text

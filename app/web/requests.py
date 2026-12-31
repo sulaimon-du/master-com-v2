@@ -22,7 +22,7 @@ from app.core.db import DbSession
 from app.models.request import MAX_REQUEST_PHOTOS
 from app.models.user import User
 from app.schemas.requests import FormValues, RequestInput, RequestView
-from app.services import chat, request_options, requests, reviews
+from app.services import chat, feed, request_options, requests, reviews
 from app.services.auth import is_active
 from app.services.images import ImageError, read_limited
 from app.services.requests import DESCRIPTION_RANGE, MAX_ADDRESS, RequestCode, RequestError
@@ -233,6 +233,7 @@ def _detail_page(
         uploads_enabled=bool(get_settings().uploads_enabled),
         max_photos=MAX_REQUEST_PHOTOS,
         responses=cards,
+        suitable=None if cards else feed.suitable_masters_count(db, user, request_id),
         threads=threads,
         unread_masters={t.master_id for t in threads if t.unread},
         phone_prefill=requests.contact_phone_prefill(user) or "",
@@ -258,11 +259,14 @@ def request_new(
     user: CurrentUser,
     c: Annotated[str | None, Query()] = None,
     s: Annotated[str | None, Query()] = None,
+    q: Annotated[str | None, Query()] = None,
 ) -> Response:
-    values = request_options.prefill_values(db, c, s)
+    values = request_options.prefill_values(db, c, s, q)
     if user is None:
-        # Keep only the slugs that resolved, so the form is prefilled after sign-in.
+        # Keep only what was understood, so the form is prefilled after sign-in.
         kept = {k: v for k, v, ok in (("c", c, values.city), ("s", s, values.specialty)) if ok}
+        if values.description:
+            kept["q"] = values.description
         return signin_redirect(NEW + (f"?{urlencode(kept)}" if kept else ""))
     return _new_page(request, db, user, values)
 

@@ -331,3 +331,14 @@ def test_collection_page_is_no_store_and_loads_gallery_js_only_there(client: Tes
     assert "/static/js/gallery.js" not in client.get("/m/ali-rahimov").text
     js = client.get("/static/js/gallery.js")
     assert js.status_code == 200 and "Alpine.data" in js.text and "gallery" in js.text
+
+
+def test_the_profile_counts_completed_requests_from_the_first_one(client: TestClient) -> None:
+    _make_master()
+    assert "выполненн" not in client.get("/m/ali-rahimov").text
+    with get_sessionmaker()() as db:
+        db.scalars(select(MasterProfile)).one().completed_requests_count = 3
+        db.commit()
+    page = client.get("/m/ali-rahimov").text  # a guest sees it too
+    assert "3 выполненные заявки" in page
+    assert "опыт 5 лет" in page

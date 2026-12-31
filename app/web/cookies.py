@@ -22,8 +22,12 @@ ADMIN_ENTRY = "admin_entry"
 # This browser signed in before or pressed "Continue": services/known_browser.py (R-033).
 KNOWN = "mc_known"
 
+# The page a sign-in through Telegram or Google returns to (R-034).
+NEXT = "mc_next"
+
 CSRF_MAX_AGE = 60 * 60 * 24 * 90
 OAUTH_MAX_AGE = 60 * 10
+NEXT_MAX_AGE = 60 * 15
 
 
 def cookie_name(base: str, settings: Settings) -> str:

@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1084 texts, 988 drafts to check.**
+**1094 texts, 998 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -392,7 +392,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `claim.approved` | Профиль ваш. | Профил аз они шумост. | draft |
 | `claim.approved_hint` | Проверьте данные профиля и включите «Принимаю заказы», когда будете готовы. | Маълумоти профилро санҷед ва вақте ки омода бошед, «Фармоиш қабул мекунам»-ро фаъол кунед. | draft |
 | `claim.back` | Вернуться к профилю | Ба профил баргаштан | draft |
-| `claim.calls` | Здесь вам звонили {n} раз. | Ин ҷо ба шумо {n} маротиба занг заданд. | draft |
+| `claim.calls` | Здесь вам звонили {n} {n\|раз\|раза\|раз}. | Ин ҷо ба шумо {n} маротиба занг заданд. | draft |
 | `claim.check_again` | Я подтвердил номер, проверить снова | Ман рақамро тасдиқ кардам, аз нав санҷед | draft |
 | `claim.edit` | Редактировать профиль | Таҳрири профил | draft |
 | `claim.err.bad_input` | Проверьте форму. | Шаклро санҷед. | draft |
@@ -435,6 +435,9 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `error.csrf` | Обновите страницу и отправьте форму ещё раз. | Саҳифаро нав кунед ва шаклро дубора фиристед. | approved |
 | `error.csrf_title` | Форма устарела | Шакл кӯҳна шудааст | approved |
 | `error.not_found` | Страница не найдена. | Саҳифа ёфт нашуд. | approved |
+| `error.not_found_home` | На главную | Ба саҳифаи асосӣ | draft |
+| `error.not_found_text` | Возможно, её удалили или в адресе опечатка. Найдите мастера здесь: | Шояд он нест карда шудааст ё дар суроға хато ҳаст. Устоҳоро ин ҷо ҷӯед: | draft |
+| `error.not_found_title` | Страница не найдена | Саҳифа ёфт нашуд | draft |
 | `error.rate_limited` | Слишком много попыток. Подождите немного и попробуйте снова. | Кӯшишҳо аз ҳад зиёд шуданд. Каме интизор шавед ва дубора кӯшиш кунед. | approved |
 | `error.rate_limited_title` | Слишком много попыток | Кӯшишҳо аз ҳад зиёд | approved |
 | `feed.contact_later` | Телефон клиента появится здесь, если он выберет вас. | Агар мизоҷ шуморо интихоб кунад, телефонаш дар ин ҷо пайдо мешавад. | draft |
@@ -507,8 +510,10 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `home.masters_empty` | Пока никого нет. Попробуйте другой город или уберите фильтр. | Ҳоло касе нест. Шаҳри дигарро санҷед ё филтрро хориҷ кунед. | draft |
 | `home.masters_filters` | Быстрые фильтры | Филтрҳои зуд | draft |
 | `home.masters_lead` | Лучшие по рейтингу. Выберите город или тех, кто свободен сейчас. | Беҳтаринҳо аз рӯи рейтинг. Шаҳрро интихоб кунед ё онҳоеро, ки ҳоло холӣ ҳастанд. | draft |
+| `home.masters_lead_new` | Недавно на сайте. Выберите город или тех, кто свободен сейчас. | Ба наздикӣ дар сомона. Шаҳр ё устоҳоеро, ки ҳоло озоданд, интихоб кунед. | draft |
 | `home.masters_more` | Все мастера | Ҳамаи устоҳо | draft |
 | `home.masters_title` | Мастера | Устоҳо | draft |
+| `home.masters_title_new` | Новые мастера | Устоҳои нав | draft |
 | `home.request_text` | Опишите работу, и подходящие мастера откликнутся сами. Заявка бесплатна. | Кореро тасвир кунед, усторони мувофиқ худашон ҷавоб медиҳанд. Дархост ройгон аст. | draft |
 | `home.request_title` | Нужен мастер? | Усто лозим аст? | draft |
 | `home.search_title` | Найти мастера | Ёфтани уста | draft |
@@ -724,9 +729,10 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `portfolio.visible_badge` | Видна всем | Ба ҳама намоён | draft |
 | `profile.areas` | Где работает | Дар куҷо кор мекунад | draft |
 | `profile.available` | Принимает заказы | Фармоиш қабул мекунад | draft |
+| `profile.completed` | {n} {n\|выполненная заявка\|выполненные заявки\|выполненных заявок} | {n} дархости иҷрошуда | draft |
 | `profile.contacts_signin` | Войдите, чтобы увидеть контакты | Барои дидани тамос ворид шавед | draft |
 | `profile.draft` | Черновик — анкета пока не публичная | Нусхаи пешакӣ — анкета ҳанӯз ҷамъиятӣ нест | draft |
-| `profile.experience` | опыт {years} лет | таҷриба {years} сол | draft |
+| `profile.experience` | опыт {years} {years\|год\|года\|лет} | таҷриба {years} сол | draft |
 | `profile.manage_portfolio` | Управлять портфолио | Идоракунии портфолио | draft |
 | `profile.notice_published` | Анкета опубликована. Теперь её видят все. | Анкета нашр шуд. Акнун ҳама онро мебинанд. | draft |
 | `profile.since` | На сайте с {date} | Дар сомона аз {date} | draft |
@@ -869,7 +875,9 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.photos_upload` | Загрузить | Бор кардан | draft |
 | `requests.reopen` | Вернуть в ленту | Ба лента баргардонед | draft |
 | `requests.responses` | Откликов: {n} | Ҷавобҳо: {n} | draft |
-| `requests.responses_empty` | Откликов пока нет. Подходящие мастера уже видят заявку. | Ҳоло посух нест. Устоҳои мувофиқ дархостро мебинанд. | draft |
+| `requests.responses_empty` | Откликов пока нет. | Ҳоло посух нест. | draft |
+| `requests.responses_empty_suits` | Откликов пока нет. Заявка подходит {n} {n\|мастеру\|мастерам\|мастерам}, они видят её в своей ленте. | Ҳоло посух нест. Дархост ба {n} усто мувофиқ аст, онҳо онро дар лентаи худ мебинанд. | draft |
+| `requests.responses_none_suit` | Подходящих мастеров пока нет. Когда мастер откликнется, отклик появится здесь. | Ҳоло устои мувофиқ нест. Вақте ки усто посух медиҳад, посух дар ин ҷо пайдо мешавад. | draft |
 | `requests.responses_title` | Отклики мастеров | Посухҳои устоҳо | draft |
 | `requests.save` | Сохранить | Захира кардан | draft |
 | `requests.specialty` | Что нужно сделать | Чӣ кор кардан лозим аст | draft |
@@ -955,6 +963,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `search.category_any` | Любое направление | Ҳар самт | draft |
 | `search.city` | Город | Шаҳр | draft |
 | `search.city_any` | Весь Таджикистан | Тамоми Тоҷикистон | draft |
+| `search.country` | Во всём Таджикистане: {n} | Дар тамоми Тоҷикистон: {n} | draft |
 | `search.district` | Район | Ноҳия | draft |
 | `search.district_any` | Любой район | Ҳар ноҳия | draft |
 | `search.empty` | Попробуйте убрать часть фильтров или изменить запрос. | Якчанд филтрро хориҷ кунед ё дархостро тағйир диҳед. | draft |
@@ -962,6 +971,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `search.form_label` | Поиск мастеров | Ҷустуҷӯи устоҳо | draft |
 | `search.found` | Найдено мастеров: {n} | Устоҳои ёфтшуда: {n} | draft |
 | `search.hint` | Искать только в специальности: {name} | Танҳо дар ихтисос ҷустуҷӯ кунед: {name} | draft |
+| `search.nearby` | Близкие специальности | Ихтисосҳои наздик | draft |
 | `search.next` | Дальше | Пеш | draft |
 | `search.notice_available` | Фильтр «Принимают заказы сейчас» не применён: непонятное значение. | Филтри «Ҳоло фармоиш қабул мекунанд» татбиқ нашуд: қимати нофаҳмо. | draft |
 | `search.notice_category` | Такого направления нет, фильтр не применён. | Чунин самт нест, филтр татбиқ нашуд. | draft |

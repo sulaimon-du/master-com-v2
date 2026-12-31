@@ -7,7 +7,7 @@ from fastapi import Path, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.models.user import User
-from app.web.auth import notice_page
+from app.web.render import render
 from app.web.templating import REQUEST_DONE_CODES
 
 # 32-bit ids: a bigger number can never be a row, and the database would refuse it.
@@ -31,4 +31,5 @@ def see_other(url: str) -> RedirectResponse:
 
 
 def not_found_page(request: Request, user: User | None) -> HTMLResponse:
-    return notice_page(request, user, status=404, title="error.not_found", text="error.not_found")
+    """The site's 404, with ways on: the search, the home page and all masters (R-034)."""
+    return render(request, "pages/not_found.html", user=user, status=404)

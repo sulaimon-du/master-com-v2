@@ -11,7 +11,7 @@ from app.core.time import utcnow
 from app.main import create_app
 from app.services import admin_auth, ip_bans
 from app.services.ip_bans import SITE
-from tests.support import production_env
+from tests.support import production_env, without_address
 
 pytestmark = pytest.mark.usefixtures("clean_auth")
 
@@ -19,6 +19,7 @@ KEY = "3f" * 32
 OTHER_KEY = "a7" * 32
 IP = "8.8.8.8"
 COOKIE = "admin_entry"
+NOWHERE = "/admin/no-such-page"
 HIDDEN = [
     ("GET", "/admin/signin"),
     ("POST", "/admin/signin"),
@@ -49,10 +50,12 @@ def test_without_the_secret_link_the_admin_sign_in_does_not_exist(
     browser: TestClient, method: str, path: str
 ) -> None:
     answer = browser.request(method, path)
-    unknown = browser.request(method, "/admin/no-such-page")
+    browser.cookies.clear()  # both answers are a first visit
+    unknown = browser.request(method, NOWHERE)
     assert answer.status_code == unknown.status_code == 404
-    assert answer.content == unknown.content
-    assert "set-cookie" not in answer.headers
+    assert without_address(answer.text, path) == without_address(unknown.text, NOWHERE)
+    names = [{c.split("=")[0] for c in r.headers.get_list("set-cookie")} for r in (answer, unknown)]
+    assert names[0] == names[1] and COOKIE not in names[0]
 
 
 @pytest.mark.parametrize("path", ["/admin/signin", "/admin/code", "/admin/signout"])
@@ -60,9 +63,9 @@ def test_a_broken_form_does_not_reveal_the_hidden_page(browser: TestClient, path
     """The form is parsed before any dependency runs, so the check must come even earlier."""
     broken = {"Content-Type": "multipart/form-data"}
     answer = browser.post(path, content=b"x", headers=broken)
-    unknown = browser.post("/admin/no-such-page", content=b"x", headers=broken)
+    unknown = browser.post(NOWHERE, content=b"x", headers=broken)
     assert answer.status_code == unknown.status_code == 404
-    assert answer.content == unknown.content
+    assert without_address(answer.text, path) == without_address(unknown.text, NOWHERE)
 
 
 def test_a_neighbours_scan_does_not_lock_the_owner_out(browser: TestClient) -> None:
@@ -117,7 +120,7 @@ def test_a_wrong_key_is_404_and_three_of_them_ban_the_address(browser: TestClien
     for _ in range(ip_bans.PROBE_LIMIT):
         answer = browser.get(f"/admin/enter/{OTHER_KEY}")
         assert answer.status_code == 404
-        assert answer.json() == {"detail": "Not Found"}
+        assert "Страница не найдена" in answer.text
     with get_sessionmaker()() as db:
         assert ip_bans.banned_until(db, SITE, IP) is not None
 

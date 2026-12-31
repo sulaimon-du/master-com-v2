@@ -589,3 +589,43 @@ def _spec_id(slug: str) -> int:
 def _city_id() -> int:
     with get_sessionmaker()() as db:
         return city_without_districts(db).id
+
+
+# --- no responses yet: the client learns how many masters the request suits (R-034) ------------
+
+
+def test_the_client_sees_how_many_masters_the_request_suits(
+    scene: dict, client: TestClient
+) -> None:
+    page = scene["ana"].get(f"/requests/{scene['rid']}").text
+    assert "Откликов пока нет. Заявка подходит 1 мастеру" in page
+    _, second = _browser(client, "second@example.com")
+    _make_master(second)
+    _, other_trade = _browser(client, "painter@example.com")
+    _make_master(other_trade, specs=("malyar",))
+    page = scene["ana"].get(f"/requests/{scene['rid']}").text
+    assert "Заявка подходит 2 мастерам" in page
+
+
+def test_without_suitable_masters_the_client_is_not_told_that_they_see_it(scene: dict) -> None:
+    lonely = _make_request(scene["ana_id"], specs=("malyar",))
+    page = scene["ana"].get(f"/requests/{lonely}").text
+    assert "Подходящих мастеров пока нет" in page
+    assert "Заявка подходит" not in page
+
+
+def test_a_request_out_of_the_feed_makes_no_promise(scene: dict) -> None:
+    for values in (
+        {"feed_paused_at": utcnow()},
+        {"feed_paused_at": None, "hidden_at": utcnow()},
+        {
+            "hidden_at": None,
+            "status": "closed",
+            "close_reason": "client_closed",
+            "closed_at": utcnow(),
+        },
+    ):
+        _update(JobRequest, scene["rid"], **values)
+        page = scene["ana"].get(f"/requests/{scene['rid']}").text
+        assert "Откликов пока нет." in page
+        assert "Заявка подходит" not in page and "Подходящих мастеров" not in page

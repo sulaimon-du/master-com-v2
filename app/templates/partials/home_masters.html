@@ -1,5 +1,9 @@
 <div id="home-masters-block" class="grid gap-4">
   {% import "partials/master_card.html" as mc with context %}
+  <div class="grid gap-1">
+    <h2 id="home-masters" class="text-3xl">{{ t('home.masters_title' if masters.items.rated else 'home.masters_title_new') }}</h2>
+    <p class="max-w-prose text-muted">{{ t('home.masters_lead' if masters.items.rated else 'home.masters_lead_new') }}</p>
+  </div>
   <ul class="flex flex-wrap gap-2" aria-label="{{ t('home.masters_filters') }}">
     {% for c in masters.chips %}
     <li><a class="pill inline-flex min-h-11 items-center no-underline{% if c.current %} pill-current{% endif %}" href="{{ c.href }}" hx-get="{{ c.hx_get }}" hx-target="#home-masters-block" hx-swap="outerHTML" hx-push-url="{{ c.href }}"{% if c.current %} aria-current="true"{% endif %} data-chip="{{ c.key }}">{{ c.label }}</a></li>

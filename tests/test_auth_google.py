@@ -470,3 +470,12 @@ def test_linking_google_does_not_make_an_old_session_fresh_for_deletion(
             db.execute(text("SELECT deleted_at FROM users WHERE id = :u"), {"u": uid}).scalar()
             is None
         )
+
+
+def test_google_sign_in_returns_to_the_page_it_was_asked_from(
+    client: TestClient, google, signing_key
+) -> None:  # type: ignore[no-untyped-def]
+    client.get("/signin?next=/requests/mine")
+    r = _google_sign_in(client, google, signing_key)
+    assert r.status_code == 303 and r.headers["location"] == "/requests/mine"
+    assert "mc_next" not in client.cookies

@@ -386,6 +386,7 @@ def profile_view(
         bio=master.bio,
         experience_years=master.experience_years,
         is_available=master.is_available,
+        completed=master.completed_requests_count,
         since=master.created_at.date(),
         specialties=[SpecialtyView(name=pick(s), primary=p) for s, p in spec_rows],
         areas=areas,

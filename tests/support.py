@@ -100,3 +100,9 @@ def production_env(
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     get_settings.cache_clear()
+
+
+def without_address(page: str, path: str) -> str:
+    """The page without what differs on every request: its own address and the CSRF token."""
+    page = page.replace(f"?next={path}", "?next=")
+    return re.sub(r'"X-CSRF-Token": "[^"]*"', "", page)

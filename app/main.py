@@ -7,6 +7,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api import health
@@ -131,6 +132,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(CSRFError, csrf_failed)
     app.add_exception_handler(TermsNotAccepted, consent.terms_required)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, invalid_input)  # type: ignore[arg-type]
+    app.add_exception_handler(StarletteHTTPException, http_error)  # type: ignore[arg-type]
     return app
 
 
@@ -162,6 +164,25 @@ def invalid_input(request: Request, exc: RequestValidationError) -> Response:
         # The admin panel's own 404 (`admin.deps.not_found`), not the site's page with the site
         # header and footer. `require_admin` has already run, so only an admin gets here.
         return JSONResponse(status_code=404, content={"detail": "Not Found"})
+    return _site_not_found(request)
+
+
+def http_error(request: Request, exc: StarletteHTTPException) -> Response:
+    """An address no route knows gets the site's 404 page. `/admin` for anyone without an admin
+    session gets the very same page, so the panel is never revealed (R-029 #3). Other errors,
+    HTMX and JSON clients, media and static files keep the framework's own answer."""
+    path = request.url.path
+    asset = path.startswith(("/media/", "/static/"))
+    # An admin at work keeps the panel's own 404 (week 11, PR C review M5).
+    in_panel = getattr(request.state, "admin_panel", False)
+    if exc.status_code == 404 and _is_page(request) and not asset and not in_panel:
+        return _site_not_found(request)
+    return JSONResponse(
+        status_code=exc.status_code, content={"detail": exc.detail}, headers=exc.headers
+    )
+
+
+def _site_not_found(request: Request) -> Response:
     # The page header shows who is signed in; a failed lookup only costs that. The session comes
     # from the same `get_db` provider the routes use (tests override it).
     provider = request.app.dependency_overrides.get(get_db, get_db)

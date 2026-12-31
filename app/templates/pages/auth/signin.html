@@ -27,6 +27,6 @@
   {% if telegram_enabled %}
   <a class="btn btn-secondary no-underline" href="{{ telegram_signin_url }}">{{ t('telegram.signin_button') }}</a>
   {% endif %}
-  <p class="text-sm text-muted">{{ t('signin.more') }} <a class="link" href="{{ url_for('register_page').path }}">{{ t('signin.register') }}</a></p>
+  <p class="text-sm text-muted">{{ t('signin.more') }} <a class="link" href="{{ url_for('register_page').path }}{{ next_query }}">{{ t('signin.register') }}</a></p>
 </section>
 {% endblock %}

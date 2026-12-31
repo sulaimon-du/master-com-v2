@@ -10,8 +10,9 @@ Free text is transliterated to Latin words that are bound as parameters and matc
 import math
 import re
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence, Set
+from dataclasses import dataclass, replace
+from functools import lru_cache
 from typing import Any
 
 from psycopg.errors import QueryCanceled
@@ -67,8 +68,12 @@ MIN_WORD = 2
 CARD_SPECIALTIES = 3
 CARD_PHOTOS = 4
 # Thresholds (spec "left to the builder"; final values recorded in R-025).
-WORD_THRESHOLD = 0.4  # pg_trgm word_similarity of each query word against the document
+WORD_THRESHOLD = 0.5  # pg_trgm word_similarity of each query word against the document
+# A text that names a trade finds masters of that trade. Others stay only when their own profile
+# says nearly the same word: trade names share endings («-щик»), so a loose match is not enough.
+NAMED_THRESHOLD = 0.8
 HINT_THRESHOLD = 0.6  # trigram similarity of the query to a specialty name or synonym
+NEARBY = 4  # other specialties offered on an empty result
 SUGGEST_THRESHOLD = 0.3  # "did you mean" against specialty and place names
 STATEMENT_TIMEOUT = "2s"
 SORTS: tuple[Sort, ...] = ("relevance", "rating", "newest")
@@ -156,6 +161,59 @@ def parse_query(params: Mapping[str, str]) -> tuple[SearchQuery, list[str]]:
         page=page,
     )
     return query, notices
+
+
+# Words of "please do it" say nothing about the trade, and every word of a query must match.
+_TASK_WORDS = frozenset(
+    translit(word)
+    for word in [
+        "починить",
+        "почините",
+        "отремонтировать",
+        "установить",
+        "поставить",
+        "положить",
+        "повесить",
+        "заменить",
+        "поменять",
+        "сделать",
+        "собрать",
+        "нужен",
+        "нужна",
+        "нужно",
+        "нужны",
+        "надо",
+        "ищу",
+        "найти",
+        "хочу",
+        "построить",
+        "вызвать",
+        "течёт",
+        "течет",
+        "протекает",
+        "сломался",
+        "сломалась",
+        "сломалось",
+        "не",
+        "работает",
+        "замена",
+        "замену",
+        "установка",
+        "установку",
+        "ремонт",
+        "монтаж",
+        "услуги",
+        "услуга",
+        "срочно",
+        "недорого",
+        "дешево",
+        "хороший",
+        "хорошего",
+        "мастер",
+        "мастера",
+        "усто",
+    ]
+)
 
 
 def query_words(q: str | None) -> list[str]:
@@ -387,18 +445,45 @@ def _trigrams(text: str) -> set[str]:
     return grams
 
 
-def _similarity(a: set[str], b: set[str]) -> float:
+def _similarity(a: Set[str], b: Set[str]) -> float:
     if not a or not b:
         return 0.0
     shared = len(a & b)
     return shared / (len(a) + len(b) - shared)
 
 
+_ENDING = re.compile(r"[aeiouy]+$")
+
+
+def _stem(text: str) -> str | None:
+    """A single word of 4+ letters without its last vowels: «крышу» and «крыша», «труб» and
+    «трубы» are one word, though a short word shares too few trigrams with its other forms."""
+    stem = _ENDING.sub("", text)
+    return stem if " " not in text and len(stem) >= 4 else None
+
+
+@lru_cache(maxsize=4096)
+def _catalog_text(text: str) -> tuple[frozenset[str], str | None]:
+    """Trigrams and stem of a specialty, place or synonym. Every search compares its text with
+    the whole catalog, so they are worked out once; never call this with a visitor's text."""
+    latin = translit(text)
+    return frozenset(_trigrams(latin)), _stem(latin)
+
+
+SAME_STEM = 0.9
+
+
 def _score(words: list[str], texts: Sequence[str]) -> float:
     """Best similarity of the whole query, or of any one word, to any of the texts."""
-    probes = [_trigrams(" ".join(words)), *(_trigrams(w) for w in words)]
-    targets = [_trigrams(translit(t)) for t in texts]
-    return max((_similarity(p, t) for t in targets for p in probes), default=0.0)
+    probes = [(_trigrams(w), _stem(w)) for w in dict.fromkeys([" ".join(words), *words])]
+    return max(
+        (
+            max(_similarity(grams, known), SAME_STEM if stem and stem == known_stem else 0.0)
+            for known, known_stem in map(_catalog_text, texts)
+            for grams, stem in probes
+        ),
+        default=0.0,
+    )
 
 
 @dataclass
@@ -410,6 +495,7 @@ class _Candidate:
     name_tg: str
     texts: list[str]
     city_slug: str | None = None
+    category_id: int | None = None  # of a specialty
 
     def name(self, lang: str) -> str:
         return (self.name_tg if lang == "tg" else self.name_ru) or self.name_ru
@@ -419,6 +505,7 @@ def _specialty_candidates(db: Session) -> list[_Candidate]:
     rows = db.execute(
         select(
             Specialty.id,
+            Specialty.category_id,
             Specialty.slug,
             Specialty.name_ru,
             Specialty.name_tg,
@@ -430,9 +517,18 @@ def _specialty_candidates(db: Session) -> list[_Candidate]:
         .order_by(Specialty.id, SpecialtySynonym.id)
     ).all()
     found: dict[int, _Candidate] = {}
-    for sid, slug, name_ru, name_tg, synonym in rows:
+    for sid, category_id, slug, name_ru, name_tg, synonym in rows:
         item = found.setdefault(
-            sid, _Candidate("specialty", sid, slug, name_ru, name_tg, [name_ru, name_tg])
+            sid,
+            _Candidate(
+                "specialty",
+                sid,
+                slug,
+                name_ru,
+                name_tg,
+                [name_ru, name_tg],
+                category_id=category_id,
+            ),
         )
         if synonym:
             item.texts.append(synonym)
@@ -477,9 +573,31 @@ def _place_candidates(db: Session) -> list[_Candidate]:
 def _best(
     words: list[str], candidates: Sequence[_Candidate], threshold: float
 ) -> _Candidate | None:
-    scored = [(_score(words, c.texts), i) for i, c in enumerate(candidates)]
-    score, index = max(scored, key=lambda s: (s[0], -s[1]), default=(0.0, -1))
-    return candidates[index] if score >= threshold else None
+    score, best = _top(words, candidates)
+    return best if score >= threshold else None
+
+
+def _top(words: list[str], candidates: Sequence[_Candidate]) -> tuple[float, _Candidate | None]:
+    """The closest candidate (the first of equals) and how close it is."""
+    scored = [(_score(words, c.texts), -i) for i, c in enumerate(candidates)]
+    score, index = max(scored, default=(0.0, 0))
+    return score, candidates[-index] if candidates else None
+
+
+@dataclass
+class _Catalog:
+    """What the words of a text are compared with."""
+
+    specialties: Sequence[_Candidate]
+    places: Sequence[_Candidate]
+
+    def trade(self, text: str) -> _Candidate | None:
+        """The specialty the text names; none if it names a place at least as well: «Дарвоз» is
+        a district, though it sounds like «ворота»."""
+        score, best = _top([text], self.specialties)
+        if score < HINT_THRESHOLD or _top([text], self.places)[0] >= score:
+            return None
+        return best
 
 
 # --- search -----------------------------------------------------------------------------------
@@ -531,7 +649,51 @@ def _word(word: str) -> ColumnElement[str]:
     return bindparam(None, word, type_=Text)
 
 
-def _conditions(filters: _Filters, words: list[str], available: bool) -> list[ColumnElement[bool]]:
+def _named_by_phrase(words: list[str], catalog: _Catalog) -> _Candidate | None:
+    """The specialty the whole text names, when every word of it is part of that name: in
+    «сантехник Ахмад» the second word is somebody's name and must be searched for."""
+    best = catalog.trade(" ".join(words)) if words else None
+    if best is None:
+        return None
+    known = [w for text in best.texts for w in translit(text).split()]
+    return best if all(_score([w], known) >= 0.5 for w in words) else None
+
+
+def _read(words: list[str], catalog: _Catalog) -> list[tuple[list[str], _Candidate | None]]:
+    """The text in parts, each with the specialty it names: the whole text («поклеить обои»), or
+    word by word without the words that say nothing about the trade («нужен», «замена»). Nothing
+    is left of «нужен мастер»: it finds everyone."""
+    phrase = _named_by_phrase(words, catalog)
+    if phrase is not None:
+        return [(words, phrase)]
+    return [([w], catalog.trade(w)) for w in words if w not in _TASK_WORDS]
+
+
+def _text_conditions(words: list[str], catalog: _Catalog) -> list[ColumnElement[bool]]:
+    """Every part must match. One that names a specialty matches masters of that specialty, or
+    one whose own name or headline says nearly the same words. The document is not enough for
+    that: it holds the name of the direction, and «Сантехника» is said by everyone in it."""
+
+    def match(word: str) -> ColumnElement[bool]:
+        # The GIN trigram index serves `<%`.
+        return _word(word).op("<%", is_comparison=True)(MasterSearch.document)
+
+    def near(word: str) -> ColumnElement[bool]:
+        return func.word_similarity(_word(word), MasterSearch.names) >= NAMED_THRESHOLD
+
+    conds = []
+    for group, specialty in _read(words, catalog):
+        if specialty is None:
+            conds += [match(word) for word in group]
+        else:
+            has_it = MasterSearch.specialty_ids.contains([specialty.id])
+            conds.append(or_(has_it, and_(*(near(word) for word in group))))
+    return conds
+
+
+def _conditions(
+    filters: _Filters, words: list[str], available: bool, catalog: _Catalog
+) -> list[ColumnElement[bool]]:
     conds: list[ColumnElement[bool]] = []
     if filters.specialty_id is not None:
         conds.append(MasterSearch.specialty_ids.contains([filters.specialty_id]))
@@ -548,9 +710,7 @@ def _conditions(filters: _Filters, words: list[str], available: bool) -> list[Co
         conds.append(MasterSearch.city_ids.contains([filters.city_id]))
     if available:
         conds.append(MasterSearch.is_available)
-    # Every word must match; the GIN trigram index serves `<%`.
-    conds += [_word(w).op("<%", is_comparison=True)(MasterSearch.document) for w in words]
-    return conds
+    return conds + _text_conditions(words, catalog)
 
 
 def _order(sort: Sort, filters: _Filters, words: list[str]) -> list[ColumnElement[Any]]:
@@ -686,10 +846,36 @@ def _cards(
                 rating=float(row.rating_avg) if row.rating_avg is not None else None,
                 photos=photos[row.master_id],
                 is_available=row.is_available,
+                completed=row.completed_requests_count,
                 unclaimed=row.unclaimed,
             )
         )
     return cards
+
+
+def _named_trade(filters: _Filters, words: list[str], catalog: _Catalog) -> _Candidate | None:
+    """The specialty of the filter, else the first one the text names."""
+    if filters.specialty_id is not None:
+        return next((s for s in catalog.specialties if s.id == filters.specialty_id), None)
+    return next((trade for _, trade in _read(words, catalog) if trade is not None), None)
+
+
+def _nearby(
+    db: Session, filters: _Filters, trade: _Candidate | None, specialties: Sequence[_Candidate]
+) -> list[_Candidate]:
+    """Other specialties of the same direction with visible masters in the chosen city, or in
+    any city when none is chosen."""
+    category_id = trade.category_id if trade is not None else filters.category_id
+    if category_id is None:
+        return []
+    served = {
+        specialty_id
+        for city_id, specialty_id in cached_counts_by_city_specialty(db)
+        if filters.city_id in (None, city_id)
+    }
+    return [
+        s for s in specialties if s.category_id == category_id and s != trade and s.id in served
+    ][:NEARBY]
 
 
 def _run(
@@ -701,7 +887,12 @@ def _run(
     limit: int = PAGE_SIZE,
 ) -> SearchResult:
     filters = _resolve(db, query, notices)
-    conds = _conditions(filters, words, query.available)
+    # Needed for the text, and for the ways out of an empty result with a filter.
+    has_trade = bool(words or filters.specialty_id or filters.category_id)
+    catalog = _Catalog(
+        _specialty_candidates(db) if has_trade else [], _place_candidates(db) if words else []
+    )
+    conds = _conditions(filters, words, query.available, catalog)
     total = db.scalar(_visible(select(func.count()).select_from(MasterSearch)).where(*conds)) or 0
     pages = min(math.ceil(total / PAGE_SIZE), MAX_PAGE)
     page = max(min(query.page, pages), 1)  # a page past the end shows the last one, with a notice
@@ -723,6 +914,7 @@ def _run(
                     MasterProfile.headline,
                     MasterProfile.avatar_key,
                     MasterProfile.rating_avg,
+                    MasterProfile.completed_requests_count,
                     MasterSearch.is_available,
                     UNCLAIMED.label("unclaimed"),
                 ).select_from(MasterSearch)
@@ -736,10 +928,9 @@ def _run(
 
     hint = suggestion = None
     if words:
-        specialties = _specialty_candidates(db)
         # A chip that narrows an empty result to a specialty leads nowhere; "did you mean" does.
         if filters.specialty_id is None and total > 0:
-            best = _best(words, specialties, HINT_THRESHOLD)
+            best = _named_trade(filters, words, catalog)
             if best is not None:
                 hint = SpecialtyHint(slug=best.slug, name=best.name(lang))
         if total == 0:
@@ -749,7 +940,7 @@ def _run(
                 ("district", filters.district_id),
             }
             pool = [
-                c for c in [*specialties, *_place_candidates(db)] if (c.kind, c.id) not in applied
+                c for c in [*catalog.specialties, *catalog.places] if (c.kind, c.id) not in applied
             ]
             best = _best(words, pool, SUGGEST_THRESHOLD)
             if best is not None:
@@ -759,11 +950,29 @@ def _run(
                     name=best.name(lang),
                     city_slug=best.city_slug,
                 )
+    trade = None
+    nearby: list[_Candidate] = []
+    country_total = 0
+    if total == 0:
+        trade = _named_trade(filters, words, catalog)
+        nearby = _nearby(db, filters, trade, catalog.specialties)
+        if filters.city_id is not None:
+            wide = replace(filters, city_id=None, district_id=None)
+            conds = _conditions(wide, words, query.available, catalog)
+            count = select(func.count()).select_from(MasterSearch)
+            country_total = db.scalar(_visible(count).where(*conds)) or 0
+
+    def offer(item: _Candidate) -> SpecialtyHint:
+        return SpecialtyHint(slug=item.slug, name=item.name(lang))
+
     return SearchResult(
         items=items,
         total=total,
         page=page,
         pages=pages,
+        trade=offer(trade) if trade else None,
+        nearby=[offer(s) for s in nearby],
+        country_total=country_total,
         suggestion=suggestion,
         specialty_hint=hint,
         notices=notices,

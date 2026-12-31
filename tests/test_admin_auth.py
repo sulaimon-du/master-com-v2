@@ -22,7 +22,15 @@ from app.models.auth import AuthSession
 from app.models.user import User
 from app.services import admin_auth, auth, jobs, notifications, rate_limit, telegram_send
 from app.web.robots import robots_txt
-from tests.support import PASSWORD, csrf_token, make_user, post, production_env, sign_in
+from tests.support import (
+    PASSWORD,
+    csrf_token,
+    make_user,
+    post,
+    production_env,
+    sign_in,
+    without_address,
+)
 
 pytestmark = pytest.mark.usefixtures("clean_auth")
 
@@ -127,10 +135,11 @@ PATHS = ("/admin", "/admin/", "/admin/anything", "/admin/users/1", "/admin/a/b/c
 def test_guest_gets_404_everywhere(client: TestClient, path: str) -> None:
     response = client.get(path)
     assert response.status_code == 404
-    # The same answer as an unknown path that no site route takes (FastAPI's plain 404).
+    # The same page as an unknown path that no site route takes: nothing reveals the panel.
     unknown = client.get("/no-such-page")
     assert unknown.status_code == 404
-    assert response.json() == unknown.json() == {"detail": "Not Found"}
+    assert response.headers["content-type"] == unknown.headers["content-type"]
+    assert without_address(response.text, path) == without_address(unknown.text, "/no-such-page")
     assert client.post(path).status_code == 404
 
 

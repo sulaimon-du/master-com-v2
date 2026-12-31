@@ -6,6 +6,7 @@ Routes parse input, call a service and render. Rules live in app/services/auth.p
 import logging
 from datetime import datetime
 from typing import Annotated
+from urllib.parse import quote, unquote, urlencode
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -26,6 +27,8 @@ from app.web.cookies import (
     CSRF_MAX_AGE,
     KNOWN,
     LANG,
+    NEXT,
+    NEXT_MAX_AGE,
     OAUTH,
     OAUTH_MAX_AGE,
     SESSION,
@@ -63,6 +66,36 @@ def safe_next(value: str | None, default: str = "/account") -> str:
     return default
 
 
+NEXT_LIMIT = 1000  # characters of the encoded address; a longer one is not remembered
+
+
+def remember_next(request: Request, response: Response, next_url: str) -> None:
+    """Telegram and Google come back without the address the visitor wanted, so the sign-in page
+    leaves it in a short-lived cookie. A sign-in page without an address forgets the last one."""
+    value = quote(next_url, safe="")
+    if next_url == safe_next(None) or len(value) > NEXT_LIMIT:
+        forget_next(request, response)
+    else:
+        set_cookie(response, NEXT, value, get_settings(), max_age=NEXT_MAX_AGE)
+
+
+def next_after_signin(request: Request) -> str:
+    """Checked again when it is read: a cookie is the visitor's input like any other."""
+    return safe_next(unquote(request.cookies.get(cookie_name(NEXT, get_settings()), "")))
+
+
+def forget_next(request: Request, response: Response) -> None:
+    if cookie_name(NEXT, get_settings()) in request.cookies:
+        delete_cookie(response, NEXT, get_settings())
+
+
+def next_query(next_url: str) -> str:
+    """`?next=…` for a link between the sign-in pages; empty when there is nothing to carry."""
+    if next_url == safe_next(None) or len(quote(next_url, safe="")) > NEXT_LIMIT:
+        return ""
+    return "?" + urlencode({"next": next_url})
+
+
 def site_url_for(request: Request, name: str, **params: str) -> str:
     """Absolute URL of a route under SITE_URL, never the request's Host or scheme (a1 M2, a3 M2):
     a forged Host header cannot put another site into a reset link or Google's redirect_uri."""
@@ -71,8 +104,14 @@ def site_url_for(request: Request, name: str, **params: str) -> str:
     return str(url.include_query_params(**params)) if params else str(url)
 
 
-def url_builder(request: Request) -> auth.UrlFor:
+def url_builder(request: Request, next_url: str = "/account") -> auth.UrlFor:
+    """Links for the emails. `next_url` is the page the visitor wanted: it goes into the links
+    that end with a sign-in, so registering by email also brings them back (R-034)."""
+    keep = {"next": next_url} if next_query(next_url) else {}
+
     def build(name: str, params: dict[str, str]) -> str:
+        if name in ("confirm_page", "signin_page"):
+            params = {**params, **keep}
         return site_url_for(request, name, **params)
 
     return build
@@ -159,6 +198,7 @@ def signin_page_response(
         banned_until=banned_until,
         email=email,
         next_url=next_url,
+        next_query=next_query(next_url),
         error=error,
         notice=notice,
         show_resend=show_resend,
@@ -181,7 +221,10 @@ def _attach_session(response: Response, raw: str, settings: Settings, user: User
 
 @router.get("/signin", name="signin_page")
 def signin_page(request: Request, next: str | None = None, notice: str = "") -> HTMLResponse:
-    return signin_page_response(request, next_url=safe_next(next), notice=NOTICES.get(notice))
+    next_url = safe_next(next)
+    response = signin_page_response(request, next_url=next_url, notice=NOTICES.get(notice))
+    remember_next(request, response, next_url)
+    return response
 
 
 @router.post("/signin", name="signin_submit", dependencies=[CSRFProtected])
@@ -207,7 +250,7 @@ def signin_submit(
         ip=client_ip(request),
         email=form.email,
         password=form.password,
-        url_for=url_builder(request),
+        url_for=url_builder(request, next_url),
         browser=known(request),
     )
     if outcome in (auth.Outcome.RATE_LIMITED, auth.Outcome.BANNED):
@@ -254,8 +297,31 @@ def signout(request: Request, db: DbSession) -> RedirectResponse:
 
 
 @router.get("/register", name="register_page")
-def register_page(request: Request) -> HTMLResponse:
-    return render(request, "pages/auth/register.html", errors={}, form={})
+def register_page(request: Request, next: str | None = None) -> HTMLResponse:
+    next_url = safe_next(next)
+    response = _register_form(request, next_url)
+    if next is not None:  # without an address the sign-in page's cookie stays as it is
+        remember_next(request, response, next_url)
+    return response
+
+
+def _register_form(
+    request: Request,
+    next_url: str,
+    *,
+    status: int = 200,
+    errors: dict[str, str] | None = None,
+    form: dict[str, str] | None = None,
+) -> HTMLResponse:
+    return render(
+        request,
+        "pages/auth/register.html",
+        status=status,
+        next_url=next_url,
+        next_query=next_query(next_url),
+        errors=errors or {},
+        form=form or {},
+    )
 
 
 @router.post("/register", name="register_submit", dependencies=[CSRFProtected])
@@ -267,7 +333,9 @@ def register_submit(
     email: Annotated[str, Form()] = "",
     password: Annotated[str, Form()] = "",
     terms: Annotated[str, Form()] = "",
+    next: Annotated[str, Form()] = "/account",
 ) -> HTMLResponse:
+    next_url = safe_next(next)
     errors: dict[str, str] = {}
     form: RegisterForm | None = None
     try:
@@ -278,9 +346,9 @@ def register_submit(
     if terms != "1":
         errors["terms"] = "validation.terms"
     if errors or form is None:
-        return render(
+        return _register_form(
             request,
-            "pages/auth/register.html",
+            next_url,
             status=422,
             errors=errors,
             form={"name": name, "email": email},
@@ -294,7 +362,7 @@ def register_submit(
         email=form.email,
         password=form.password,
         lang=lang,
-        url_for=url_builder(request),
+        url_for=url_builder(request, next_url),
         terms_accepted=True,
     )
     if outcome is auth.Outcome.RATE_LIMITED:
@@ -311,13 +379,15 @@ def register_submit(
         None,
         title="register.sent_title",
         text="register.sent_text",
-        link=request.url_for("signin_page").path,
+        link=request.url_for("signin_page").path + next_query(next_url),
     )
 
 
 @router.get("/confirm", name="confirm_page")
-def confirm_page(request: Request, token: str = "") -> HTMLResponse:
-    return render(request, "pages/auth/confirm.html", token=token, errors={})
+def confirm_page(request: Request, token: str = "", next: str | None = None) -> HTMLResponse:
+    return render(
+        request, "pages/auth/confirm.html", token=token, next_url=safe_next(next), errors={}
+    )
 
 
 @router.post("/confirm", name="confirm_submit", dependencies=[CSRFProtected])
@@ -326,7 +396,9 @@ def confirm_submit(
     db: DbSession,
     token: Annotated[str, Form()] = "",
     password: Annotated[str, Form()] = "",
+    next: Annotated[str, Form()] = "/account",
 ) -> Response:
+    next_url = safe_next(next)
     if not token:
         return render(
             request,
@@ -348,6 +420,7 @@ def confirm_submit(
             "pages/auth/confirm.html",
             status=401,
             token=token,
+            next_url=next_url,
             error="confirm.wrong_password",
             errors={},
         )
@@ -363,7 +436,8 @@ def confirm_submit(
     # Address and password both proven: sign the owner in (a new session ID, R-011).
     settings = get_settings()
     raw = auth.open_session(db, user, replace=request.cookies.get(cookie_name(SESSION, settings)))
-    response = RedirectResponse("/account?notice=confirmed", status_code=303)
+    target = "/account?notice=confirmed" if next_url == safe_next(None) else next_url
+    response = RedirectResponse(target, status_code=303)
     _attach_session(response, raw, settings, user)
     return response
 
@@ -397,7 +471,8 @@ def resend_submit(
         ip=client_ip(request),
         email=form.email,
         lang=current_lang(request),
-        url_for=url_builder(request),
+        # The form asks for the address only; the wanted page is in the sign-in page's cookie.
+        url_for=url_builder(request, next_after_signin(request)),
     )
     if outcome is auth.Outcome.RATE_LIMITED:
         return notice_page(
@@ -619,7 +694,8 @@ def google_callback(
         raw = auth.open_session(
             db, account, replace=request.cookies.get(cookie_name(SESSION, settings))
         )
-        response = RedirectResponse("/account", status_code=303)
+        response = RedirectResponse(next_after_signin(request), status_code=303)
+        forget_next(request, response)
         _attach_session(response, raw, settings, account)
     delete_cookie(response, OAUTH, settings)
     return response
