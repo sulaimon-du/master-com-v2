@@ -20,11 +20,12 @@ from app.core.i18n import LANGS, normalize_lang
 from app.core.security import new_token, tokens_match
 from app.models.user import User
 from app.schemas.auth import MailableEmailForm, NewPasswordForm, RegisterForm, SignInForm
-from app.services import auth, consent, google_oidc, ip_bans, known_browser
+from app.services import auth, consent, google_oidc, ip_bans, known_browser, request_drafts
 from app.services.email import EmailSender, OutgoingEmail, get_email_sender
 from app.web.cookies import (
     CSRF,
     CSRF_MAX_AGE,
+    DRAFT,
     KNOWN,
     LANG,
     NEXT,
@@ -201,6 +202,7 @@ def signin_page_response(
         email=email,
         next_url=next_url,
         next_query=next_query(next_url),
+        draft_waits=next_url == request_drafts.RESUME,
         error=error,
         notice=notice,
         show_resend=show_resend,
@@ -292,7 +294,17 @@ def signout(request: Request, db: DbSession) -> RedirectResponse:
     auth.end_session(db, request.cookies.get(cookie_name(SESSION, settings)))
     response = RedirectResponse("/signin?notice=signed_out", status_code=303)
     delete_cookie(response, SESSION, settings)
+    drop_draft(request, response, db)
     return response
+
+
+def drop_draft(request: Request, response: Response, db: Session) -> None:
+    """Signed out: the next person at this computer must not find a request typed here (R-041)."""
+    settings = get_settings()
+    draft = request.cookies.get(cookie_name(DRAFT, settings))
+    if draft:
+        request_drafts.discard(db, draft)
+        delete_cookie(response, DRAFT, settings)
 
 
 # --- Registration and confirmation --------------------------------------------------------

@@ -201,6 +201,11 @@ def _clean(db: Session, data: RequestInput) -> tuple[list[int], str, str | None]
     return specialty_ids, description, address
 
 
+def check_input(db: Session, data: RequestInput) -> None:
+    """The rules of a request without posting it; raises RequestError (a guest's draft)."""
+    _clean(db, data)
+
+
 def _apply(request: JobRequest, data: RequestInput, description: str, address: str | None) -> None:
     request.city_id = data.city_id
     request.district_id = data.district_id

@@ -39,13 +39,22 @@ def request_form_options(db: Session, *, lang: str) -> RequestFormOptions:
         .where(City.is_active)
         .order_by(City.sort_order, City.id, District.sort_order, District.id)
     ):
-        group = by_city.setdefault(city.id, DistrictGroup(city=_pick(lang, city), districts=[]))
+        group = by_city.setdefault(
+            city.id, DistrictGroup(city_id=city.id, city=_pick(lang, city), districts=[])
+        )
         group.districts.append(IdChoice(id=district.id, name=_pick(lang, district)))
     return RequestFormOptions(
         categories=list(groups.values()),
         cities=[IdChoice(id=c.id, name=_pick(lang, c)) for c in cities],
         district_groups=list(by_city.values()),
     )
+
+
+def trades_for(db: Session, text: str, *, lang: str) -> list[IdChoice]:
+    """The trades a description names, as choices of the form (R-041)."""
+    ids = search.trades_in(db, text)
+    rows = {s.id: s for s in db.scalars(select(Specialty).where(Specialty.id.in_(ids)))}
+    return [IdChoice(id=i, name=_pick(lang, rows[i])) for i in ids if i in rows]
 
 
 def prefill_values(

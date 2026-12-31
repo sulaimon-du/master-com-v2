@@ -1,7 +1,6 @@
 import io
 import re
 from datetime import timedelta
-from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -160,7 +159,7 @@ def _stored_keys() -> set[str]:
 # --- guests -----------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("path", ["/requests/new", "/requests/mine", "/requests/1"])
+@pytest.mark.parametrize("path", ["/requests/mine", "/requests/1"])
 def test_guest_is_sent_to_signin(client: TestClient, path: str) -> None:
     r = client.get(path)
     assert r.status_code == 303 and r.headers["location"] == f"/signin?next={path}"
@@ -169,7 +168,6 @@ def test_guest_is_sent_to_signin(client: TestClient, path: str) -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        "/requests/new",
         "/requests/1/edit",
         "/requests/1/photos",
         "/requests/1/photos/1/delete",
@@ -197,7 +195,6 @@ def test_new_page_has_the_form_without_inline_code(client: TestClient) -> None:
         "description",
         "budget_amount",
         "timing",
-        "address",
     ):
         assert f'name="{name}"' in r.text, name
     assert 'name="csrf_token"' in r.text
@@ -721,20 +718,11 @@ def test_tajik_pages_have_texts(client: TestClient) -> None:
         assert "requests." not in re.sub(r"requests/", "", text), path
 
 
-def test_guest_prefill_survives_sign_in(client: TestClient) -> None:
+def test_prefill_survives_a_sign_in_from_the_header(client: TestClient) -> None:
     with get_sessionmaker()() as db:
         spec = db.get(Specialty, _ids()["s2"])
         spec_slug, spec_id = spec.slug, spec.id
         city_id = db.scalars(select(City.id).where(City.slug == "dushanbe")).one()
-    r = client.get(f"/requests/new?c=dushanbe&s={spec_slug}")
-    assert r.status_code == 303
-    assert r.headers["location"] == f"/signin?next=/requests/new%3Fc%3Ddushanbe%26s%3D{spec_slug}"
-    # An invalid slug is dropped from next; the valid one stays.
-    r = client.get("/requests/new?c=dushanbe&s=%3Cscript%3E")
-    assert r.headers["location"] == "/signin?next=/requests/new%3Fc%3Ddushanbe"
-    assert client.get("/requests/new?c=nowhere&s=").headers["location"] == (
-        "/signin?next=/requests/new"
-    )
     # After signing in the browser follows next and the form is prefilled.
     make_user("ana@example.com")
     nxt = f"/requests/new?c=dushanbe&s={spec_slug}"
@@ -831,11 +819,7 @@ def test_the_address_limit_has_its_own_text(client: TestClient) -> None:
 
 
 def test_the_text_of_an_empty_search_becomes_the_description(client: TestClient) -> None:
-    """The way out of a search that found nobody (R-034), through the sign-in too."""
-    r = client.get("/requests/new", params={"q": "течёт <b>кран", "c": "dushanbe"})
-    assert r.status_code == 303
-    wanted = parse_qs(urlsplit(r.headers["location"]).query)["next"][0]
-    _signed_in(client)
-    page = client.get(wanted).text
+    """The way out of a search that found nobody (R-034), for a guest too (R-041)."""
+    page = client.get("/requests/new", params={"q": "течёт <b>кран", "c": "dushanbe"}).text
     assert ">течёт &lt;b&gt;кран</textarea>" in page
     assert client.get("/requests/new", params={"q": "x" * 5000 + "\x00"}).status_code == 200

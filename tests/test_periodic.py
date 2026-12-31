@@ -8,13 +8,13 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, inspect, select
 from sqlalchemy.orm import Session
 
 from app.core.db import get_sessionmaker
 from app.core.security import hash_token
 from app.core.time import utcnow
-from app.models import JobRequest, User
+from app.models import JobRequest, RequestDraft, User
 from app.models.admin import AdminLoginChallenge
 from app.models.auth import AuthSession, AuthToken, OAuthFlow, RateLimit, TelegramSignin
 from app.models.jobs import Job
@@ -282,6 +282,9 @@ def test_purge_deletes_only_expired_sign_in_rows(db: Session) -> None:
     def challenge(expires: datetime) -> AdminLoginChallenge:
         return AdminLoginChallenge(admin_id=user.id, expires_at=expires)
 
+    def draft(expires: datetime) -> RequestDraft:
+        return RequestDraft(token_hash=uuid.uuid4().hex, data={}, expires_at=expires)
+
     expired = [
         session(now, now),  # absolute limit reached
         session(now + DAY, now - 30 * DAY),  # idle for 30 days
@@ -290,6 +293,7 @@ def test_purge_deletes_only_expired_sign_in_rows(db: Session) -> None:
         signin(now - SECOND),
         admin_session(now - 30 * MINUTE),  # admin: idle for 30 minutes
         challenge(now),
+        draft(now),
     ]
     kept = [
         session(now + SECOND, now - 30 * DAY + SECOND),
@@ -298,11 +302,12 @@ def test_purge_deletes_only_expired_sign_in_rows(db: Session) -> None:
         signin(now + SECOND),
         admin_session(now - 30 * MINUTE + SECOND),
         challenge(now + SECOND),
+        draft(now + SECOND),
     ]
     db.add_all(expired + kept)
     db.flush()
-    gone = [(type(r), r.id) for r in expired]
-    stay = [(type(r), r.id) for r in kept]
+    gone = [(type(r), inspect(r).identity) for r in expired]
+    stay = [(type(r), inspect(r).identity) for r in kept]
     assert periodic.purge_auth(db, now) >= len(expired)
     db.expire_all()
     assert [db.get(model, i) for model, i in gone] == [None] * len(gone)

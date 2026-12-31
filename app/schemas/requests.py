@@ -64,6 +64,7 @@ class SpecialtyGroup(BaseModel):
 
 
 class DistrictGroup(BaseModel):
+    city_id: int
     city: str
     districts: list[IdChoice]
 

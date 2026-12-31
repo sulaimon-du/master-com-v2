@@ -25,7 +25,13 @@ from app.models.jobs import Job, NotificationPref
 from app.models.master import MasterArea, MasterProfile, MasterService, MasterSpecialty
 from app.models.place import City, District
 from app.models.portfolio import PortfolioCollection, PortfolioPhoto
-from app.models.request import JobRequest, JobResponse, RequestPhoto, RequestSpecialty
+from app.models.request import (
+    JobRequest,
+    JobResponse,
+    RequestDraft,
+    RequestPhoto,
+    RequestSpecialty,
+)
 from app.models.review import Review
 from app.models.search import MasterSearch, PlaceSynonym
 from app.models.support import SupportMessage, SupportThread
@@ -63,6 +69,7 @@ __all__ = [
     "PortfolioPhoto",
     "ProfileClaim",
     "RateLimit",
+    "RequestDraft",
     "RequestPhoto",
     "RequestSpecialty",
     "Review",
