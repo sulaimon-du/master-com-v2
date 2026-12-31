@@ -36,6 +36,7 @@ PRECACHE_STATIC = (
     "/static/js/htmx.min.js",
     "/static/js/alpine-csp.min.js",
     "/static/js/sw-register.js",
+    "/static/icons/ui.svg",
 )
 ICONS = (
     ("/static/icons/icon-192.png", "192x192", "any"),

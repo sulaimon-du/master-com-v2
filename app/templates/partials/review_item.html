@@ -1,5 +1,6 @@
 {# Reviews: the stars, one review with the master's reply, the review form and the pager.
    Review text is user content: always autoescaped, never |safe. The author is a first name only. #}
+{% import "partials/icons.html" as ic %}
 {% import "partials/report_link.html" as rl with context %}
 
 {% macro stars(n) -%}
@@ -30,7 +31,7 @@
     <textarea id="{{ prefix }}-text" name="text" rows="5" required minlength="{{ text_range[0] }}" maxlength="{{ text_range[1] }}" class="input" aria-describedby="{{ prefix }}-text-hint">{{ text }}</textarea>
     <p id="{{ prefix }}-text-hint" class="text-sm text-muted">{{ t('reviews.text_hint', min=text_range[0], max=text_range[1]) }}</p>
   </div>
-  <button class="btn btn-primary" type="submit">{{ t(submit_key) }}</button>
+  <button class="btn btn-primary" type="submit">{{ ic.icon('review', 'size-5') }}{{ t(submit_key) }}</button>
 </form>
 {%- endmacro %}
 
@@ -70,16 +71,16 @@
   <label for="reply-{{ review_id }}" class="text-sm font-semibold">{{ t('reviews.reply_label') }}</label>
   <textarea id="reply-{{ review_id }}" name="text" rows="3" required maxlength="{{ reply_max }}" class="input" aria-describedby="reply-{{ review_id }}-hint">{{ typed }}</textarea>
   <p id="reply-{{ review_id }}-hint" class="text-sm text-muted">{{ t('reviews.reply_hint', max=reply_max) }}</p>
-  <button class="btn btn-secondary" type="submit">{{ t(submit_key) }}</button>
+  <button class="btn btn-secondary" type="submit">{{ ic.icon('send', 'size-5') }}{{ t(submit_key) }}</button>
 </form>
 {%- endmacro %}
 
 {% macro pager(base, page, pages) -%}
 {% if pages > 1 %}
 <nav class="flex items-center justify-between gap-3" aria-label="{{ t('reviews.pages') }}">
-  {% if page > 1 %}<a class="btn btn-secondary no-underline" href="{{ base }}?page={{ page - 1 }}#reviews">{{ t('reviews.prev') }}</a>{% else %}<span></span>{% endif %}
+  {% if page > 1 %}<a class="btn btn-secondary no-underline" href="{{ base }}?page={{ page - 1 }}#reviews">{{ ic.icon('prev', 'size-5') }}{{ t('reviews.prev') }}</a>{% else %}<span></span>{% endif %}
   <span class="text-sm text-muted">{{ t('reviews.page', page=page, pages=pages) }}</span>
-  {% if page < pages %}<a class="btn btn-secondary no-underline" href="{{ base }}?page={{ page + 1 }}#reviews">{{ t('reviews.next') }}</a>{% else %}<span></span>{% endif %}
+  {% if page < pages %}<a class="btn btn-secondary no-underline" href="{{ base }}?page={{ page + 1 }}#reviews">{{ t('reviews.next') }}{{ ic.icon('next', 'size-5') }}</a>{% else %}<span></span>{% endif %}
 </nav>
 {% endif %}
 {%- endmacro %}

@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% import "partials/icons.html" as ic %}
 {% block title %}{{ t('notifications.title') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <section class="mx-auto grid max-w-2xl gap-6">
   <h1 class="text-4xl">{{ t('notifications.title') }}</h1>
-  {% if saved %}<p role="status" class="notice">{{ t('notifications.saved') }}</p>{% endif %}
-  {% if bot_blocked %}<p role="alert" class="notice">{{ t('notifications.bot_blocked') }}</p>{% endif %}
+  {% if saved %}<p role="status" class="notice notice-ok">{{ t('notifications.saved') }}</p>{% endif %}
+  {% if bot_blocked %}<p role="alert" class="notice notice-warning">{{ t('notifications.bot_blocked') }}</p>{% endif %}
   <p class="text-sm text-muted">{{ t('notifications.intro') }}</p>
   {% if not ready.telegram %}<p class="text-sm text-muted">{{ t('notifications.telegram_not_ready') }}</p>{% endif %}
   {% if not ready.email %}<p class="text-sm text-muted">{{ t('notifications.email_not_ready') }}</p>{% endif %}
@@ -34,6 +35,6 @@
     </div>
     <button class="btn btn-primary" type="submit">{{ t('notifications.save') }}</button>
   </form>
-  <p><a class="link" href="{{ url_for('account_page').path }}">{{ t('notifications.back') }}</a></p>
+  {{ ic.back(url_for('account_page').path, t('notifications.back')) }}
 </section>
 {% endblock %}

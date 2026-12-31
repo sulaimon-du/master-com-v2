@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "partials/icons.html" as ic %}
 {% block title %}{{ t('telegram.link_title') }} · {{ app_name }}{% endblock %}
 {% block content %}
 {# Week 12, A7 / review I1: the bot sends a code to the Telegram that taps "Yes"; the owner types
@@ -9,7 +10,7 @@
     <li>{{ t('telegram.link_step_bot') }}</li>
     <li>{{ t('telegram.link_step_code') }}</li>
   </ol>
-  <p><a class="btn btn-secondary no-underline" href="{{ bot_url }}" target="_blank" rel="noopener noreferrer">{{ t('telegram.link_open_bot') }}</a></p>
+  <p><a class="btn btn-secondary no-underline" href="{{ bot_url }}" target="_blank" rel="noopener noreferrer">{{ ic.icon('telegram', 'size-5') }}{{ t('telegram.link_open_bot') }}</a></p>
   {% if error %}<p role="alert" class="notice notice-error" id="code-error">{{ t(error) }}</p>{% endif %}
   <form method="post" action="{{ url_for('telegram_link_code').path }}" class="grid gap-4">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -24,6 +25,6 @@
     <button class="btn btn-primary" type="submit">{{ t('telegram.code_submit') }}</button>
   </form>
   <p class="text-sm text-muted">{{ t('telegram.link_warning') }}</p>
-  <p><a class="link" href="/account">{{ t('nav.account') }}</a></p>
+  {{ ic.back('/account', t('nav.account')) }}
 </section>
 {% endblock %}

@@ -30,7 +30,7 @@
     <input id="upload" name="upload" type="file" accept="image/jpeg,image/png,image/webp" class="input">
     <p class="text-sm text-muted">{{ t('master.avatar_hint') }}</p>
   </div>
-  <button class="btn btn-secondary" type="submit">{{ t('master.avatar_save') }}</button>
+  <button class="btn btn-secondary" type="submit">{{ ic.icon('add-photo', 'size-5') }}{{ t('master.avatar_save') }}</button>
 </form>
 {% endif %}
 {%- endmacro %}
@@ -176,17 +176,17 @@
 <div class="card grid gap-3">
   <h2 class="text-xl">{{ t('master.phone_title') }}</h2>
   {% if user.phone_verified %}
-  <p>{{ user.phone }} <span class="text-muted">({{ t('account.phone_verified') }})</span></p>
+  <p>{{ user.phone }} <span class="icon-line text-muted">{{ ic.icon('verified', 'size-5') }}{{ t('account.phone_verified') }}</span></p>
   {% else %}
-  <p class="notice">{{ t('master.phone_needed') }}</p>
+  <p class="notice notice-warning">{{ t('master.phone_needed') }}</p>
   {% if telegram_enabled and not user.telegram_linked %}
   <form method="post" action="{{ url_for('telegram_link').path }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="back" value="onboarding">
-    <button class="btn btn-secondary" type="submit">{{ t('account.telegram_link') }}</button>
+    <button class="btn btn-secondary" type="submit">{{ ic.icon('telegram', 'size-5') }}{{ t('account.telegram_link') }}</button>
   </form>
   {% elif telegram_enabled %}
-  <a class="btn btn-secondary no-underline" href="{{ telegram_phone_url }}">{{ t('account.phone_verify') }}</a>
+  <a class="btn btn-secondary no-underline" href="{{ telegram_phone_url }}">{{ ic.icon('phone', 'size-5') }}{{ t('account.phone_verify') }}</a>
   {% else %}
   <p class="text-sm text-muted">{{ t('account.telegram_unavailable') }}</p>
   {% endif %}

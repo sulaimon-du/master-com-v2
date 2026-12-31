@@ -57,7 +57,7 @@
 
     <div class="grid min-w-0 grid-cols-1 content-start gap-4 lg:col-start-2">
       <div class="chip-row">
-        <button type="button" class="chip sheet-only" popovertarget="filters">{{ ic.icon('filters', 'size-5') }}{{ t('search.filters') }}</button>
+        <button type="button" class="chip sheet-only" popovertarget="filters">{{ ic.icon('filters-bold', 'size-4') }}{{ t('search.filters') }}</button>
         {% if pills %}
         <ul class="contents" aria-label="{{ t('search.active') }}">
         {% for p in pills %}
@@ -69,7 +69,7 @@
 
       {% if result.timed_out %}
       <h1 class="results-title">{{ heading }}</h1>
-      <p class="notice" id="search-timeout" role="alert">{{ t('search.timeout') }}</p>
+      <p class="notice notice-warning" id="search-timeout" role="alert">{{ t('search.timeout') }}</p>
       {% elif result.total == 0 %}
       <section class="grid justify-items-start gap-5 py-3" id="search-empty">
         {{ ic.icon(empty_icon, 'size-14') }}

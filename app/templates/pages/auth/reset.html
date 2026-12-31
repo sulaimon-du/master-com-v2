@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "partials/forms.html" as forms with context %}
 {% block title %}{{ t('reset.title') }} · {{ app_name }}{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='js/password.js').path | versioned }}" defer></script>{% endblock %}
 {% block content %}
 <section class="mx-auto grid max-w-md gap-6">
   <h1 class="text-4xl">{{ t('reset.title') }}</h1>

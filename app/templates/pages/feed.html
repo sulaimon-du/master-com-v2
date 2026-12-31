@@ -1,16 +1,17 @@
 {% extends "base.html" %}
+{% import "partials/icons.html" as ic %}
 {% import "partials/request_facts.html" as rq with context %}
 {% block title %}{{ t('feed.title') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <section class="mx-auto grid max-w-3xl gap-6">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h1 class="text-4xl">{{ t('feed.title') }}</h1>
-    <a class="btn btn-secondary no-underline" href="{{ url_for('responses_mine').path }}">{{ t('responses.mine_title') }}</a>
+    <a class="btn btn-secondary no-underline" href="{{ url_for('responses_mine').path }}">{{ ic.icon('responses', 'size-5') }}{{ t('responses.mine_title') }}</a>
   </div>
   {% if not page.eligible %}
   <div class="card grid gap-3">
     <p>{{ t('feed.not_eligible') }}</p>
-    <p><a class="btn btn-primary no-underline" href="{{ url_for('account_page').path }}">{{ t('feed.not_eligible_link') }}</a></p>
+    <p><a class="btn btn-primary no-underline" href="{{ url_for('account_page').path }}">{{ ic.icon('profile', 'size-5') }}{{ t('feed.not_eligible_link') }}</a></p>
   </div>
   {% else %}
   <p class="text-muted">{{ t('feed.lead') }}</p>
@@ -20,7 +21,7 @@
     <li>
       <article class="card grid gap-2">
         <h2 class="text-xl"><a class="no-underline" href="/requests/{{ c.id }}">{{ c.specialties | join(', ') }}</a></h2>
-        <p class="text-sm text-muted">{{ c.place }} · {{ c.created_at|local_date }}</p>
+        <p class="icon-line text-sm text-muted">{{ ic.icon('pin', 'size-5') }}<span>{{ c.place }} · {{ c.created_at|local_date }}</span></p>
         <p class="line-clamp-3 whitespace-pre-line">{{ c.description }}</p>
         {{ rq.facts(c) }}
         {% if c.photos %}

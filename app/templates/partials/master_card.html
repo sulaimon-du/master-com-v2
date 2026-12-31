@@ -1,6 +1,7 @@
 {# A master in a list (search, SEO and home pages): photos of works first, then the name and one
    line of facts (R-035). Takes a MasterCard and nothing else request-specific. Import with
    context (it uses `t` and `url_for`). Never shows contacts. `level`: of the name's heading. #}
+{% import "partials/icons.html" as ic %}
 {% import "partials/avatar.html" as av %}
 {% import "partials/price.html" as pr with context %}
 {% macro hl(segments) -%}
@@ -28,10 +29,10 @@
       {% if m.service %}<p class="pt-0.5 text-sm/[1.125rem] break-words"><strong class="font-semibold">{{ pr.amount(m.service) }}{% if m.service.unit %} {{ pr.unit(m.service) }}{% endif %}</strong> · {{ m.service.name }}</p>{% endif %}
       {% if m.rating is not none or m.completed or m.unclaimed or not m.is_available %}
       <p class="flex flex-wrap gap-x-2 text-xs">
-        {% if m.rating is not none %}<span class="font-semibold">{{ t('search.rating', rating='%.1f' % m.rating) }}</span>{% endif %}
-        {% if m.completed %}<span>{{ t('profile.completed', n=m.completed) }}</span>{% endif %}
+        {% if m.rating is not none %}<span class="icon-line font-semibold">{{ ic.icon('star', 'size-4') }}{{ t('search.rating', rating='%.1f' % m.rating) }}</span>{% endif %}
+        {% if m.completed %}<span class="icon-line">{{ ic.icon('completed', 'size-4') }}{{ t('profile.completed', n=m.completed) }}</span>{% endif %}
         {% if m.unclaimed %}<span class="text-muted">{{ t('profile.unconfirmed') }}</span>
-        {% elif not m.is_available %}<span class="text-muted">{{ t('profile.unavailable') }}</span>{% endif %}
+        {% elif not m.is_available %}<span class="icon-line text-muted">{{ ic.icon('unavailable', 'size-4') }}{{ t('profile.unavailable') }}</span>{% endif %}
       </p>
       {% endif %}
     </div>

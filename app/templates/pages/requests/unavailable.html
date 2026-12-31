@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "partials/icons.html" as ic %}
 {% import "partials/portfolio_forms.html" as pf with context %}
 {% block title %}{{ t('feed.unavailable_title') }} · {{ app_name }}{% endblock %}
 {% block content %}
@@ -7,6 +8,6 @@
   <h1 class="text-4xl">{{ t('feed.unavailable_title') }}</h1>
   {{ pf.error_notice(error) }}
   <p class="text-muted">{{ t('feed.unavailable_text') }}</p>
-  <p><a class="btn btn-secondary no-underline" href="{{ url_for('responses_mine').path }}">{{ t('responses.mine_title') }}</a></p>
+  <p><a class="btn btn-secondary no-underline" href="{{ url_for('responses_mine').path }}">{{ ic.icon('responses', 'size-5') }}{{ t('responses.mine_title') }}</a></p>
 </section>
 {% endblock %}

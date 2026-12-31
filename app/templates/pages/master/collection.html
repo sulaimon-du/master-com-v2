@@ -6,7 +6,7 @@
 {% endblock %}
 {% block content %}
 <article class="mx-auto grid max-w-3xl grid-cols-1 gap-5">
-  {% if profile.is_draft %}<p class="notice" role="status">{{ t('profile.draft') }}</p>{% endif %}
+  {% if profile.is_draft %}<p class="notice notice-warning" role="status">{{ t('profile.draft') }}</p>{% endif %}
   {% if collection.hidden %}<p class="notice" role="status">{{ t('portfolio.hidden_badge') }}</p>{% endif %}
 
   {% if photos %}
@@ -35,7 +35,7 @@
     {% endif %}
   </section>
   {% else %}
-  <nav aria-label="{{ t('collection.breadcrumb') }}"><a class="link" href="/m/{{ profile.slug }}">{{ t('collection.back') }}</a></nav>
+  <nav aria-label="{{ t('collection.breadcrumb') }}"><a class="back-link" href="/m/{{ profile.slug }}">{{ ic.icon('back', 'size-5') }}{{ t('collection.back') }}</a></nav>
   <p class="text-muted">{{ t('portfolio.photos_empty') }}</p>
   {% endif %}
 
@@ -49,6 +49,6 @@
       <span class="text-xs text-muted">{% if profile.specialties %}{{ profile.specialties[0].name }}{% endif %}{% if profile.specialties and profile.city %} · {% endif %}{{ profile.city or '' }}</span>
     </span>
   </a>
-  {% if is_owner %}<p><a class="btn btn-secondary no-underline" href="/master/portfolio/collections/{{ collection.id }}">{{ t('collection.edit') }}</a></p>{% endif %}
+  {% if is_owner %}<p><a class="btn btn-secondary no-underline" href="/master/portfolio/collections/{{ collection.id }}">{{ ic.icon('edit', 'size-5') }}{{ t('collection.edit') }}</a></p>{% endif %}
 </article>
 {% endblock %}

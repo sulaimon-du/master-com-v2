@@ -10,10 +10,10 @@
 {{ shell.bottom_bar() }}
 {%- else %}
 <nav id="contact-bar" aria-label="{{ t('master.contacts_title') }}" class="bottom-bar contact-bar md:hidden">
-  {% if guest %}{{ link('/signin?next=/m/' ~ profile.slug, 'phone', t('profile.contacts_signin'), main=true) }}
-  {% elif unclaimed %}{{ link('#contacts', 'phone', t('profile.call'), main=true) }}
+  {% if guest %}{{ link('/signin?next=/m/' ~ profile.slug, 'phone-on', t('profile.contacts_signin'), main=true) }}
+  {% elif unclaimed %}{{ link('#contacts', 'phone-on', t('profile.call'), main=true) }}
   {% else %}
-  {% if c.phone %}{{ link('tel:' ~ c.phone, 'phone', t('profile.call'), main=true) }}{% endif %}
+  {% if c.phone %}{{ link('tel:' ~ c.phone, 'phone-on', t('profile.call'), main=true) }}{% endif %}
   {% if c.telegram %}{{ link('https://t.me/' ~ c.telegram, 'telegram', t('profile.write_telegram'), main=not c.phone, out=true) }}
   {% elif c.whatsapp %}{{ link('https://wa.me/' ~ (c.whatsapp | replace('+', '')), 'whatsapp', t('profile.write_whatsapp'), main=not c.phone, out=true) }}{% endif %}
   {% endif %}

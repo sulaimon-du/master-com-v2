@@ -1,4 +1,5 @@
 {# Portfolio grid on the public profile: square tiles, cover = first visible photo. #}
+{% import "partials/icons.html" as ic %}
 {% macro grid(profile, is_owner) -%}
 <section id="works" aria-labelledby="works-title" class="grid scroll-mt-4 content-start gap-3">
   <h2 id="works-title" class="sr-only">{{ t('profile.works') }}</h2>
@@ -20,6 +21,6 @@
   <p class="text-muted">{{ t('profile.works_empty') }}</p>
   {% if is_owner %}<p class="notice">{{ t('profile.works_owner_hint') }}</p>{% endif %}
   {% endif %}
-  {% if is_owner %}<p><a class="btn btn-secondary no-underline" href="/master/portfolio">{{ t('profile.manage_portfolio') }}</a></p>{% endif %}
+  {% if is_owner %}<p><a class="btn btn-secondary no-underline" href="/master/portfolio">{{ ic.icon('photos', 'size-5') }}{{ t('profile.manage_portfolio') }}</a></p>{% endif %}
 </section>
 {%- endmacro %}

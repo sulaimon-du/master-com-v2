@@ -53,7 +53,7 @@
 
 {% macro bar_link(href, name, text, mark=false) -%}
 <a class="bar-link" href="{{ href }}"{{ current(href, name) }}>
-  <span class="relative">{{ ic.icon(name ~ '-on' if tab == name and name != 'feed' else name) }}{% if mark %}<span class="absolute -end-0.5 -top-0.5">{{ unread_mark() }}</span>{% endif %}</span>{{ text }}</a>
+  <span class="relative">{{ ic.icon(name ~ '-on' if tab == name and name != 'feed' else name) }}{% if mark %}<span class="absolute -end-0.5 -top-0.5 flex">{{ unread_mark() }}</span>{% endif %}</span>{{ text }}</a>
 {%- endmacro %}
 
 {% macro bottom_bar() %}

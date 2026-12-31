@@ -1,32 +1,26 @@
 {% extends "base.html" %}
+{% import "partials/icons.html" as ic %}
 {% import "partials/request_form.html" as rf with context %}
 {% import "partials/portfolio_forms.html" as pf with context %}
 {% import "partials/request_facts.html" as rq with context %}
 {% import "partials/review_item.html" as rv with context %}
+{% import "partials/contacts_list.html" as cl %}
 {% block title %}{{ t('requests.detail_title', id=view.id) }} · {{ app_name }}{% endblock %}
 {% block content %}
 <section class="mx-auto grid max-w-3xl gap-6">
-  <p><a class="link" href="{{ url_for('requests_mine').path }}">{{ t('requests.back') }}</a></p>
+  {{ ic.back(url_for('requests_mine').path, t('requests.back')) }}
   <h1 class="text-4xl">{{ view.specialties | join(', ') }}</h1>
-  {% if done %}<p role="status" class="notice">{{ t(request_keys.done[done]) }}</p>{% endif %}
+  {% if done %}<p role="status" class="notice notice-ok">{{ t(request_keys.done[done]) }}</p>{% endif %}
   {{ pf.error_notice(error) }}
   {{ pf.file_errors_list(file_errors) }}
 
   <div class="card grid gap-2">
-    <p><span class="pill">{{ t(request_keys.status[view.status]) }}</span>
+    <p><span class="pill">{{ ic.icon(request_keys.status_icon[view.status], 'size-4') }}{{ t(request_keys.status[view.status]) }}</span>
       {% if view.close_reason %}<span class="text-sm text-muted">{{ t(request_keys.close_reason[view.close_reason]) }}</span>{% endif %}</p>
-    <p class="text-sm text-muted">{{ view.place }} · {{ view.created_at|local_date }} · {{ t('requests.responses', n=view.responses_count) }}</p>
+    <p class="icon-line text-sm text-muted">{{ ic.icon('pin', 'size-5') }}<span>{{ view.place }} · {{ view.created_at|local_date }} · {{ t('requests.responses', n=view.responses_count) }}</span></p>
     <p class="whitespace-pre-line">{{ view.description }}</p>
-    <dl class="grid gap-1 text-sm">
-      {% if view.budget_amount is not none %}
-      <div><dt class="inline text-muted">{{ t('requests.budget') }}:</dt> <dd class="inline">{{ ('%.2f' % view.budget_amount) | replace('.00', '') }} {{ t('requests.currency') }}, {{ t(request_keys.unit[view.budget_unit]) }}</dd></div>
-      {% endif %}
-      <div><dt class="inline text-muted">{{ t('requests.timing') }}:</dt> <dd class="inline">{{ t(request_keys.timing[view.timing]) }}{% if view.timing_date %}: {{ view.timing_date.strftime('%d.%m.%Y') }}{% endif %}</dd></div>
-      {% if view.address %}
-      <div><dt class="inline text-muted">{{ t('requests.address') }}:</dt> <dd class="inline">{{ view.address }}</dd></div>
-      <p class="text-muted">{{ t('requests.address_private') }}</p>
-      {% endif %}
-    </dl>
+    {{ rq.facts(view, view.address) }}
+    {% if view.address %}<p class="text-sm text-muted">{{ t('requests.address_private') }}</p>{% endif %}
   </div>
 
   {% if not (can_review or review) %}{{ rv.error_notice(review_error) }}{% endif %}
@@ -67,7 +61,7 @@
   <form method="post" action="/requests/{{ view.id }}/reopen" class="card grid gap-3">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <p>{{ t('requests.paused') }}</p>
-    <button class="btn btn-primary" type="submit">{{ t('requests.reopen') }}</button>
+    <button class="btn btn-primary" type="submit">{{ ic.icon('undo', 'size-5') }}{{ t('requests.reopen') }}</button>
   </form>
   {% endif %}
 
@@ -75,7 +69,7 @@
   <form method="post" action="/requests/{{ view.id }}/complete" class="card grid gap-3">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <p>{{ t('requests.complete_hint') }}</p>
-    <button class="btn btn-primary" type="submit">{{ t('requests.complete') }}</button>
+    <button class="btn btn-primary" type="submit">{{ ic.icon('done', 'size-5') }}{{ t('requests.complete') }}</button>
   </form>
   {% endif %}
 
@@ -92,21 +86,15 @@
             {% if r.headline %}<span class="text-sm text-muted">{{ r.headline }}</span>{% endif %}
             <span class="text-sm text-muted">{{ t('responses.responded_at', date=r.responded_at|local_date) }}</span>
           </div>
-          {% if r.chosen %}<span class="pill ms-auto">{{ t('requests.chosen') }}</span>{% endif %}
+          {% if r.chosen %}<span class="pill ms-auto">{{ ic.icon('chosen', 'size-4') }}{{ t('requests.chosen') }}</span>{% endif %}
         </div>
         {% if not r.available %}<p class="text-sm text-muted">{{ t('requests.master_unavailable') }}</p>{% endif %}
         {% if r.message %}<p class="whitespace-pre-line">{{ r.message }}</p>{% endif %}
-        {% if r.price_amount is not none %}<p class="text-sm">{{ t('feed.price') }}: {{ rq.money(r.price_amount, r.price_unit) }}</p>{% endif %}
+        {% if r.price_amount is not none %}<p class="icon-line text-sm">{{ ic.icon('budget', 'size-5') }}<span>{{ t('feed.price') }}: {{ rq.money(r.price_amount, r.price_unit) }}</span></p>{% endif %}
         {% if r.contacts %}
-        {% set c = r.contacts %}
-        <ul class="grid gap-1 text-sm">
-          {% if c.phone %}<li><a href="tel:{{ c.phone }}">{{ c.phone }}</a></li>{% endif %}
-          {% if c.telegram %}<li><a href="https://t.me/{{ c.telegram }}" rel="noopener nofollow">Telegram: @{{ c.telegram }}</a></li>{% endif %}
-          {% if c.whatsapp %}<li><a href="https://wa.me/{{ c.whatsapp | replace('+', '') }}" rel="noopener nofollow">WhatsApp: {{ c.whatsapp }}</a></li>{% endif %}
-          {% if c.instagram %}<li><a href="https://instagram.com/{{ c.instagram }}" rel="noopener nofollow">Instagram: @{{ c.instagram }}</a></li>{% endif %}
-        </ul>
+        {{ cl.contacts(r.contacts) }}
         {% endif %}
-        <p><a class="btn btn-secondary no-underline" href="/requests/{{ view.id }}/chat/{{ r.master_id }}">{{ t('chat.open') }}{% if r.master_id in unread_masters %} · {{ t('chat.unread') }}{% endif %}</a></p>
+        <p><a class="btn btn-secondary no-underline" href="/requests/{{ view.id }}/chat/{{ r.master_id }}">{{ ic.icon('chats', 'size-5') }}{{ t('chat.open') }}{% if r.master_id in unread_masters %} · {{ t('chat.unread') }}{% endif %}</a></p>
         {% if r.choosable %}
         <form method="post" action="/requests/{{ view.id }}/choose" class="grid gap-2">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -115,7 +103,7 @@
           <input id="phone-{{ r.response_id }}" name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" class="input" aria-describedby="phone-{{ r.response_id }}-hint"
             value="{{ choose_phone if choose_response == r.response_id else phone_prefill }}">
           <p id="phone-{{ r.response_id }}-hint" class="text-sm text-muted">{{ t('requests.choose_phone_hint') }}</p>
-          <button class="btn btn-primary" type="submit">{{ t('requests.choose') }}</button>
+          <button class="btn btn-primary" type="submit">{{ ic.icon('chosen', 'size-5') }}{{ t('requests.choose') }}</button>
         </form>
         {% endif %}
       </li>
@@ -136,7 +124,7 @@
     <ul class="grid gap-2">
       {% for th in threads %}
       <li class="card flex flex-wrap items-center gap-2">
-        <a class="link font-semibold" href="/requests/{{ view.id }}/chat/{{ th.master_id }}">{% if th.master_deleted %}{{ t('chat.deleted_user') }}{% else %}{{ th.master_name }}{% endif %}</a>
+        <a class="back-link font-semibold" href="/requests/{{ view.id }}/chat/{{ th.master_id }}">{{ ic.icon('chats', 'size-5') }}{% if th.master_deleted %}{{ t('chat.deleted_user') }}{% else %}{{ th.master_name }}{% endif %}</a>
         {% if th.unread %}<span class="pill pill-current">{{ t('chat.unread') }}</span>{% endif %}
         {% if not th.writable %}<span class="text-sm text-muted">{{ t('chat.thread_read_only') }}</span>{% endif %}
         {% if th.last_message_at %}<span class="text-sm text-muted ms-auto">{{ th.last_message_at|local_date }}</span>{% endif %}
@@ -156,7 +144,7 @@
         {% if view.editable %}
         <form method="post" action="/requests/{{ view.id }}/photos/{{ p.id }}/delete">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button class="btn btn-secondary w-full" type="submit">{{ t('requests.photo_delete') }}</button>
+          <button class="btn btn-secondary w-full" type="submit">{{ ic.icon('delete', 'size-5') }}{{ t('requests.photo_delete') }}</button>
         </form>
         {% endif %}
       </li>
@@ -173,7 +161,7 @@
         <input id="photos" name="photos" type="file" multiple accept="image/jpeg,image/png,image/webp" class="input">
         <p class="text-sm text-muted">{{ t('requests.photos_hint', max=max_photos) }}</p>
       </div>
-      <button class="btn btn-primary" type="submit">{{ t('requests.photos_upload') }}</button>
+      <button class="btn btn-primary" type="submit">{{ ic.icon('add-photo', 'size-5') }}{{ t('requests.photos_upload') }}</button>
     </form>
     {% endif %}
   </section>
@@ -199,12 +187,12 @@
       <form method="post" action="/requests/{{ view.id }}/close" class="card grid gap-2">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <p class="text-sm text-muted">{{ t('requests.close_hint') }}</p>
-        <button class="btn btn-secondary" type="submit">{{ t('requests.close') }}</button>
+        <button class="btn btn-secondary" type="submit">{{ ic.icon('closed', 'size-5') }}{{ t('requests.close') }}</button>
       </form>
       <form method="post" action="/requests/{{ view.id }}/cancel" class="card grid gap-2">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <p class="text-sm text-muted">{{ t('requests.cancel_hint') }}</p>
-        <button class="btn btn-secondary" type="submit">{{ t('requests.cancel') }}</button>
+        <button class="btn btn-secondary" type="submit">{{ ic.icon('close', 'size-5') }}{{ t('requests.cancel') }}</button>
       </form>
     </div>
   </section>

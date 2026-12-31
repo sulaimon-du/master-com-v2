@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "partials/icons.html" as ic %}
 {% block title %}{{ t('chat.title') }} · {{ app_name }}{% endblock %}
 {% block scripts %}<script src="{{ url_for('static', path='js/chat-poll.js').path | versioned }}" defer></script>{% endblock %}
 {% block bottom_bar %}{% endblock %}
@@ -6,7 +7,7 @@
 {# One thread between a request's client and a master (spec Part 3). Works without JavaScript:
    every form is a plain POST and the page reloads; chat-poll.js adds polling and HTMX sending. #}
 <section class="mx-auto grid max-w-3xl gap-4">
-  <p><a class="link" href="/requests/{{ view.request_id }}">{{ t('chat.back') }}</a></p>
+  {{ ic.back('/requests/%d' % view.request_id, t('chat.back')) }}
   <h1 class="text-3xl">
     {%- if view.other_deleted %}{{ t('chat.deleted_user') }}{% else %}{{ view.other_name or t('chat.no_name') }}{% endif -%}
   </h1>
@@ -32,7 +33,7 @@
     <label for="chat-text" class="text-sm font-semibold">{{ t('chat.text_label') }}</label>
     <textarea id="chat-text" name="text" rows="3" maxlength="{{ text_max }}" required class="input" aria-describedby="chat-text-hint">{{ typed }}</textarea>
     <p id="chat-text-hint" class="text-sm text-muted">{{ t('chat.text_hint', max=text_max|string) }}</p>
-    <button class="btn btn-primary" type="submit">{{ t('chat.send') }}</button>
+    <button class="btn btn-primary" type="submit">{{ ic.icon('send', 'size-5') }}{{ t('chat.send') }}</button>
   </form>
 
   <div class="grid gap-3 sm:grid-cols-2">
@@ -42,14 +43,14 @@
       <label for="chat-photos" class="text-sm font-semibold">{{ t('chat.photos_label') }}</label>
       <input id="chat-photos" name="photos" type="file" multiple required accept="image/jpeg,image/png,image/webp" class="input">
       <p class="text-sm text-muted">{{ t('chat.photos_hint', max=max_photos|string) }}</p>
-      <button class="btn btn-secondary" type="submit">{{ t('chat.photos_send') }}</button>
+      <button class="btn btn-secondary" type="submit">{{ ic.icon('add-photo', 'size-5') }}{{ t('chat.photos_send') }}</button>
     </form>
     {% endif %}
     {% if view.can_send_address %}
     <form method="post" action="{{ base }}/address" class="card grid gap-2">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <p class="text-sm text-muted">{{ t('chat.address_hint') }}</p>
-      <button class="btn btn-secondary" type="submit">{{ t('chat.address_send') }}</button>
+      <button class="btn btn-secondary" type="submit">{{ ic.icon('send-address', 'size-5') }}{{ t('chat.address_send') }}</button>
     </form>
     {% endif %}
   </div>
