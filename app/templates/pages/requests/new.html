@@ -6,7 +6,7 @@
 {% block scripts %}<script src="{{ url_for('static', path='js/request-form.js').path | versioned }}" defer></script>{% endblock %}
 
 {# One form in three parts (R-041). The script shows one part at a time; without it they simply
-   follow each other. The button that goes on stands first in the page, so Enter presses it. #}
+   follow each other. #}
 {% macro head(n, title) -%}
 <div class="grid gap-2">
   <p class="text-sm text-muted">{{ t('master.step_of', n=n, total=3) }}</p>
@@ -15,7 +15,7 @@
 <h2 id="step-{{ n }}" class="display outline-none" tabindex="-1">{{ title }}</h2>
 {%- endmacro %}
 {% macro problem(name, text) -%}
-<p class="notice notice-error" aria-live="assertive" data-problem="{{ name }}" hidden>{{ text }}</p>
+<p class="notice notice-error" id="problem-{{ name }}" aria-live="assertive" data-problem="{{ name }}" hidden>{{ text }}</p>
 {%- endmacro %}
 {% macro back() -%}
 <button class="btn btn-secondary" type="button" data-back hidden>{{ t('requests.step_back') }}</button>
@@ -28,9 +28,12 @@
 <section class="mx-auto grid w-full max-w-xl grid-cols-1 gap-5">
   {{ ic.back(url_for('requests_mine').path if user else url_for('home').path, t('requests.mine_title') if user else t('nav.home')) }}
   <h1 class="font-sans text-base font-semibold tracking-normal">{{ t('requests.new_title') }}</h1>
-  {% if notice %}<p role="status" class="notice {{ 'notice-warning' if notice == 'requests.draft_lost' else 'notice-ok' }}">{{ t(notice) }}</p>{% endif %}
+  {% if notice %}<p role="status" class="notice notice-ok">{{ t(notice) }}</p>{% endif %}
+  {% if draft_lost %}
+  <div id="draft-lost" role="status" class="notice notice-warning"><p>{{ t('requests.draft_lost') }}{% if user %} <a class="link" href="{{ url_for('requests_mine').path }}">{{ t('requests.mine_title') }}</a>{% endif %}</p></div>
+  {% endif %}
   {{ pf.error_notice(error) }}
-  <form method="post" action="{{ url_for('request_create').path }}" class="grid grid-cols-1 gap-10" data-request-form data-start="{{ start }}" data-min="{{ description_min }}">
+  <form method="post" action="{{ url_for('request_create').path }}" class="grid grid-cols-1 gap-10" data-request-form data-start="{{ start }}" data-min="{{ description_min }}" data-user="{{ 1 if user else 0 }}"{% if start == 1 and not error %} data-restore{% endif %}>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {#- Typed into an older copy of this page: kept, though the form does not ask for it now. #}
     {% if values.address %}<input type="hidden" name="address" value="{{ values.address }}">{% endif %}
@@ -41,7 +44,7 @@
       {{ rf.description(values, 'n', trades_url=url_for('request_trades').path) }}
       <div class="grid gap-2" data-trades hidden>
         <p class="text-sm font-semibold">{{ t('requests.trades') }}</p>
-        <div id="request-trades" class="flex flex-wrap gap-2" aria-live="polite">{% include "partials/request_trades.html" %}</div>
+        <div id="request-trades" class="flex flex-wrap gap-2">{% include "partials/request_trades.html" %}</div>
       </div>
       {{ problem('specialty', t('requests.err.specialty')) }}
       <details class="card p-0" data-trade-list{% if error == 'requests.err.specialty' or values.specialty %} open{% endif %}>

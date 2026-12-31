@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1193 texts, 1100 drafts to check.**
+**1194 texts, 1101 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -842,7 +842,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.budget_amount` | Сумма | Маблағ | draft |
 | `requests.budget_hint` | Необязательно: сумма и за что она. | Ихтиёрӣ: маблағ ва барои чӣ. | draft |
 | `requests.budget_none` | Не указывать | Нишон дода нашавад | draft |
-| `requests.budget_skip` | Можно пропустить: мастера предложат свою цену. | Гузаронидан мумкин аст: устоҳо нархи худро пешниҳод мекунанд. | draft |
+| `requests.budget_skip` | Можно пропустить: мастера предложат свою цену. | Холӣ гузоштан мумкин аст: устоҳо нархи худро пешниҳод мекунанд. | draft |
 | `requests.budget_unit` | За что | Барои чӣ | draft |
 | `requests.choose` | Выбрать этого мастера | Ин усторо интихоб кардан | draft |
 | `requests.choose_after` | Другие мастера увидят, что мастер уже выбран, и новых откликов не будет. Договоритесь о цене и времени в чате или по телефону. | Устоҳои дигар мебинанд, ки усто аллакай интихоб шудааст, ва посухҳои нав намеоянд. Дар бораи нарх ва вақт дар чат ё бо телефон маслиҳат кунед. | draft |
@@ -878,8 +878,9 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.done.reviewed` | Спасибо! Ваш отзыв опубликован на странице мастера. | Ташаккур! Шарҳи шумо дар саҳифаи усто нашр шуд. | draft |
 | `requests.done.saved` | Изменения сохранены. | Тағйирот захира шуд. | draft |
 | `requests.done.withdrawn` | Отклик отозван. | Посух бозпас гирифта шуд. | draft |
-| `requests.draft_back` | Вы вошли, черновик на месте. Проверьте заявку и опубликуйте её. | Шумо ворид шудед, сиёҳнавис дар ҷояш аст. Дархостро санҷед ва нашр кунед. | draft |
-| `requests.draft_lost` | Черновик не найден: он хранится 24 часа. Заполните заявку ещё раз. | Сиёҳнавис ёфт нашуд: он 24 соат нигоҳ дошта мешавад. Дархостро аз нав пур кунед. | draft |
+| `requests.draft_back` | Вы вошли, черновик на месте. Проверьте заявку и опубликуйте её. | Шумо ворид шудед, нусхаи пешакӣ дар ҷояш аст. Дархостро санҷед ва нашр кунед. | draft |
+| `requests.draft_lost` | Черновика здесь больше нет: он хранится 24 часа или до публикации. | Нусхаи пешакӣ дигар дар ин ҷо нест: он 24 соат ё то нашр нигоҳ дошта мешавад. | draft |
+| `requests.draft_waits` | Заявка ждёт в этом браузере 24 часа. Войдите в нём же и опубликуйте её. | Дархост дар ин браузер 24 соат интизор аст. Дар ҳамин браузер ворид шавед ва онро нашр кунед. | draft |
 | `requests.edit_locked` | Заявку нельзя изменить: на неё уже откликнулись. Её можно снять и создать новую. | Дархостро тағйир додан мумкин нест: ба он аллакай ҷавоб додаанд. Онро бозпас гирифта, дархости нав эҷод кардан мумкин аст. | draft |
 | `requests.edit_title` | Изменить заявку | Тағйир додани дархост | draft |
 | `requests.end` | Снять заявку | Бозпас гирифтани дархост | draft |
@@ -918,7 +919,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.photos_add` | Добавить фото | Илова кардани акс | draft |
 | `requests.photos_empty` | Фото не добавлены. | Акс илова нашудааст. | draft |
 | `requests.photos_hint` | До {max} фото: JPEG, PNG или WebP, до 10 МБ каждое. | То {max} акс: JPEG, PNG ё WebP, ҳар кадом то 10 МБ. | draft |
-| `requests.photos_later` | Фото можно добавить сразу после публикации. | Суратҳоро фавран пас аз нашр илова кардан мумкин аст. | draft |
+| `requests.photos_later` | Фото можно добавить сразу после публикации. | Аксҳоро фавран пас аз нашр илова кардан мумкин аст. | draft |
 | `requests.photos_title` | Фото | Акс | draft |
 | `requests.photos_upload` | Загрузить | Бор кардан | draft |
 | `requests.reopen` | Вернуть в ленту | Ба лента баргардонед | draft |
@@ -928,7 +929,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.responses_none_suit` | Подходящих мастеров пока нет. Когда мастер откликнется, отклик появится здесь. | Ҳоло устои мувофиқ нест. Вақте ки усто посух медиҳад, посух дар ин ҷо пайдо мешавад. | draft |
 | `requests.responses_title` | Отклики мастеров | Посухҳои устоҳо | draft |
 | `requests.save` | Сохранить | Захира кардан | draft |
-| `requests.signin_later` | Вход понадобится только на этом шаге. Черновик сохранится. | Воридшавӣ танҳо дар ҳамин қадам лозим мешавад. Сиёҳнавис нигоҳ дошта мешавад. | draft |
+| `requests.signin_later` | Вход понадобится только на этом шаге. Черновик сохранится. | Воридшавӣ танҳо дар ҳамин қадам лозим мешавад. Нусхаи пешакӣ нигоҳ дошта мешавад. | draft |
 | `requests.specialty` | Специальность | Ихтисос | draft |
 | `requests.specialty_hint` | Выберите от 1 до 3 специальностей. | Аз 1 то 3 ихтисос интихоб кунед. | draft |
 | `requests.status.cancelled` | Закрыта | Баста шуд | draft |
@@ -940,7 +941,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.step2` | Где и когда? | Дар куҷо ва кай? | draft |
 | `requests.step3` | Есть бюджет? | Буҷет доред? | draft |
 | `requests.step_back` | Назад | Бозгашт | draft |
-| `requests.step_next` | Дальше | Давом | draft |
+| `requests.step_next` | Дальше | Давом додан | draft |
 | `requests.submit` | Опубликовать заявку | Нашри дархост | draft |
 | `requests.their_price` | Цена мастера | Нархи усто | draft |
 | `requests.timing` | Когда нужно | Кай лозим аст | draft |
@@ -1176,7 +1177,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `telegram.linked_title` | Telegram привязан | Telegram пайваст шуд | draft |
 | `telegram.signin_button` | Войти через Telegram | Ворид шудан бо Telegram | draft |
 | `telegram.signin_confirm` | Войти как {name}? | Ҳамчун {name} ворид шавед? | draft |
-| `telegram.signin_in_app_hint` | Если страница открылась внутри Telegram, можно выбрать «Открыть в браузере». | Агар саҳифа дар дохили Telegram кушода шуд, «Кушодан дар браузер»-ро интихоб кунед. | draft |
+| `telegram.signin_in_app_hint` | Если страница открылась внутри Telegram, можно выбрать «Открыть в браузере». Если вы заполняли заявку, она ждёт в том браузере, где вы её писали. | Агар саҳифа дар дохили Telegram кушода шуд, «Кушодан дар браузер»-ро интихоб кунед. Агар дархост навишта бошед, он дар ҳамон браузере, ки навиштед, интизор аст. | draft |
 | `telegram.signin_link_pending` | Этот Telegram сейчас привязывается к аккаунту на сайте, поэтому новый аккаунт не создан. Завершите привязку: войдите на сайт так же, как раньше (по почте или через Google), и введите код из бота на странице привязки. После этого вход через Telegram откроет ваш аккаунт. | Ин Telegram ҳоло ба ҳисобе дар сайт пайваст мешавад, бинобар ин ҳисоби нав сохта нашуд. Пайвастро анҷом диҳед: ба сайт мисли пештара (бо почта ё Google) ворид шавед ва рамзи ботро дар саҳифаи пайваст ворид кунед. Баъд аз ин воридшавӣ бо Telegram ҳисоби шуморо мекушояд. | draft |
 | `telegram.signin_submit` | Войти | Ворид шудан | draft |
 | `telegram.signin_title` | Вход через Telegram | Воридшавӣ бо Telegram | draft |

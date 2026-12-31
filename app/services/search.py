@@ -226,7 +226,9 @@ _TASK_WORDS = frozenset(
 
 # Words of a description that sound like a trade and are not: «под ключ», Tajik «дар» ("in").
 _FALSE_TRADES = frozenset(translit(word) for word in ["ключ", "дар"])
+_PLACE_WORDS = frozenset(translit(word) for word in ["на", "в", "во", "дар"])
 MAX_TRADES = 3
+MAX_TRADE_WORDS = 40  # each is compared with the whole catalog
 MAX_TRADE_TEXT = 1000  # characters of a description that are read
 
 
@@ -615,15 +617,22 @@ class _Catalog:
 
 
 def trades_in(db: Session, text: str) -> list[int]:
-    """Ids of up to MAX_TRADES specialties a description names, in the order of its words."""
-    words = translit(text[:MAX_TRADE_TEXT].replace("\x00", "").translate(_UNSAFE)).split()
-    words = [w for w in dict.fromkeys(words) if len(w) > MIN_WORD]
-    words = [w for w in words if w not in _TASK_WORDS and w not in _FALSE_TRADES]
-    if not words:
+    """Ids of up to MAX_TRADES specialties a description names, in the order of its words. A word
+    after "in" or "on" is usually a place («кран на кухне»): it counts only when no other word
+    names a trade («течёт на крыше»)."""
+    raw = translit(text[:MAX_TRADE_TEXT].replace("\x00", "").translate(_UNSAFE)).split()
+    words = dict.fromkeys(zip(["", *raw], raw, strict=False))  # (the word before, the word)
+    skip = _TASK_WORDS | _FALSE_TRADES
+    wanted = [(before, w) for before, w in words if len(w) > MIN_WORD and w not in skip]
+    if not wanted:
         return []
     catalog = _Catalog(_specialty_candidates(db), _place_candidates(db))
-    named = (catalog.trade(w) for w in words)
-    return list(dict.fromkeys(t.id for t in named if t is not None))[:MAX_TRADES]
+    named: dict[bool, list[int]] = {False: [], True: []}
+    for before, word in wanted[:MAX_TRADE_WORDS]:
+        trade = catalog.trade(word)
+        if trade is not None:
+            named[before in _PLACE_WORDS].append(trade.id)
+    return list(dict.fromkeys(named[False] or named[True]))[:MAX_TRADES]
 
 
 # --- search -----------------------------------------------------------------------------------

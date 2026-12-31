@@ -157,6 +157,31 @@ def test_drafts_are_limited_per_address(
     assert len(_drafts()) == 1
 
 
+def test_back_after_publishing_does_not_ask_to_fill_it_in_again(client: TestClient) -> None:
+    _signed_in(client)
+    page = client.get(f"{NEW}?draft=1").text
+    assert "ещё раз" not in page
+    notice = page.split('id="draft-lost"')[1].split("</div>")[0]
+    assert 'href="/requests/mine"' in notice
+
+
+def test_the_sign_in_page_says_where_the_request_waits(client: TestClient) -> None:
+    waits = "Заявка ждёт в этом браузере"
+    assert waits in client.get(AFTER_SIGN_IN).text
+    assert waits not in client.get("/signin").text
+    assert waits not in client.get("/signin?next=/requests/new").text
+
+
+@pytest.mark.parametrize("way", ["/signout", "/account/sessions/revoke"])
+def test_signing_out_drops_the_draft(client: TestClient, way: str) -> None:
+    make_user("ana@example.com")
+    _post(client, NEW, _form())
+    sign_in(client, "ana@example.com")
+    r = _post(client, way)
+    assert r.status_code == 303 and DRAFT not in client.cookies
+    assert _drafts() == []
+
+
 # --- suggested trades -------------------------------------------------------------------------
 
 
@@ -167,6 +192,9 @@ def test_drafts_are_limited_per_address(
         ("Нужна сварка ворот, 20 метров", ["Сварщик", "Ворота и заборы"]),
         ("Кафел мондан дар ҳаммом 12 метр", ["Плиточник"]),
         ("Построить дом, два этажа под ключ", []),
+        # A room after "in" or "on" is a place: it counts only when nothing else names a trade.
+        ("Починить кран на кухне", ["Сантехник"]),
+        ("Протекает на крыше", ["Кровельщик"]),
         ("Привет, посмотрите завтра", []),
         ("", []),
         ("\x00 <b>&", []),
@@ -183,6 +211,8 @@ def test_at_most_three_trades_and_a_long_text_is_cut(client: TestClient) -> None
         text = "плитка кран проводка обои ламинат кондиционер"
         assert len(search.trades_in(db, text)) == 3
         assert search.trades_in(db, "слово " * 100_000 + text) == []
+        words = " ".join(f"слово{n}" for n in range(search.MAX_TRADE_WORDS))
+        assert search.trades_in(db, f"{words} кран") == []
 
 
 def test_suggestions_for_the_page(client: TestClient) -> None:

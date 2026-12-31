@@ -51,7 +51,7 @@
 {% macro description(values, prefix, trades_url=none) -%}
 <div class="grid gap-1.5">
   <label for="{{ prefix }}-description" class="text-sm font-semibold">{{ t('requests.description') }}</label>
-  <textarea id="{{ prefix }}-description" name="description" rows="5" required minlength="{{ description_min }}" maxlength="{{ description_max }}" class="input"{% if trades_url %} hx-post="{{ trades_url }}" hx-params="description" hx-trigger="input changed delay:500ms" hx-target="#request-trades" hx-sync="this:replace"{% endif %} aria-describedby="{{ prefix }}-description-hint">{{ values.description }}</textarea>
+  <textarea id="{{ prefix }}-description" name="description" rows="5" required minlength="{{ description_min }}" maxlength="{{ description_max }}" class="input"{% if trades_url %} hx-post="{{ trades_url }}" hx-params="description" hx-trigger="input changed delay:500ms, suggest" hx-target="#request-trades" hx-sync="this:replace"{% endif %} aria-describedby="{{ prefix }}-description-hint">{{ values.description }}</textarea>
   <p id="{{ prefix }}-description-hint" class="text-sm text-muted">{{ t('requests.description_hint', min=description_min, max=description_max) }}</p>
 </div>
 {%- endmacro %}

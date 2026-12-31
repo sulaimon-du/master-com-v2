@@ -1,20 +1,21 @@
 // The new request in three steps (R-041). The page is one ordinary form: without this script its
 // parts follow each other and it works as it is. Here one part is shown at a time, the phone's own
 // "back" goes one step back, and districts, the date and the suggested trades follow the answers.
-// The server checks everything again.
+// The answers live in sessionStorage until the request is sent: the page is never cached, so a
+// reload, or "back" from the sign-in, would otherwise bring an empty form. The server checks
+// everything again.
 (function () {
   "use strict";
 
   var MAX_TRADES = 3;
+  var STORE = "mc-request";
 
   function start() {
     var form = document.querySelector("[data-request-form]");
     if (!form) return;
     var steps = Array.from(form.querySelectorAll("[data-step]"));
     var last = steps.length;
-    var opened = Number(form.dataset.start) || 1; // where the server opened the form
-    var current = opened;
-    var walked = 0; // steps this page added to the browser's history
+    var current = Number(form.dataset.start) || 1; // where the server opened the form
     var field = form.elements;
     var boxes = Array.from(form.querySelectorAll('input[name="specialty"]'));
 
@@ -37,37 +38,78 @@
       return on;
     }
 
-    // True when the step's answers can go on. Otherwise it says what is missing.
-    function check(step) {
-      if (step === 1) {
-        var short = problem("description", field.description.value.trim().length < Number(form.dataset.min));
-        var picked = chosen().length;
-        var trade = problem("specialty", picked < 1 || picked > MAX_TRADES);
-        if (trade) list.open = true;
-        if (short) field.description.focus();
-        else if (trade) list.scrollIntoView({ block: "nearest" });
-        return !short && !trade;
-      }
-      return Array.from(steps[step - 1].querySelectorAll("input, select")).every(function (el) {
-        return el.reportValidity();
+    function shortText() {
+      return field.description.value.trim().length < Number(form.dataset.min);
+    }
+
+    function badTrades() {
+      var picked = chosen().length;
+      return picked < 1 || picked > MAX_TRADES;
+    }
+
+    function fieldsOf(step) {
+      return Array.from(steps[step - 1].querySelectorAll("input, select"));
+    }
+
+    // Whether a step's answers can go on, without a word: also for a step that is not shown.
+    function complete(step) {
+      if (step === 1) return !shortText() && !badTrades();
+      return fieldsOf(step).every(function (el) {
+        return el.checkValidity();
       });
+    }
+
+    function firstIncomplete() {
+      for (var step = 1; step < last; step += 1) if (!complete(step)) return step;
+      return last;
+    }
+
+    // The same for the step on the screen, saying what is missing.
+    function check(step) {
+      if (step !== 1) {
+        return fieldsOf(step).every(function (el) {
+          return el.reportValidity();
+        });
+      }
+      var short = problem("description", shortText());
+      var trade = problem("specialty", badTrades());
+      markDescription(short);
+      if (trade) list.open = true;
+      if (short) field.description.focus();
+      else if (trade) list.querySelector("summary").focus();
+      return !short && !trade;
+    }
+
+    function markDescription(wrong) {
+      var hint = field.description.id + "-hint";
+      if (wrong) field.description.setAttribute("aria-invalid", "true");
+      else field.description.removeAttribute("aria-invalid");
+      field.description.setAttribute("aria-describedby", wrong ? "problem-description " + hint : hint);
+    }
+
+    // The history entry of a step says which step it is and how many steps lie under it.
+    function depth() {
+      return (window.history.state && window.history.state.requestDepth) || 0;
     }
 
     function goOn() {
       if (!check(current)) return;
-      window.history.pushState({ requestStep: current + 1 }, "");
-      walked += 1;
+      window.history.pushState({ requestStep: current + 1, requestDepth: depth() + 1 }, "");
       show(current + 1, true);
     }
 
     function goBack() {
-      if (walked > 0) window.history.back(); // popstate shows the step
-      else show(current - 1, true);
+      if (depth() > 0) {
+        window.history.back(); // popstate shows the step
+        return;
+      }
+      window.history.replaceState({ requestStep: current - 1, requestDepth: 0 }, "");
+      show(current - 1, true);
     }
 
     window.addEventListener("popstate", function (event) {
-      walked = Math.max(0, walked - 1);
-      show((event.state && event.state.requestStep) || opened, true);
+      // Without a step it is a link inside the page, such as "skip to content".
+      if (event.state && event.state.requestStep) show(event.state.requestStep, true);
     });
 
     form.noValidate = true; // the browser cannot point at a field of a hidden step
@@ -77,27 +119,74 @@
         goOn();
         return;
       }
-      for (var step = 1; step <= last; step += 1) {
-        // Shown first: a hidden field can neither take the focus nor show its message.
-        if (step !== current && !quiet(step)) {
-          event.preventDefault();
-          show(step, true);
-          check(step);
-          return;
-        }
+      var step = firstIncomplete();
+      if (step < last) {
+        event.preventDefault();
+        show(step, true);
+        check(step);
+        return;
       }
-      if (!check(last)) event.preventDefault();
+      if (!check(last)) {
+        event.preventDefault();
+        return;
+      }
+      // A guest may come back from the sign-in; a request that is published is not kept.
+      if (form.dataset.user === "1") forget();
+      else save();
+      var button = form.querySelector('[type="submit"]');
+      window.setTimeout(function () {
+        button.disabled = true; // a second press would send a second request
+      });
     });
 
-    // Like check(), without a word: for the steps that are not on the screen.
-    function quiet(step) {
-      if (step === 1) {
-        var picked = chosen().length;
-        return field.description.value.trim().length >= Number(form.dataset.min) && picked >= 1 && picked <= MAX_TRADES;
+    // --- the answers, kept in this tab ---
+
+    function forget() {
+      try {
+        window.sessionStorage.removeItem(STORE);
+      } catch (error) {
+        // Storage is switched off: nothing is kept.
       }
-      return Array.from(steps[step - 1].querySelectorAll("input, select")).every(function (el) {
-        return el.checkValidity();
+    }
+
+    function save() {
+      var kept = { user: form.dataset.user, trades: chosen().map(function (box) { return box.value; }) };
+      ["description", "city", "district", "timing", "timing_date", "budget_amount", "budget_unit"].forEach(function (name) {
+        kept[name] = field[name].value;
       });
+      try {
+        window.sessionStorage.setItem(STORE, JSON.stringify(kept));
+      } catch (error) {
+        // Storage is full or switched off: the form still works.
+      }
+    }
+
+    // Only after a reload or "back", and never over what the server put into the form. Answers
+    // typed before a sign-in or a sign-out belong to somebody else.
+    function restore() {
+      var entry = window.performance.getEntriesByType("navigation")[0];
+      var again = entry && (entry.type === "reload" || entry.type === "back_forward");
+      var kept = null;
+      try {
+        kept = JSON.parse(window.sessionStorage.getItem(STORE));
+      } catch (error) {
+        kept = null;
+      }
+      if (!kept || kept.user !== form.dataset.user) return forget();
+      if (!again || !("restore" in form.dataset)) return undefined;
+      boxes.forEach(function (box) {
+        box.checked = kept.trades.indexOf(box.value) >= 0;
+      });
+      ["description", "city", "timing", "timing_date", "budget_amount", "budget_unit"].forEach(function (name) {
+        field[name].value = kept[name];
+      });
+      syncCity();
+      district.value = kept.district;
+      if (district.selectedIndex < 0) district.value = "";
+      document.addEventListener("DOMContentLoaded", function () { // htmx is ready by then
+        if (field.description.value) window.htmx.trigger(field.description, "suggest");
+      });
+      return undefined;
     }
 
     // --- trades: the suggested buttons and the full list are one choice ---
@@ -144,7 +233,9 @@
       if (event.target === suggested) syncTrades();
     });
     field.description.addEventListener("input", function () {
-      if (field.description.value.trim().length >= Number(form.dataset.min)) problem("description", false);
+      if (shortText()) return;
+      problem("description", false);
+      markDescription(false);
     });
 
     // --- the districts of the chosen city only ---
@@ -166,6 +257,7 @@
       district.value = kept;
       if (district.selectedIndex < 0) district.value = "";
       district.required = mine.length > 0;
+      district.disabled = mine.length === 0;
       form.querySelector("[data-district]").hidden = mine.length === 0;
     }
     field.city.addEventListener("change", syncCity);
@@ -179,6 +271,7 @@
       var wanted = field.timing.value === "date";
       dateBox.hidden = !wanted;
       field.timing_date.required = wanted;
+      field.timing_date.disabled = !wanted; // a half-typed date would block the step unseen
     }
     Array.from(field.timing).forEach(function (radio) {
       radio.addEventListener("change", syncDate);
@@ -206,12 +299,24 @@
       button.hidden = false;
       button.addEventListener("click", goBack);
     });
-    syncTrades();
+    form.autocomplete = "off"; // the answers come from save(), not half of them from the browser
+    form.addEventListener("input", save);
+    form.addEventListener("change", save);
+    suggested.addEventListener("click", save);
     syncCity();
+    restore();
+    syncTrades();
     syncDate();
-    // After a reload the browser still knows the step it was on.
+    // After a reload the browser still knows the step it was on; a step is shown only when the
+    // answers before it are there.
     var state = window.history.state;
-    show((state && state.requestStep) || opened, false);
+    current = Math.min((state && state.requestStep) || current, firstIncomplete());
+    window.history.replaceState({ requestStep: current, requestDepth: depth() }, "");
+    show(current, false);
+    window.addEventListener("pageshow", function (event) {
+      if (!event.persisted) return;
+      form.querySelector('[type="submit"]').disabled = false; // the page as it was left
+    });
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);

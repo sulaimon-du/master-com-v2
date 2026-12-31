@@ -2,8 +2,8 @@
 
 The browser holds a random key in a cookie; the table holds only its hash, so a copy of the
 database opens nobody's draft. A draft is checked like a request before it is kept, never holds an
-address, and is not linked to an account. It is deleted when the request is published, or by the
-worker once it is a day old. Callers commit.
+address, and is not linked to an account. It is deleted when the request is published, on
+sign-out, or by the worker once it is a day old. Callers commit.
 """
 
 from datetime import timedelta
@@ -19,6 +19,7 @@ from app.schemas.requests import RequestInput
 from app.services import rate_limit, requests
 
 KEPT = timedelta(hours=24)
+RESUME = "/requests/new?draft=1"  # where the sign-in returns to
 # Phones of one mobile operator may share an address, so this is loose: it only keeps one sender
 # from filling the table.
 IP_DAILY_LIMIT = 50

@@ -17,7 +17,7 @@ from app.core.i18n import translate
 from app.models.user import User
 from app.services import accounts, auth, masters
 from app.services.storage import get_storage
-from app.web.auth import NOTICES, google_redirect, notice_page
+from app.web.auth import NOTICES, drop_draft, google_redirect, notice_page
 from app.web.cookies import SESSION, cookie_name, delete_cookie
 from app.web.csrf import CSRFProtected
 from app.web.deps import client_ip, current_lang, current_user
@@ -79,6 +79,7 @@ def revoke_sessions(
     auth.revoke_all_sessions(db, user.id)
     response = RedirectResponse("/signin?notice=signed_out", status_code=303)
     delete_cookie(response, SESSION, settings)
+    drop_draft(request, response, db)
     return response
 
 

@@ -185,6 +185,7 @@ def _new_page(
     error: RequestCode | None = None,
     start: int = 1,
     notice: str | None = None,
+    draft_lost: bool = False,
 ) -> HTMLResponse:
     """`start` is the step the form opens at; a refusal opens the one that holds the mistake."""
     return render(
@@ -196,6 +197,7 @@ def _new_page(
         error=_err(error) if error else None,
         start=STEP.get(error, LAST_STEP) if error else start,
         notice=notice,
+        draft_lost=draft_lost,
         trades=request_options.trades_for(db, values.description, lang=current_lang(request)),
         **_form_context(db, request),
     )
@@ -278,7 +280,7 @@ def request_new(
     # The way back from the sign-in. The request is shown once more, never published by itself.
     kept = request_drafts.load(db, _draft_key(request))
     if kept is None:
-        return _new_page(request, db, user, FormValues(), notice="requests.draft_lost")
+        return _new_page(request, db, user, FormValues(), draft_lost=True)
     notice = "requests.draft_back" if user else None
     return _new_page(request, db, user, _values_of(kept), start=LAST_STEP, notice=notice)
 
@@ -302,7 +304,7 @@ def request_create(
         status = CREATE_STATUS.get(exc.code, 422)
         return _new_page(request, db, user, values, status=status, error=exc.code)
     if user is None:
-        response = signin_redirect(f"{NEW}?draft=1")
+        response = signin_redirect(request_drafts.RESUME)
         max_age = int(request_drafts.KEPT.total_seconds())
         set_cookie(response, DRAFT, str(key), get_settings(), max_age=max_age)
         return response
