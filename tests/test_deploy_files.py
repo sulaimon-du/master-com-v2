@@ -130,6 +130,7 @@ BACKUP_ONLY = (
     "BACKUP_BUCKET",
     "BACKUP_ACCESS_KEY_ID",
     "BACKUP_SECRET_ACCESS_KEY",
+    "BACKUP_PING_URL",
 )
 
 
@@ -315,9 +316,13 @@ case "{name} $*" in
 esac
 case "$*" in
   *"rev-parse"*) echo abc1234 ;;
+  *"printenv APP_COMMIT"*) [ -n "$LIVE_COMMIT" ] || exit 1; echo "$LIVE_COMMIT" ;;
+  *"diff --name-only"*) [ -n "$NEW_MIGRATION" ] && echo "$NEW_MIGRATION" ;;
+  *"cat /etc/caddy/Caddyfile"*) echo "$CADDY_LIVE" ;;
   *"ps --status running --quiet db"*) [ -n "$DB_RUNNING" ] && echo c0ffee ;;
   *"ps --status running --services"*) for s in $RUNNING_SERVICES; do echo "$s"; done ;;
-  *"ps --status restarting --services"*) for s in $RESTARTING; do echo "$s"; done ;;
+  *"ps --quiet bot worker"*) echo b07; echo 30c ;;
+  *"State.StartedAt"*) if [ -n "$RESTARTING" ]; then wc -l <"$CALLS"; else echo t0; fi ;;
   *"volume ls"*) [ -n "$HAS_DB_VOLUME" ] && echo ustoiman_db-data ;;
 esac
 exit 0
@@ -333,12 +338,21 @@ def _deploy(
     backup: bool = True,
     running: str = "bot worker",
     restarting: str = "",
+    args: tuple[str, ...] = (),
+    new_migration: str = "",
+    caddy_live: str = "same",
+    live_commit: str = "",
+    last_good: str = "",
 ):
     repo = tmp_path / "repo"
     (repo / "deploy").mkdir(parents=True)
     shutil.copy(DEPLOY, repo / "deploy" / "deploy.sh")
     (repo / ".env.prod").write_text("SITE_DOMAIN=example.test\n")
     (repo / "compose.prod.yml").write_text("services: {}\n")
+    (repo / "deploy" / "Caddyfile").write_text("same\n")
+    (repo / ".git").mkdir()
+    if last_good:
+        (repo / ".git" / "ustoiman-last-good").write_text(last_good + "\n")
     calls = tmp_path / "calls.log"
     if backup:
         (repo / "deploy" / "backup.sh").write_text(
@@ -352,7 +366,7 @@ def _deploy(
         stub.write_text(STUB.replace("{name}", name))
         stub.chmod(0o755)
     result = subprocess.run(  # noqa: S603
-        ["/usr/bin/env", "bash", str(repo / "deploy" / "deploy.sh")],
+        ["/usr/bin/env", "bash", str(repo / "deploy" / "deploy.sh"), *args],
         env={
             "PATH": f"{bin_dir}:/usr/bin:/bin",
             "CALLS": str(calls),
@@ -361,6 +375,9 @@ def _deploy(
             "HAS_DB_VOLUME": "1" if db_volume else "",
             "RUNNING_SERVICES": running,
             "RESTARTING": restarting,
+            "NEW_MIGRATION": new_migration,
+            "CADDY_LIVE": caddy_live,
+            "LIVE_COMMIT": live_commit,
         },
         capture_output=True,
         text=True,
@@ -368,6 +385,11 @@ def _deploy(
     )
     lines = calls.read_text().splitlines() if calls.exists() else []
     return result, lines
+
+
+def _docker_actions(lines: list[str]) -> list[str]:
+    """Docker calls apart from reading which version runs, which changes nothing."""
+    return [x for x in lines if x.startswith("docker") and "printenv APP_COMMIT" not in x]
 
 
 def _index(lines: list[str], fragment: str, start: int = 0) -> int:
@@ -394,6 +416,26 @@ def test_deploy_runs_the_steps_in_order(tmp_path: Path) -> None:
     for line in calls:
         if line.startswith("docker compose"):
             assert "-f compose.prod.yml" in line and "--env-file .env.prod" in line
+
+
+@pytest.mark.parametrize(("good", "hint"), [("1e55e11", True), ("abc1234", False), ("", False)])
+def test_the_way_back_is_the_last_version_that_passed(
+    tmp_path: Path, good: str, hint: bool
+) -> None:
+    """Never the broken version itself, which is what runs when a failed deploy is repeated."""
+    result, _ = _deploy(tmp_path, live_commit="bad0bad", last_good=good, fail_on="/health/ready")
+    assert result.returncode != 0
+    assert ("deploy.sh --commit 1e55e11" in result.stderr) is hint
+    assert "--commit bad0bad" not in result.stderr and "--commit abc1234" not in result.stderr
+    noted = tmp_path / "repo" / ".git" / "ustoiman-last-good"
+    assert (noted.read_text().strip() if noted.exists() else "") == good
+
+
+def test_a_deploy_that_passes_is_noted_as_good(tmp_path: Path) -> None:
+    result, _ = _deploy(tmp_path)
+    assert result.returncode == 0, result.stderr
+    noted = tmp_path / "repo" / ".git" / "ustoiman-last-good"
+    assert noted.read_text().strip() == "abc1234"
 
 
 def test_deploy_passes_the_commit_to_the_build(tmp_path: Path) -> None:
@@ -462,22 +504,31 @@ def test_deploy_checks_that_the_bot_and_the_worker_stay_up(tmp_path: Path) -> No
     result, calls = _deploy(tmp_path)
     assert result.returncode == 0, result.stderr
     ready = _index(calls, "/health/ready")
+    bot = _index(calls, "exec -T bot")
     look = "ps --status running --services bot worker"
     checks = [i for i, line in enumerate(calls) if look in line]
-    assert len(checks) == 3 and checks[0] > ready
-    assert "sleep 10" in calls[checks[0] - 1]
+    started = [i for i, line in enumerate(calls) if "State.StartedAt" in line]
+    assert ready < bot < started[0] < checks[0] and checks[-1] < started[1]
+    assert len(checks) == 4 and all("sleep 5" in calls[i - 1] for i in checks)
     assert "is live" in result.stdout
 
 
 @pytest.mark.parametrize(
-    ("running", "restarting"),
-    [("bot", ""), ("worker", ""), ("", ""), ("bot worker", "worker"), ("bot worker", "bot")],
+    ("running", "restarting", "fail_on"),
+    [
+        ("bot", "", ""),
+        ("worker", "", ""),
+        ("", "", ""),
+        # Rehearsal 2026-12-31: up at every look, but crashing in between.
+        ("bot worker", "bot", ""),
+        ("bot worker", "", "exec -T bot"),
+    ],
 )
 def test_a_bot_or_worker_that_is_down_or_restarting_fails_the_deploy(
-    tmp_path: Path, running: str, restarting: str
+    tmp_path: Path, running: str, restarting: str, fail_on: str
 ) -> None:
     """Review M4: a bot or worker stuck on a startup problem must not read as "is live"."""
-    result, _ = _deploy(tmp_path, running=running, restarting=restarting)
+    result, _ = _deploy(tmp_path, running=running, restarting=restarting, fail_on=fail_on)
     assert result.returncode != 0
     assert "bot or the worker" in result.stderr
     assert "is live" not in result.stdout
@@ -490,10 +541,72 @@ def test_health_check_failure_exits_non_zero(tmp_path: Path) -> None:
     assert "health" in result.stderr.lower()
 
 
+def test_an_invalid_caddyfile_stops_before_the_switch(tmp_path: Path) -> None:
+    result, calls = _deploy(tmp_path, fail_on="caddy validate")
+    assert result.returncode != 0
+    assert "old containers keep serving" in result.stderr
+    assert not any(" up -d" in line or "alembic" in line for line in calls)
+
+
+@pytest.mark.parametrize(("live", "restarts"), [("same", False), ("old", True)])
+def test_caddy_restarts_only_for_a_changed_caddyfile(
+    tmp_path: Path, live: str, restarts: bool
+) -> None:
+    """Compose does not see a changed bind-mounted file; Caddy would keep the old settings."""
+    result, calls = _deploy(tmp_path, caddy_live=live)
+    assert result.returncode == 0, result.stderr
+    assert any("--force-recreate caddy" in line for line in calls) is restarts
+
+
+def test_going_back_builds_the_old_commit_without_migrating(tmp_path: Path) -> None:
+    result, calls = _deploy(tmp_path, args=("--commit", "1234567"))
+    assert result.returncode == 0, result.stderr
+    order = [
+        _index(calls, "git checkout --quiet --detach 1234567"),
+        _index(calls, " build"),
+        _index(calls, "backup.sh"),
+        _index(calls, " up -d"),
+        _index(calls, "/health/ready"),
+        _index(calls, "git checkout --quiet main"),
+    ]
+    assert order == sorted(order)
+    assert not any("git pull" in line or "alembic" in line or "app.seed" in line for line in calls)
+
+
+def test_going_back_returns_to_main_after_a_failure(tmp_path: Path) -> None:
+    result, calls = _deploy(tmp_path, args=("--commit", "1234567"), fail_on=" build")
+    assert result.returncode != 0
+    assert calls[-1] == "git checkout --quiet main"
+
+
+def test_going_back_past_a_migration_needs_the_explicit_flag(tmp_path: Path) -> None:
+    new = "migrations/versions/0099_new.py"
+    result, calls = _deploy(tmp_path, args=("--commit", "1234567"), new_migration=new)
+    assert result.returncode != 0
+    assert new in result.stderr and "--allow-newer-schema" in result.stderr
+    assert not any("checkout" in line for line in calls) and _docker_actions(calls) == []
+    (tmp_path / "again").mkdir()
+    result, _ = _deploy(
+        tmp_path / "again",
+        args=("--commit", "1234567", "--allow-newer-schema"),
+        new_migration=new,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    "args", [("--commit",), ("--commit", "main; id"), ("--force",), ("--allow-newer-schema",)]
+)
+def test_deploy_refuses_unknown_arguments(tmp_path: Path, args: tuple[str, ...]) -> None:
+    result, calls = _deploy(tmp_path, args=args)
+    assert result.returncode == 2 and "usage" in result.stderr
+    assert calls == []
+
+
 def test_failed_pull_changes_nothing(tmp_path: Path) -> None:
     result, calls = _deploy(tmp_path, fail_on="git pull")
     assert result.returncode != 0
-    assert not any(line.startswith("docker") for line in calls)
+    assert _docker_actions(calls) == []
 
 
 # ---- audit additions (triage: a1 I1, M1, M3; a3 M5) -------------------------------------------

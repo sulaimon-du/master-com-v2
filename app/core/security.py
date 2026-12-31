@@ -5,12 +5,17 @@ import hmac
 import secrets
 from contextlib import suppress
 from functools import lru_cache
+from threading import BoundedSemaphore
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
 # Argon2id with argon2-cffi defaults (RFC 9106 low-memory profile). Decision R-019.
 _hasher = PasswordHasher()
+# Each hash or check takes 64 MiB. Sync routes run in up to 40 threads, so a burst of sign-ins
+# could take 2.5 GiB of the 4 GiB server (audit a1 M7): at most 4 at once, the rest wait.
+MAX_PARALLEL_HASHES = 4
+_slots = BoundedSemaphore(MAX_PARALLEL_HASHES)
 
 
 def new_token() -> str:
@@ -28,7 +33,8 @@ def tokens_match(expected: str, given: str) -> bool:
 
 
 def hash_password(password: str) -> str:
-    return _hasher.hash(password)
+    with _slots:
+        return _hasher.hash(password)
 
 
 def verify_password(password_hash: str | None, password: str) -> bool:
@@ -37,16 +43,18 @@ def verify_password(password_hash: str | None, password: str) -> bool:
         _dummy_verify(password)
         return False
     try:
-        return _hasher.verify(password_hash, password)
+        with _slots:
+            return _hasher.verify(password_hash, password)
     except (VerifyMismatchError, VerificationError, InvalidHashError):
         return False
 
 
 @lru_cache
 def _dummy_hash() -> str:
-    return _hasher.hash(secrets.token_urlsafe(16))
+    return hash_password(secrets.token_urlsafe(16))
 
 
 def _dummy_verify(password: str) -> None:
-    with suppress(VerificationError):
-        _hasher.verify(_dummy_hash(), password)
+    dummy = _dummy_hash()  # before taking a slot: the first call takes one itself
+    with _slots, suppress(VerificationError):
+        _hasher.verify(dummy, password)

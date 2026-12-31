@@ -3,7 +3,8 @@
 # Each night's result is written to /tmp/backup-status as "<state> <epoch seconds>". The
 # container's healthcheck (deploy/backup-health.sh) turns it "unhealthy" (docker compose ps)
 # after a failed night, or when the last good backup is more than 26 hours old (a missed or hung
-# night), until the next good one; the loop keeps running.
+# night), until the next good one; the loop keeps running. With BACKUP_PING_URL set, a monitoring
+# service hears about every night too and alerts the owner when a night fails or stays silent.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -25,8 +26,10 @@ while true; do
   wait "$sleeper"
   if "$here/backup.sh"; then
     echo "ok $(date -u +%s)" >"$status"
+    python3 "$here/backup/ping.py" ok || true
   else
     echo "failed $(date -u +%s)" >"$status"
     echo "backup-loop: ERROR: tonight's backup failed, see the lines above" >&2
+    python3 "$here/backup/ping.py" fail || true
   fi
 done

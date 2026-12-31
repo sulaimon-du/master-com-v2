@@ -35,6 +35,7 @@ x-app-env: &app-env
   BACKUP_BUCKET: ""
   BACKUP_ACCESS_KEY_ID: ""
   BACKUP_SECRET_ACCESS_KEY: ""
+  BACKUP_PING_URL: ""
 
 # Least privilege for the bot and the worker (R-021): no blocklist key, no Google secret, no
 # uploads. They send Telegram messages (the worker also email); they never take photos or
@@ -209,6 +210,8 @@ services:
       BACKUP_ACCESS_KEY_ID: ${BACKUP_ACCESS_KEY_ID:?set BACKUP_ACCESS_KEY_ID in .env.prod}
       BACKUP_SECRET_ACCESS_KEY: ${BACKUP_SECRET_ACCESS_KEY:?set BACKUP_SECRET_ACCESS_KEY in .env.prod}
       BACKUP_KEEP_DAYS: "14"
+      # Optional "dead man's switch" (deploy/backup/ping.py): told after every night.
+      BACKUP_PING_URL: ${BACKUP_PING_URL:-}
     networks: [internal]
     logging: *logging
     depends_on:

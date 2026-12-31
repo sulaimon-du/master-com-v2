@@ -122,7 +122,7 @@ class Settings(BaseSettings):
     # (Render's disk is ephemeral) unless set explicitly. Off hides upload controls, POSTs are 404.
     uploads_enabled: bool | None = None
     # Sentry error monitoring (PRODUCT_RULES A3, R-024): on only when SENTRY_DSN is set.
-    # The release defaults to Render's RENDER_GIT_COMMIT when SENTRY_RELEASE is not set.
+    # The release defaults to RENDER_GIT_COMMIT, then APP_COMMIT, when SENTRY_RELEASE is not set.
     sentry_dsn: SecretStr | None = None
     sentry_release: str | None = None
     # Outgoing email (PRODUCT_RULES A4, audit a1 C1). SMTP_HOST set: email goes out through this
@@ -239,7 +239,9 @@ class Settings(BaseSettings):
         if host and host not in self.allowed_hosts:
             self.allowed_hosts = [*self.allowed_hosts, host]
         if self.sentry_release is None:
-            self.sentry_release = os.environ.get("RENDER_GIT_COMMIT", "").strip() or None
+            # Render's commit on staging; the VPS image carries its own (Dockerfile APP_COMMIT).
+            commit = os.environ.get("RENDER_GIT_COMMIT") or os.environ.get("APP_COMMIT") or ""
+            self.sentry_release = commit.strip() or None
         if self.uploads_enabled is None:
             self.uploads_enabled = not self.is_production_like
         # Uploads on staging/production without R2 would land on Render's wiped disk: refuse.
