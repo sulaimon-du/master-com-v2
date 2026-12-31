@@ -71,6 +71,14 @@ def test_release_falls_back_to_render_commit(monkeypatch) -> None:
     assert make_settings(sentry_release="v1").sentry_release == "v1"
 
 
+def test_release_on_the_vps_is_the_image_commit(monkeypatch) -> None:
+    monkeypatch.delenv("RENDER_GIT_COMMIT", raising=False)
+    monkeypatch.setenv("APP_COMMIT", "fedcba9")
+    assert make_settings().sentry_release == "fedcba9"
+    monkeypatch.setenv("APP_COMMIT", "")
+    assert make_settings().sentry_release is None
+
+
 def test_init_without_dsn_is_off(recorded) -> None:
     assert monitoring.init_sentry(make_settings(), component="web") is False
     assert recorded == []

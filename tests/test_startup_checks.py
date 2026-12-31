@@ -374,7 +374,5 @@ def test_env_prod_example_names_the_smtp_settings_without_values() -> None:
     assert values["SMTP_PASSWORD"] == "" and values["SMTP_USER"] == ""
     assert values["EMAIL_FROM"] == "UstoiMan <no-reply@ustoiman.tj>"
     assert "EMAIL_REPLY_TO" in values
-    # Brevo is named in a comment only; the code has no provider defaults.
-    text = ENV_EXAMPLE.read_text()
-    assert "smtp-relay.brevo.com" in text
-    assert values["SMTP_HOST"] == ""
+    # The chosen provider's public address is filled in (R-031 #1); the code itself has no default.
+    assert values["SMTP_HOST"] == "smtp-relay.brevo.com"

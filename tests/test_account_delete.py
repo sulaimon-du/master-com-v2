@@ -561,7 +561,7 @@ def test_deletion_fails_closed_without_the_blocklist_secret(
     u = fresh_user(db, p.user.id)
     assert u.deleted_at is None and u.email == p.email
     assert job_payloads(db, "admin_alert")[-1] == {"deletion_user_id": p.user.id}
-    # The alert fits while the secret is missing and the account still exists.
+    # The alert fits while the account still exists.
     admin = admin_user(db)
     admin.telegram_id = uuid.uuid4().int % 10**12
     db.flush()
@@ -573,6 +573,12 @@ def test_deletion_fails_closed_without_the_blocklist_secret(
     ]
     assert sends and all(s["user_id"] == admin.id for s in sends)
     assert notifications._admin_alert_message(db, sends[0]) is not None
+    # The worker cannot see the site's secret (R-021), so the alert never depends on it.
+    monkeypatch.setenv("BLOCKLIST_SECRET", "b" * 40)
+    get_settings.cache_clear()
+    assert notifications._admin_alert_message(db, sends[0]) is not None
+    monkeypatch.setenv("BLOCKLIST_SECRET", "")
+    get_settings.cache_clear()
 
     # Without a master profile nothing needs the blocklist: the deletion goes ahead.
     plain = person(db)

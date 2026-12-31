@@ -371,11 +371,12 @@ def _alert_subject(db: Session, payload: dict[str, Any]) -> tuple[str, int | str
         fits = thread is not None and thread.status == "open"
         return ("support", support_message_id) if fits else None
     if isinstance(deletion_user_id, int):
-        # An account deletion refused for want of BLOCKLIST_SECRET; told while it still is.
+        # An account deletion refused for want of BLOCKLIST_SECRET, while the account is still
+        # there. The secret itself is not checked here: this runs in the worker, which never has
+        # it in production (R-021), so the check would say "missing" even when the site has it.
         user = db.get(User, deletion_user_id)
         waiting = user is not None and user.deleted_at is None
-        missing = get_settings().blocklist_secret is None
-        return ("deletion", deletion_user_id) if waiting and missing else None
+        return ("deletion", deletion_user_id) if waiting else None
     return None
 
 

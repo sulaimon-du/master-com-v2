@@ -11,7 +11,8 @@ from tests.conftest import ALEMBIC_INI
 from tests.test_constraints import NOW, master, user
 
 
-def test_legacy_rows_are_backfilled_or_block_the_upgrade(migrated_engine) -> None:
+def test_legacy_rows_are_backfilled_or_block_the_upgrade(migrated_engine, clean_auth) -> None:
+    # clean_auth: a chosen request left by a web test would block the upgrade for good.
     cfg = Config(ALEMBIC_INI)
     with Session(migrated_engine) as s:
         city = City(slug="t-mig", name_ru="М", name_tg="М", region="dushanbe", kind="city")

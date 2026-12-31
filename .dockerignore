@@ -8,6 +8,7 @@ app/static/fonts
 .pytest_cache
 .ruff_cache
 .env
+.env.*
 *.md
 !README.md
 docs

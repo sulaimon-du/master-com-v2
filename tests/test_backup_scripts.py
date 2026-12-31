@@ -371,6 +371,62 @@ def test_backup_health_fails_without_a_readable_status(tmp_path: Path, status: s
     assert _health(tmp_path, status).returncode != 0
 
 
+# ---- the ping after each night (BACKUP_PING_URL) -------------------------------------------------
+
+PING = DEPLOY / "backup" / "ping.py"
+
+
+def _ping():  # type: ignore[no-untyped-def]
+    spec = importlib.util.spec_from_file_location("backup_ping", PING)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize(("result", "path"), [("ok", "/uuid"), ("fail", "/uuid/fail")])
+def test_ping_reports_the_night(monkeypatch, result: str, path: str) -> None:  # type: ignore[no-untyped-def]
+    import contextlib
+
+    ping, urls = _ping(), []
+
+    def urlopen(url: str, timeout: int):  # type: ignore[no-untyped-def]
+        urls.append(url)
+        return contextlib.nullcontext()
+
+    monkeypatch.setattr(ping.urllib.request, "urlopen", urlopen)
+    monkeypatch.setenv("BACKUP_PING_URL", " https://hc.example.test/uuid/ ")
+    assert ping.main([result]) == 0
+    assert urls == ["https://hc.example.test" + path]
+
+
+def test_ping_is_off_without_a_url_and_never_prints_it(monkeypatch, capsys) -> None:  # type: ignore[no-untyped-def]
+    ping, tries = _ping(), []
+
+    def refuse(url: str, timeout: int):  # type: ignore[no-untyped-def]
+        tries.append(url)
+        raise OSError(f"no route to {url}")
+
+    monkeypatch.setattr(ping.urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(ping.time, "sleep", lambda _s: None)
+    monkeypatch.setenv("BACKUP_PING_URL", "")
+    assert ping.main(["ok"]) == 0 and tries == []
+    monkeypatch.setenv("BACKUP_PING_URL", "http://hc.example.test/uuid-1")
+    assert ping.main(["ok"]) == 1 and tries == []
+    monkeypatch.setenv("BACKUP_PING_URL", "https://hc.example.test/uuid-1")
+    assert ping.main(["ok"]) == 1 and len(tries) == ping.TRIES
+    err = capsys.readouterr().err
+    assert "OSError" in err and "uuid-1" not in err
+
+
+def test_loop_pings_after_each_result_and_survives_a_failed_ping() -> None:
+    loop = LOOP.read_text()
+    ok, failed = loop.index('echo "ok '), loop.index('echo "failed ')
+    assert ok < loop.index('backup/ping.py" ok || true') < failed
+    assert failed < loop.index('backup/ping.py" fail || true')
+    assert "backup/ping.py" in (DEPLOY / "backup" / "Dockerfile").read_text()
+
+
 def test_loop_and_healthcheck_share_the_status_file() -> None:
     for script in (LOOP, HEALTH):
         assert 'status="${BACKUP_STATUS_FILE:-/tmp/backup-status}"' in script.read_text()

@@ -457,6 +457,15 @@ Week 12 (spec `docs/superpowers/specs/2026-12-03-week-12-audit-prod-backups-laun
 27. **Sign-up, resend and forgot-password accept only addresses the SMTP sender accepts** (plain ASCII, the `mailbox_address` rule): a Cyrillic or other non-ASCII address gets a friendly ru/tg message on the form instead of an account that never receives its confirmation (review M7). Sign-in keeps the looser check, so nothing stored earlier is locked out.
 28. **`deploy.sh` checks more than the site**: a stopped `db` whose data volume exists is started and backed up (only a server without the volume skips the backup), and after the switch `bot` and `worker` must be running and not restarting (review M2, M4).
 
+## R-032 Launch preparation while the server and the domain wait (2026-12-31; Claude's calls, for the owner to confirm)
+The owner: «Подготовь все, покупка и настройка сервера и домена пока задержится». Answer by number.
+1. **A failed or missing nightly backup alerts the owner through a monitoring service** (healthchecks.io style, `BACKUP_PING_URL`, optional): the backup container calls a URL after every night, `/fail` after a bad one. Chosen over an alert from our own worker because it also notices a dead server. The service receives no site or user data, only the call itself; the URL is a secret and only the `backup` service gets it.
+2. **At most 4 password hashes run at once** (audit a1 M7): each takes 64 MiB, so a burst of sign-ins could fill the 4 GB server. The rest wait their turn.
+3. **`deploy.sh --commit <version>` rolls back in one command**: it builds the older commit, backs up and switches, never touches the schema, refuses when newer migrations exist (`--allow-newer-schema` overrides) and always returns the checkout to `main`. A PR with a migration is never reverted on GitHub (the revert deletes the file and the next deploy fails); it gets a forward fix. Updates R-031 #11.
+4. **`deploy.sh` validates the Caddyfile before the switch and restarts Caddy when it changed**: Compose does not notice a changed mounted file, so the new settings would not have applied.
+5. **`deploy/server-setup.sh` sets up the server** instead of commands typed by hand. Root sign-in is switched off last, after the owner confirms that the new user can sign in, so a failed run can always be repeated. It also fixes the guide: the SSH settings file is now `00-ustoiman.conf`, because sshd keeps the first value it reads and the cloud image's `50-cloud-init.conf` could have kept password sign-in on. It adds 2 GB of swap for the image build.
+6. **`deploy/env.sh` creates and checks `.env.prod`** (`new`, `check`, `live`); `live` signs in to the mail server, asks Telegram for the bot and writes a test file to each R2 bucket. It prints names and outcomes, never values. The owner may prepare the file on their own computer, outside the repository, before the server exists.
+
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); domain `ustoiman.tj` chosen for launch (week 12, not bought yet; one setting, R-031 #10).
 - Visual direction: tentative pick in R-014; final confirmation pending.
