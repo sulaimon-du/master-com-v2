@@ -6,21 +6,21 @@
 {%- for text, hit in segments -%}{%- if hit -%}<mark>{{ text }}</mark>{%- else -%}{{ text }}{%- endif -%}{%- endfor -%}
 {%- endmacro %}
 
-{% macro card(m, level=2) -%}
-<article class="group relative grid content-start gap-2.5">
+{% macro card(m, level=2, wide=false) -%}
+<article class="group relative grid content-start gap-2.5{% if wide %} lg:gap-3.5 lg:border-b lg:border-line lg:pb-7{% endif %}">
   {% if m.photos %}
   <ul class="grid grid-cols-3 gap-0.5 overflow-hidden rounded-card">
     {% for p in m.photos %}<li><img src="{{ p.url }}" alt="{{ t('search.photo_alt', title=p.title) }}" width="240" height="240" loading="lazy" class="aspect-square w-full bg-surface-2 object-cover"></li>{% endfor %}
   </ul>
   {% endif %}
-  <div class="flex gap-2.5">
-    {{ av.avatar(m.avatar_url, m.display_name | map(attribute=0) | join) }}
-    <div class="grid min-w-0 content-start">
+  <div class="flex gap-2.5{% if wide %} lg:items-center lg:gap-3{% endif %}">
+    {{ av.avatar(m.avatar_url, m.display_name | map(attribute=0) | join, 'size-8 lg:size-11' if wide else 'size-8') }}
+    <div class="grid min-w-0 flex-1 content-start">
       <h{{ level }} class="text-sm/[1.125rem] break-words"><a class="no-underline after:absolute after:inset-0 group-hover:underline" href="{{ url_for('master_profile', slug=m.slug).path }}">{{ hl(m.display_name) }}</a></h{{ level }}>
       <p class="text-xs text-muted">
         {%- for s in m.specialties %}{{ hl(s) }}{% if not loop.last %}, {% endif %}{% endfor %}
         {%- if m.area %}{% if m.specialties %} · {% endif %}{{ m.area }}{% endif %}
-        {%- if m.experience_years is not none %} · {{ t('profile.experience', years=m.experience_years) }}{% endif -%}
+        {%- if m.experience_years is not none %} · <span class="whitespace-nowrap">{{ t('profile.experience', years=m.experience_years) }}</span>{% endif -%}
       </p>
       {% if m.headline | selectattr(1) | list %}<p class="text-xs text-muted">{{ hl(m.headline) }}</p>{% endif %}
       {% if m.rating is not none or m.completed or m.unclaimed or not m.is_available %}
@@ -32,6 +32,12 @@
       </p>
       {% endif %}
     </div>
+    {% if wide %}
+    <p class="relative hidden shrink-0 gap-3 lg:flex">
+      {% if m.photos %}<a class="btn btn-secondary min-h-11 no-underline" href="{{ url_for('master_profile', slug=m.slug).path }}#works">{{ t('search.all_works') }}</a>{% endif %}
+      <a class="btn btn-primary min-h-11 no-underline" href="{{ url_for('master_profile', slug=m.slug).path }}#contacts">{{ t('search.contact') }}</a>
+    </p>
+    {% endif %}
   </div>
 </article>
 {%- endmacro %}

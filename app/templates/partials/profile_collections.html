@@ -1,6 +1,6 @@
 {# Portfolio grid on the public profile: square tiles, cover = first visible photo. #}
 {% macro grid(profile, is_owner) -%}
-<section aria-labelledby="works-title" class="grid gap-3">
+<section id="works" aria-labelledby="works-title" class="grid scroll-mt-4 gap-3">
   <h2 id="works-title" class="text-2xl">{{ t('profile.works') }}</h2>
   {% if profile.collections %}
   <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3">

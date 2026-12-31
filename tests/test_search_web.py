@@ -84,8 +84,9 @@ def test_filters_round_trip_in_the_form_pills_and_page_links(web: TestClient, db
     assert '<option value="dushanbe" selected>' in html
     assert 'name="available" value="1" checked' in html
     assert 'value="мастер"' in html
-    # pills show the active filters; the next-page link keeps all of them
-    assert "search.remove" not in html and "pill" in html
+    # chips show the active filters; the next-page link keeps all of them
+    assert "Убрать фильтр: Сантехник" in html and "Убрать фильтр: Душанбе" in html
+    assert "search." not in re.sub(r"id=\"[^\"]*\"", "", html)  # every text is translated
     next_link = (
         next(
             part
@@ -131,7 +132,7 @@ def test_timeout_is_a_friendly_message_with_status_200(
 
 def test_empty_result_offers_did_you_mean_dropping_the_text(web: TestClient, db: Session) -> None:
     _master(db, specs=("santekhnik",))
-    r = web.get("/search", params={"q": "электрик", "available": "1"})
+    r = web.get("/search", params={"q": "электрек", "available": "1"})
     html = r.text.replace("&amp;", "&")
     assert 'id="search-suggestion"' in html
     assert "/search?s=elektrik&available=1" in html
@@ -168,8 +169,7 @@ def test_home_has_search_form_and_category_tiles(web: TestClient, db: Session) -
     r = web.get("/")
     html = r.text
     assert 'action="/search"' in html and 'method="get"' in html
-    assert 'name="q"' in html and 'name="s"' in html and 'name="c"' in html
-    assert "<optgroup" in html
+    assert 'name="q"' in html and 'name="c"' in html
     slugs = list(db.scalars(select(Category.slug).where(Category.is_active)))
     assert len(slugs) == 12
     for slug in slugs:

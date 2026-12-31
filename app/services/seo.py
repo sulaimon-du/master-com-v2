@@ -325,6 +325,19 @@ def _page_meta(
     )
 
 
+def home_meta(lang: str) -> PageMeta:
+    app = get_settings().app_name
+    return _page_meta(
+        title=translate(lang, "seo.home_title", app=app),
+        description=translate(lang, "seo.home_description", app=app),
+        path="/",
+        lang=lang,
+        og_type="website",
+        image="/static/icons/icon-512.png",
+        index=True,
+    )
+
+
 def profile_meta(view: ProfileView, *, lang: str) -> PageMeta:
     app = get_settings().app_name
     specialty = view.specialties[0].name if view.specialties else None

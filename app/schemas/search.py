@@ -23,6 +23,7 @@ class SearchQuery:
     available: bool
     sort: Sort | None
     page: int
+    photos: bool = False  # only masters who show photos of works
 
 
 class CardPhoto(BaseModel):

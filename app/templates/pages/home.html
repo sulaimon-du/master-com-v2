@@ -1,70 +1,54 @@
 {% extends "base.html" %}
+{% import "partials/search_box.html" as sb with context %}
+{% import "partials/icons.html" as ic %}
 {% block content %}
-<div class="grid gap-10">
-  <section class="grid gap-6" aria-labelledby="home-title">
+<div class="grid gap-8 md:gap-16">
+  <section class="grid gap-4 md:gap-7" aria-labelledby="home-title">
     <h1 id="home-title" class="text-5xl">{{ t('home.title') }}</h1>
-    <p class="max-w-prose text-lg text-muted">{{ t('home.lead') }}</p>
-    <form method="get" action="{{ url_for('search_page').path }}" class="card grid gap-4 sm:grid-cols-2" role="search" aria-label="{{ t('home.search_title') }}">
-      <div class="grid gap-1.5 sm:col-span-2">
-        <label for="home-q" class="text-sm font-semibold">{{ t('search.q_label') }}</label>
-        <input id="home-q" name="q" type="search" maxlength="100" placeholder="{{ t('search.q_placeholder') }}" class="input">
-      </div>
-      <div class="grid gap-1.5">
-        <label for="home-s" class="text-sm font-semibold">{{ t('search.specialty') }}</label>
-        <select id="home-s" name="s" class="input">
-          <option value="">{{ t('search.specialty_any') }}</option>
-          {% for c in options.categories %}
-          <optgroup label="{{ c.name }}">
-            {% for s in c.specialties %}<option value="{{ s.slug }}">{{ s.name }}</option>{% endfor %}
-          </optgroup>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="grid gap-1.5">
-        <label for="home-c" class="text-sm font-semibold">{{ t('search.city') }}</label>
-        <select id="home-c" name="c" class="input">
-          <option value="">{{ t('search.city_any') }}</option>
-          {% for c in options.cities %}<option value="{{ c.slug }}">{{ c.name }}</option>{% endfor %}
-        </select>
-      </div>
-      <button class="btn btn-primary sm:col-span-2" type="submit">{{ t('search.submit') }}</button>
-    </form>
+    {{ sb.search_box(options.cities) }}
   </section>
 
-  <section class="card grid gap-3" aria-labelledby="home-request">
-    <h2 id="home-request" class="text-3xl">{{ t('home.request_title') }}</h2>
-    <p class="max-w-prose text-muted">{{ t('home.request_text') }}</p>
-    <p><a class="btn btn-primary no-underline" href="{{ url_for('request_new').path }}">{{ t('seo.post_request') }}</a></p>
-  </section>
-
-  <section class="grid gap-4" aria-labelledby="home-cats">
-    <h2 id="home-cats" class="text-3xl">{{ t('home.categories') }}</h2>
-    {#- Every tile is as tall as the tallest one (auto-rows-fr + h-full); long names wrap to at
-        most 3 lines, the full name stays in the title. #}
-    <ul class="grid auto-rows-fr grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4" id="home-cat-tiles">
-      {% for c in options.categories %}
-      <li class="h-full"><a class="card flex h-full min-h-20 items-center text-sm font-semibold no-underline sm:text-base" href="{{ url_for('search_page').path }}?cat={{ c.slug | urlencode }}" title="{{ c.name }}"><span class="line-clamp-3 break-words hyphens-auto">{{ c.name }}</span></a></li>
+  <section aria-labelledby="home-cats">
+    <h2 id="home-cats" class="sr-only">{{ t('home.categories') }}</h2>
+    {#- A photo of such work (app/static/categories), an icon until there is one. #}
+    <ul class="grid grid-cols-3 gap-2 sm:grid-cols-4 md:gap-4 lg:grid-cols-6" id="home-cat-tiles">
+      {% for c in tiles %}
+      <li><a class="tile group" href="{{ url_for('search_page').path }}?cat={{ c.slug | urlencode }}" title="{{ c.name }}">
+        {%- if c.photo %}<img src="{{ c.photo | versioned }}" alt="" width="360" height="432"{% if loop.index > 6 %} loading="lazy"{% endif %}>
+        {%- elif c.icon %}{{ ic.icon(c.icon, 'size-12') }}{% endif -%}
+        <span>{{ c.short }}</span></a></li>
       {% endfor %}
     </ul>
-  </section>
-
-  <section class="grid gap-4" aria-labelledby="home-how">
-    <h2 id="home-how" class="text-3xl">{{ t('home.how_title') }}</h2>
-    <ol class="grid gap-4 md:grid-cols-3">
-      {% macro step(n, title, text) %}
-      <li class="card grid gap-1">
-        <h3 class="text-xl">{{ n }}. {{ title }}</h3>
-        <p class="text-muted">{{ text }}</p>
-      </li>
-      {% endmacro %}
-      {{ step(1, t('home.step1_title'), t('home.step1_text')) }}
-      {{ step(2, t('home.step2_title'), t('home.step2_text')) }}
-      {{ step(3, t('home.step3_title'), t('home.step3_text')) }}
-    </ol>
   </section>
 
   <section id="masters" class="grid scroll-mt-4 gap-4" aria-labelledby="home-masters">
     {% include "partials/home_masters.html" %}
   </section>
+
+  <div class="grid gap-8 md:grid-cols-2 md:gap-x-4 md:gap-y-16">
+    <section class="panel bg-signal text-on-signal{% if nav_master %} md:col-span-2{% endif %}" aria-labelledby="home-request">
+      <h2 id="home-request" class="panel-title">{{ t('home.request_title') }}</h2>
+      <p class="max-w-md md:text-lg">{{ t('home.request_text') }}</p>
+      <a class="btn btn-ink no-underline" href="{{ url_for('request_new').path }}">{{ t('seo.post_request') }}</a>
+    </section>
+
+    <section class="grid gap-3 md:order-last md:col-span-2 md:gap-5" aria-labelledby="home-how">
+      <h2 id="home-how" class="text-lg md:text-3xl">{{ t('home.how_title') }}</h2>
+      <ol class="grid gap-3 md:grid-cols-3 md:gap-6">
+        {% for title, text in (('home.step1_title', 'home.step1_text'), ('home.step2_title', 'home.step2_text'), ('home.step3_title', 'home.step3_text')) %}
+        <li class="flex gap-3"><span class="display w-6 shrink-0 text-[1.75rem] leading-5 lining-nums" aria-hidden="true">{{ loop.index }}</span>
+          <p><strong class="font-semibold">{{ t(title) }}.</strong> {{ t(text) }}</p></li>
+        {% endfor %}
+      </ol>
+    </section>
+
+    {% if not nav_master %}
+    <section class="panel panel-ink" aria-labelledby="home-master">
+      <h2 id="home-master" class="panel-title">{{ t('home.master_title') }}</h2>
+      <p class="max-w-md md:text-lg">{{ t('home.master_text') }}</p>
+      <a class="btn btn-accent no-underline" href="{{ url_for('master_basics').path }}">{{ t('home.master_button') }}</a>
+    </section>
+    {% endif %}
+  </div>
 </div>
 {% endblock %}

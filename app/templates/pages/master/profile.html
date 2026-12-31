@@ -58,7 +58,7 @@
   </section>
   {% endif %}
 
-  <section class="card grid gap-2" aria-labelledby="contacts-title">
+  <section id="contacts" class="card grid scroll-mt-4 gap-2" aria-labelledby="contacts-title">
     <h2 id="contacts-title" class="text-2xl">{{ t('master.contacts_title') }}</h2>
     {% set c = profile.contacts %}
     {% if unclaimed %}

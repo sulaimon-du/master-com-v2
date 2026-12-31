@@ -511,6 +511,19 @@ First of the five design PRs.
 6. **Icons are one file**, `app/static/icons/ui.svg` (Phosphor, MIT), used through `partials/icons.html`.
 7. **Wording** (audit part 2, item 8): «профиль» instead of «анкета», «проект» instead of «коллекция» (Tajik «лоиҳа»). The terms and the privacy page still say «анкета»; they change together with the rule about prices, so that people accept a new edition once.
 
+## R-036 Home, results and empty result from the mockups (2027-01-01; the look is approved in R-034 #9, the details below are Claude's)
+Second of the five design PRs.
+1. **The search asks two things in one frame, what and where**, the same on the home page and above the results. The list of 70 specialties is gone from the home page; it stays among the filters.
+2. **All 12 directions are tiles** with a short name; the full name stays in the title and in the filters. The mockup shows 9 and a link "all 12"; twelve fill the rows on every width, so the link is not needed. The photos are public domain (`docs/demo_photo_credits.md`), for «Сварка» and «Двор и сад» there is an icon until the owner supplies photos: a file `app/static/categories/<slug>.webp` (360×432) is enough.
+3. **The quick filters by city stay** above the masters (the owner asked for them, R-028); the mockup does not show them. The number of masters and their order do not change.
+4. **The heading of the results names the trade and the place** («Сантехник — Душанбе») instead of «2 плиточника в Душанбе»: the catalog has no plural and case forms, and Tajik would need its own.
+5. **Filters are a sheet on phones and a column on computers**, one specialty and one district at a time as before, not the tick boxes of the mockup. The sheet is the browser's own (`popover`), without a script; an old browser shows the filters in the page.
+6. **New filter «Есть фото работ»** (`photos=1`), from the mockup.
+7. **The text of the search is not repeated as a chip**: the field shows it and has a "clear" button.
+8. **The mockup's «Сварщиков в Душанбе пока нет» is «Сварщик — Душанбе: пока никого нет»** for the same reason as item 4. The text promises only what happens: a master who appears later sees open requests in the feed.
+9. **The price line of the mockups comes with services and prices**, not here.
+10. **The home page has a description and Open Graph tags** for search engines and messengers.
+
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); domain `ustoiman.tj` chosen for launch (week 12, not bought yet; one setting, R-031 #10).
 - Visual direction: tentative pick in R-014; final confirmation pending.
