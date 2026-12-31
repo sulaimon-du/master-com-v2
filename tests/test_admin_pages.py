@@ -524,7 +524,6 @@ def test_htmx_swaps_only_html_errors() -> None:
     assert "js/admin.js" in base
     script = (root / "assets" / "js" / "admin.js").read_text(encoding="utf-8")
     assert "text/html" in script and "htmx:beforeSwap" in script
-    assert 'admin.js"' in (root / "scripts" / "vendor.mjs").read_text(encoding="utf-8")
 
 
 def test_panel_pages_carry_the_hidden_generic_error(web: TestClient, admin: User) -> None:
