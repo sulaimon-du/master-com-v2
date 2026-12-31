@@ -166,5 +166,5 @@ def claim_submit(slug: str, request: Request, db: DbSession, user: CurrentUser) 
             db, user, replace=request.cookies.get(cookie_name(SESSION, settings)), signed_in=False
         )
         db.commit()
-        _attach_session(response, raw, settings)
+        _attach_session(response, raw, settings, user)
     return response

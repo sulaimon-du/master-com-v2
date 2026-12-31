@@ -98,7 +98,7 @@ Guessing: one wrong guess has odds of 1 in 10^8, so one "Yes" by a victim gives 
 - **Respond probing (audit 2 M3)**: a matching master can learn whether a request in their own feed scope is closed or paused.
 - **Free text after account deletion (audit 2 M6)**: request descriptions and complaint text stay in the database and the backups.
 - **Jobs table growth (audit 3 M3)**: notification jobs are kept forever; a followup purges done jobs older than their dedupe window.
-- **Bans and shared addresses (R-033).** People behind one mobile operator address share its bans: a scanner there closes the site for them for 1 hour, then 24 hours, then 7 days, and anyone on that address can cause this on purpose with three requests. The owner's browser passes (R-033 #3); `bans lift` ends the ban for everyone.
+- **Bans and shared addresses (R-033).** People behind one mobile operator address share its bans: a scanner there makes them press "Продолжить" once, or nothing at all if they have signed in before; a password guesser closes the password sign-in there to browsers whose last sign-in was not to that account; the admin sign-in is banned by address alone. The owner's browser passes the site ban (R-033 #3); `bans lift` ends the ban for everyone.
 - **Hashes of addresses.** `ip_bans` and `rate_limits` hold plain SHA-256 hashes. There are only about 4 billion IPv4 addresses, so whoever steals the database can work them out. A keyed hash is a followup.
 - **Admin first factor (audit 1 M6)** and **Argon2 under load (audit 1 M7)**: followups.
 

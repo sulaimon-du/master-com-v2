@@ -75,7 +75,7 @@ class IpBan(Base):
     """An address that may not use the site, or a password sign-in, for a while (R-033).
 
     The key is a hash of scope and address, like the rate limits. The row outlives the ban, so
-    a repeated offender gets a longer one; it is deleted 30 days after its last change.
+    a repeated guesser gets a longer one; it is deleted 30 days after its last change.
     """
 
     __tablename__ = "ip_bans"

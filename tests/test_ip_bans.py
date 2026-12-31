@@ -24,21 +24,33 @@ OTHER = "9.9.9.9"
 HOUR = timedelta(hours=1)
 
 
-def test_a_repeated_offender_is_banned_for_an_hour_a_day_then_a_week(db: Session) -> None:
+@pytest.mark.parametrize("scope", [SIGNIN, ADMIN])
+def test_a_repeated_guesser_is_banned_for_an_hour_a_day_then_a_week(
+    db: Session, scope: str
+) -> None:
     now = utcnow()
     for length in (HOUR, 24 * HOUR, 7 * 24 * HOUR, 7 * 24 * HOUR):
-        until = ip_bans.strike(db, SITE, IP, now=now)
+        until = ip_bans.strike(db, scope, IP, now=now)
         assert until == now + length
-        assert ip_bans.banned_until(db, SITE, IP, now=until - timedelta(seconds=1)) == until
-        assert ip_bans.banned_until(db, SITE, IP, now=until) is None
+        assert ip_bans.banned_until(db, scope, IP, now=until - timedelta(seconds=1)) == until
+        assert ip_bans.banned_until(db, scope, IP, now=until) is None
         now = until + timedelta(minutes=1)
+
+
+def test_a_ban_from_the_whole_site_is_always_one_hour(db: Session) -> None:
+    """People behind one operator address share it: a neighbour must not cost them a week."""
+    now = utcnow()
+    for _ in range(4):
+        until = ip_bans.strike(db, SITE, IP, now=now)
+        assert until == now + HOUR
+        now = until
 
 
 def test_a_strike_during_a_ban_does_not_make_it_longer(db: Session) -> None:
     now = utcnow()
-    until = ip_bans.strike(db, SITE, IP, now=now)
-    assert ip_bans.strike(db, SITE, IP, now=now + timedelta(minutes=5)) == until
-    assert ip_bans.strike(db, SITE, IP, now=until) == until + 24 * HOUR  # only the second one
+    until = ip_bans.strike(db, SIGNIN, IP, now=now)
+    assert ip_bans.strike(db, SIGNIN, IP, now=now + timedelta(minutes=5)) == until
+    assert ip_bans.strike(db, SIGNIN, IP, now=until) == until + 24 * HOUR  # only the second one
 
 
 def test_strikes_at_the_same_moment_count_once() -> None:

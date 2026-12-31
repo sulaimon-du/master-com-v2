@@ -21,6 +21,7 @@ from app.models.user import User
 from app.services import consent, ip_bans, rate_limit
 from app.services.email import EmailSender, OutgoingEmail
 from app.services.google_oidc import GoogleIdentity
+from app.services.known_browser import Browser
 from app.services.search_index import refresh_search_for_user
 
 log = logging.getLogger(__name__)
@@ -287,6 +288,7 @@ def sign_in_with_password(
     email: str,
     password: str,
     url_for: UrlFor,
+    browser: Browser | None = None,
 ) -> tuple[Outcome, User | None]:
     """Check the password. Every failure, including "not confirmed yet", looks the same.
 
@@ -298,8 +300,16 @@ def sign_in_with_password(
     Every "wrong" answer counts towards a ban of the address (R-033), the unconfirmed owner's
     included: otherwise the ban itself would tell the two apart. Attempts refused by a limit do
     not count, so an attack on somebody's email never gets its owner banned.
+
+    `browser` is the visitor's mark. A browser whose last sign-in was to this very account is
+    not stopped by a ban its neighbours caused, and its mistakes do not count against them; the
+    limits per email and per address still hold it.
     """
-    if ip_bans.banned_until(db, ip_bans.SIGNIN, ip) is not None:
+    own = False
+    if browser is not None and browser.account:  # a mark from "Continue" knows no account
+        known = db.scalar(select(User.id).where(User.email == email))
+        own = known is not None and browser.knows(known)
+    if not own and ip_bans.banned_until(db, ip_bans.SIGNIN, ip) is not None:
         return Outcome.BANNED, None
     if not rate_limit.allow(db, "login_ip", ip, limit=30, window=LOGIN_WINDOW):
         return Outcome.RATE_LIMITED, None
@@ -309,7 +319,8 @@ def sign_in_with_password(
     user = db.scalar(select(User).where(User.email == email))
     password_ok = verify_password(user.password_hash if user else None, password)
     if user is None or not password_ok or not is_active(user):
-        ip_bans.count_signin_failure(db, ip)
+        if not own:
+            ip_bans.count_signin_failure(db, ip)
         return Outcome.WRONG_CREDENTIALS, None
     if user.email_verified_at is None:
         ip_bans.count_signin_failure(db, ip)

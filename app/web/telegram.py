@@ -73,7 +73,7 @@ def telegram_signin_submit(request: Request, db: DbSession, token: str) -> Respo
         return _bad_link(request)
     raw = auth.open_session(db, user, replace=request.cookies.get(cookie_name(SESSION, settings)))
     response = RedirectResponse("/account", status_code=303)
-    _attach_session(response, raw, settings)
+    _attach_session(response, raw, settings, user)
     return response
 
 
@@ -187,7 +187,7 @@ def telegram_link_code(
     )
     target = f"{LINKED_PATH}?back={back}" if back else LINKED_PATH
     response = RedirectResponse(target, status_code=303)
-    _attach_session(response, raw, settings)
+    _attach_session(response, raw, settings, user)
     return response
 
 

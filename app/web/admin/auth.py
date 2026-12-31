@@ -31,7 +31,7 @@ from app.web.cookies import (
     set_cookie,
 )
 from app.web.csrf import CSRFProtected
-from app.web.deps import client_ip, sent_by_another_site
+from app.web.deps import client_ip, offender, sent_by_another_site
 from app.web.render import render
 
 
@@ -79,7 +79,7 @@ def enter(request: Request, db: DbSession, key: str) -> Response:
     password and the Telegram code are still needed. Guessing it counts as scanning."""
     if not admin_auth.entry_key_matches(key):
         if get_settings().admin_entry_key is not None and not sent_by_another_site(request):
-            ip_bans.count_probe(db, client_ip(request))
+            ip_bans.count_probe(db, offender(request))
             db.commit()  # the 404 below rolls the request back
         raise not_found()
     response = RedirectResponse(request.url_for("admin_signin_page").path, status_code=303)

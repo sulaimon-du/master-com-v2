@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <title>{{ t('guard.title') }} · {{ app_name }}</title>
+  {% if next_url %}
+  <link rel="stylesheet" href="{{ url_for('static', path='css/fonts.css').path | versioned }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css').path | versioned }}">
+  {% endif %}
+</head>
+<body class="min-h-dvh">
+  {#- No site header: every link in it would lead back here (app/core/guard.py). #}
+  <main id="main" class="mx-auto grid max-w-md gap-4 px-4 py-8">
+    <p class="text-lg font-bold">{{ app_name }}</p>
+    <h1 class="text-4xl">{{ t('guard.title') }}</h1>
+    {% if next_url %}
+    <p class="text-muted">{{ t('guard.shared') }}</p>
+    <form method="post" action="{{ url_for('still_here').path }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <button class="btn btn-primary" type="submit">{{ t('guard.continue') }}</button>
+    </form>
+    {% else %}
+    <p class="text-muted">{{ t('guard.browser') }}</p>
+    {% endif %}
+  </main>
+</body>
+</html>

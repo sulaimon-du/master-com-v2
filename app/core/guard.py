@@ -1,9 +1,12 @@
 """The first thing every request meets (R-033): bans, the scanner trap and the flood limit.
 
-- An address with a site ban gets a short 403 and nothing else. Only the owner passes, in a
-  browser that has opened the secret admin address.
+- A site ban looks at the address and the browser together (services/known_browser.py). On a
+  banned address a browser without a mark gets a 403 page with "Continue", which marks it: a
+  neighbour behind the same operator address gets in, a scanner does not press buttons. A marked
+  browser that scans is banned itself, without its neighbours and without the button. The owner's
+  browser, which has opened the secret admin address, always passes.
 - A few requests for pages this site never had (`/wp-login.php`, `/.env`, `/phpmyadmin`...)
-  ban the address: only a scanner looking for another product's sign-in asks for them.
+  ban who sent them: only a scanner looking for another product's sign-in asks for them.
 - More than `REQUESTS_PER_MINUTE` from one address get 429 until the next minute.
 
 Only public addresses are looked at. A private one means the site sees its own proxy instead of
@@ -23,6 +26,7 @@ from time import monotonic
 
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
+from starlette.responses import PlainTextResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.config import get_settings
@@ -31,7 +35,8 @@ from app.core.i18n import LANGS, translate
 from app.core.time import utcnow
 from app.services import admin_auth, ip_bans
 from app.web.cookies import ADMIN_ENTRY, cookie_name
-from app.web.deps import client_ip, sent_by_another_site
+from app.web.deps import client_ip, known, offender, sent_by_another_site
+from app.web.render import render
 
 log = logging.getLogger(__name__)
 
@@ -40,6 +45,8 @@ SEARCHES_PER_MINUTE = 120
 WINDOW_SECONDS = 60
 # How soon a ban lifted by the owner's command (another process) is noticed.
 REFRESH_SECONDS = 10
+# The button's form (app/web/still_here.py).
+CONTINUE_PATH = "/continue"
 
 # Paths of other software. Checked per path segment, lower case. `/login`, `/admin` and
 # `/.well-known` are not here: people and honest programs do ask for them.
@@ -88,21 +95,33 @@ class GuardMiddleware:
             return
         path = scope["path"]
         await self._refresh(scope.get("app"))
-        until = self._banned_until(ip)
-        if until is None and is_trap(path) and not sent_by_another_site(request):
-            until = await self._count_probe(scope.get("app"), ip)
-        if until is not None and not _is_owner(request):
-            seconds = max(1, ceil((until - utcnow()).total_seconds()))
-            await _refuse(send, 403, "guard.banned", seconds)
-            return
-        if not _is_under(path, "/static") and self._flooding(ip, path):
+        static = _is_under(path, "/static")
+        if not static and self._flooding(ip, path):
             seconds = ceil(WINDOW_SECONDS - monotonic() % WINDOW_SECONDS)
-            await _refuse(send, 429, "guard.flood", seconds)
+            await _refuse("guard.flood", 429, seconds)(scope, receive, send)
             return
-        await self.app(scope, receive, send)
+        who = offender(request)
+        until = self._banned_until(who)
+        if until is None and is_trap(path) and not sent_by_another_site(request):
+            until = await self._count_probe(scope.get("app"), who)
+        if until is None or _is_owner(request):
+            await self.app(scope, receive, send)
+            return
+        # Without a mark the ban is the address's: this may be a neighbour.
+        neighbour = known(request) is None
+        pressed = request.method == "POST" and path == CONTINUE_PATH
+        if neighbour and (static or pressed):
+            await self.app(scope, receive, send)
+            return
+        seconds = max(1, ceil((until - utcnow()).total_seconds()))
+        if "text/html" in request.headers.get("accept", ""):
+            answer = await run_in_threadpool(_page, request, seconds, neighbour)
+        else:
+            answer = _refuse("guard.banned", 403, seconds)
+        await answer(scope, receive, send)
 
-    def _banned_until(self, ip: str) -> datetime | None:
-        until = self._bans.get(ip_bans.ban_key(ip_bans.SITE, ip)) if self._bans else None
+    def _banned_until(self, who: str) -> datetime | None:
+        until = self._bans.get(ip_bans.ban_key(ip_bans.SITE, who)) if self._bans else None
         return until if until is not None and until > utcnow() else None
 
     async def _refresh(self, app: object) -> None:
@@ -121,15 +140,15 @@ class GuardMiddleware:
             # The type only: the text may quote the database address.
             log.warning("bans not read: %s", type(exc).__name__)
 
-    async def _count_probe(self, app: object, ip: str) -> datetime | None:
+    async def _count_probe(self, app: object, who: str) -> datetime | None:
         try:
-            until = await run_in_threadpool(_count_probe, app, ip)
+            until = await run_in_threadpool(_count_probe, app, who)
         except Exception as exc:
             log.warning("probe not counted, no ban: %s", type(exc).__name__)
             return None
         if until is not None:
-            log.warning("an address was banned from the site for scanning")
-            self._bans[ip_bans.ban_key(ip_bans.SITE, ip)] = until
+            log.warning("a visitor was banned from the site for scanning")
+            self._bans[ip_bans.ban_key(ip_bans.SITE, who)] = until
         return until
 
     def _flooding(self, ip: str, path: str) -> bool:
@@ -153,27 +172,27 @@ def _read_bans(app: object) -> dict[str, datetime]:
         return ip_bans.active(db, ip_bans.SITE)
 
 
-def _count_probe(app: object, ip: str) -> datetime | None:
+def _count_probe(app: object, who: str) -> datetime | None:
     with app_session(app) as db:
-        until = ip_bans.count_probe(db, ip)
+        until = ip_bans.count_probe(db, who)
         db.commit()
         return until
 
 
-async def _refuse(send: Send, status: int, key: str, retry_after: int) -> None:
-    """Plain text in both languages: no template, no session, no cookie."""
-    body = "\n".join(translate(lang, key) for lang in LANGS).encode()
-    await send(
-        {
-            "type": "http.response.start",
-            "status": status,
-            "headers": [
-                (b"content-type", b"text/plain; charset=utf-8"),
-                (b"content-length", str(len(body)).encode()),
-                (b"cache-control", b"no-store"),
-                (b"x-content-type-options", b"nosniff"),
-                (b"retry-after", str(retry_after).encode()),
-            ],
-        }
+def _refuse(key: str, status: int, retry_after: int) -> Response:
+    """Plain text in both languages: no template, no cookie."""
+    body = "\n".join(translate(lang, key) for lang in LANGS)
+    headers = {"Cache-Control": "no-store", "Retry-After": str(retry_after)}
+    return PlainTextResponse(body, status_code=status, headers=headers)
+
+
+def _page(request: Request, retry_after: int, neighbour: bool) -> Response:
+    """The same for a person: a neighbour of the offender gets the button. No database."""
+    here = "/"
+    if request.method == "GET":
+        here = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    response = render(
+        request, "pages/banned.html", status=403, next_url=here if neighbour else None
     )
-    await send({"type": "http.response.body", "body": body})
+    response.headers["Retry-After"] = str(retry_after)
+    return response

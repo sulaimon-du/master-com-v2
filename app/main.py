@@ -40,6 +40,7 @@ from app.web import (
     search,
     seo,
     sitemap,
+    still_here,
     support,
     telegram,
 )
@@ -77,17 +78,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url=None if settings.is_production_like else "/openapi.json",
     )
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
+    # The body is capped before anything parses it.
+    app.add_middleware(BodyLimitMiddleware)
+    # Runs before all of the above: a banned visitor or a flood costs nothing further (R-033).
+    app.add_middleware(GuardMiddleware)
+    # Added last, so it is outermost: the guard's own pages get the headers too.
     app.add_middleware(
         SecurityHeadersMiddleware,
         hsts=settings.is_production_like,
         img_origin=settings.r2_public_origin,
         noindex=settings.app_env != "production",
     )
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
-    # The body is capped before anything parses it.
-    app.add_middleware(BodyLimitMiddleware)
-    # Added last, so it runs first: a banned address or a flood costs nothing further (R-033).
-    app.add_middleware(GuardMiddleware)
 
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.include_router(health.router)
@@ -114,6 +116,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         feed,
         complaints,
         support,
+        still_here,
     ):
         app.include_router(module.router, dependencies=gated)
     app.include_router(media.router)

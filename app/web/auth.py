@@ -19,11 +19,12 @@ from app.core.i18n import LANGS, normalize_lang
 from app.core.security import new_token, tokens_match
 from app.models.user import User
 from app.schemas.auth import MailableEmailForm, NewPasswordForm, RegisterForm, SignInForm
-from app.services import auth, consent, google_oidc, ip_bans
+from app.services import auth, consent, google_oidc, ip_bans, known_browser
 from app.services.email import EmailSender, OutgoingEmail, get_email_sender
 from app.web.cookies import (
     CSRF,
     CSRF_MAX_AGE,
+    KNOWN,
     LANG,
     OAUTH,
     OAUTH_MAX_AGE,
@@ -33,7 +34,7 @@ from app.web.cookies import (
     set_cookie,
 )
 from app.web.csrf import CSRFProtected
-from app.web.deps import client_ip, current_lang, current_user
+from app.web.deps import KNOWN_MAX_AGE, client_ip, current_lang, current_user, known
 from app.web.render import render
 
 router = APIRouter(include_in_schema=False)
@@ -165,11 +166,14 @@ def signin_page_response(
     )
 
 
-def _attach_session(response: Response, raw: str, settings: Settings) -> None:
+def _attach_session(response: Response, raw: str, settings: Settings, user: User) -> None:
     response.headers["Cache-Control"] = "no-store"
     set_cookie(response, SESSION, raw, settings, max_age=SESSION_MAX_AGE)
     # A new CSRF token at sign-in too: the pre-login form is no longer trusted.
     set_cookie(response, CSRF, new_token(), settings, max_age=CSRF_MAX_AGE)
+    # A ban of this address will not stop the browser from now on (R-033).
+    mark = known_browser.sign(user_id=user.id)
+    set_cookie(response, KNOWN, mark, settings, max_age=KNOWN_MAX_AGE)
 
 
 # --- Sign-in and sign-out ----------------------------------------------------------------
@@ -204,6 +208,7 @@ def signin_submit(
         email=form.email,
         password=form.password,
         url_for=url_builder(request),
+        browser=known(request),
     )
     if outcome in (auth.Outcome.RATE_LIMITED, auth.Outcome.BANNED):
         # A banned address (R-033) can still use Telegram, Google and the rest of the site.
@@ -232,7 +237,7 @@ def signin_submit(
     settings = get_settings()
     raw = auth.open_session(db, user, replace=request.cookies.get(cookie_name(SESSION, settings)))
     response = RedirectResponse(next_url, status_code=303)
-    _attach_session(response, raw, settings)
+    _attach_session(response, raw, settings, user)
     return response
 
 
@@ -359,7 +364,7 @@ def confirm_submit(
     settings = get_settings()
     raw = auth.open_session(db, user, replace=request.cookies.get(cookie_name(SESSION, settings)))
     response = RedirectResponse("/account?notice=confirmed", status_code=303)
-    _attach_session(response, raw, settings)
+    _attach_session(response, raw, settings, user)
     return response
 
 
@@ -579,7 +584,7 @@ def google_callback(
                 replace=request.cookies.get(cookie_name(SESSION, settings)),
                 signed_in=False,
             )
-            _attach_session(response, raw, settings)
+            _attach_session(response, raw, settings, user)
         return response
 
     outcome, account = auth.sign_in_with_google(db, identity, lang=current_lang(request))
@@ -615,7 +620,7 @@ def google_callback(
             db, account, replace=request.cookies.get(cookie_name(SESSION, settings))
         )
         response = RedirectResponse("/account", status_code=303)
-        _attach_session(response, raw, settings)
+        _attach_session(response, raw, settings, account)
     delete_cookie(response, OAUTH, settings)
     return response
 

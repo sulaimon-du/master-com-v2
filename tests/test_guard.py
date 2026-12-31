@@ -127,7 +127,6 @@ def test_the_third_probe_bans_the_scanner_from_the_whole_site(app) -> None:  # t
     assert page.headers["cache-control"] == "no-store"
     assert page.headers["x-content-type-options"] == "nosniff"
     assert scanner.post("/signin", data={}).status_code == 403
-    assert scanner.get("/static/css/app.css").status_code == 403
 
 
 def test_someone_else_is_not_touched_by_the_scanners_ban(app) -> None:  # type: ignore[no-untyped-def]
@@ -239,7 +238,7 @@ def test_the_ban_is_logged_without_the_address(app, caplog) -> None:  # type: ig
     with caplog.at_level("INFO", logger="app.core.guard"):
         scan(visitor(app, SCANNER))
     records = [r.getMessage() for r in caplog.records if r.name == "app.core.guard"]
-    assert any("banned" in message for message in records)
+    assert any("was banned" in message for message in records)
     assert not any(SCANNER in message for message in records)
 
 

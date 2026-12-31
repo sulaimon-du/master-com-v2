@@ -188,9 +188,9 @@ One Hetzner Cloud VPS (CX22, Germany, Ubuntu 24.04, IPv4 + IPv6), Docker 27 or l
 
 ### Bans, limits and ports (R-033)
 
-- `app/core/guard.py` runs before everything else: 403 for a banned address, a site ban after 3 requests in 10 minutes for other software's pages, 429 above 600 requests (120 searches) a minute per address. The bans are in `ip_bans` and read again every 10 s. It also runs on staging, with the address from `CLIENT_IP_HEADER`.
-- 20 wrong passwords in an hour close only the site's password sign-in for the address; 5 in the admin panel close that sign-in too. A browser that opened the secret admin address passes a site ban. Bans last 1 h, 24 h, 7 days.
-- Lift one: `python -m app.cli bans lift --ip <address>` (staging: with `uv run --env-file .env.staging`); `bans count` shows how many are active.
+- `app/core/guard.py` runs before everything else: a 403 page with "Продолжить" for a browser without a mark on a banned address (the signed `mc_known` cookie, R-033 #3), a plain 403 for a browser that was banned itself, a site ban after 3 requests in 10 minutes for other software's pages, 429 above 600 requests (120 searches) a minute per address. The bans are in `ip_bans` and read again every 10 s. It also runs on staging, with the address from `CLIENT_IP_HEADER`.
+- 20 wrong passwords in an hour close only the site's password sign-in for the address (a browser whose last sign-in was to that account still can); 5 in the admin panel close that sign-in too. A browser that opened the secret admin address passes a site ban. These bans last 1 h, 24 h, 7 days; a ban from the whole site always 1 h.
+- Lift one: `python -m app.cli bans lift --ip <address>` (staging: with `uv run --env-file .env.staging`); `bans count` shows how many are active. A ban of one browser cannot be lifted by address: it ends within the hour, or at once when its cookies are cleared.
 - The guard ignores private addresses. If the site ever sees only its proxy (a wrong `FORWARDED_ALLOW_IPS`), nobody is banned, and the checks in LAUNCH.md 10.3 (items 9 and 10) show it.
 - Ports: `deploy/check-ports.sh server` on the VPS, `check-ports.sh outside <host>` from another computer. Postgres, the site, the bot and the worker publish nothing.
 

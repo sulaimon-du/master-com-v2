@@ -6,8 +6,10 @@ from app.core.config import get_settings
 from app.core.db import DbSession
 from app.core.i18n import LANGS, normalize_lang
 from app.models.user import User
-from app.services import auth, consent, rate_limit
-from app.web.cookies import LANG, SESSION, cookie_name
+from app.services import auth, consent, ip_bans, known_browser, rate_limit
+from app.web.cookies import KNOWN, LANG, SESSION, cookie_name
+
+KNOWN_MAX_AGE = int(known_browser.TTL.total_seconds())
 
 
 def current_lang(request: Request) -> str:
@@ -44,6 +46,18 @@ def client_ip(request: Request) -> str:
     return rate_limit.ip_key(request.client.host) if request.client else "unknown"
 
 
+def known(request: Request) -> known_browser.Browser | None:
+    """The mark of this browser, if it has one (R-033)."""
+    return known_browser.read(request.cookies.get(cookie_name(KNOWN, get_settings())))
+
+
+def offender(request: Request) -> str:
+    """Whom a probe counts against and a site ban stops: the marked browser alone, or else the
+    address, with everybody on it who has no mark."""
+    browser = known(request)
+    return ip_bans.browser_key(browser.id) if browser else client_ip(request)
+
+
 def sent_by_another_site(request: Request) -> bool:
     """A picture or a link on another site made the visitor's browser ask for this. Such requests
     never count towards a ban: anyone could get our visitors banned with a hidden picture. Old
@@ -72,7 +86,15 @@ class TermsNotAccepted(Exception):
 TERMS_OPEN_ROUTES = frozenset(
     {"terms_accept_page", "terms_accept_submit", "terms_page", "privacy_page"}
     | {"terms_page_tg", "privacy_page_tg"}
-    | {"signout", "set_lang", "signin_page", "signin_submit", "confirm_page", "confirm_submit"}
+    | {
+        "still_here",
+        "signout",
+        "set_lang",
+        "signin_page",
+        "signin_submit",
+        "confirm_page",
+        "confirm_submit",
+    }
     | {"forgot_page", "forgot_submit", "reset_page", "reset_submit"}
     | {"google_start", "google_callback", "telegram_signin_page", "telegram_signin_submit"}
     | {"account_delete_page", "account_delete_submit"}

@@ -5,9 +5,12 @@ Three scopes: `site` (someone looking for other software's sign-in pages: nothin
 the same mobile operator address can still browse and use Telegram or Google) and `admin` (someone
 guessing at the admin sign-in: both sign-ins are refused). Failures on the site never close the
 admin sign-in, or a neighbour could lock the owner out.
-Each further ban of the same address is longer: 1 hour, 24 hours, 7 days.
+A guesser's bans get longer: 1 hour, 24 hours, 7 days. A ban from the whole site is always one
+hour, because honest people behind that address meet it too.
 
 `ip` is always the rate-limit key of the address (`rate_limit.ip_key`, from `deps.client_ip`).
+A site ban may name one browser instead (`browser_key`): a browser with a mark passes the ban of
+its address and answers only for itself (services/known_browser.py).
 Only its hash is stored, and the row is deleted 30 days after its last change, as the privacy
 page says. Functions never commit; the caller does.
 """
@@ -26,7 +29,8 @@ from app.services import rate_limit
 
 SCOPES = BAN_SCOPES
 SITE, SIGNIN, ADMIN = SCOPES
-STEPS = (timedelta(hours=1), timedelta(hours=24), timedelta(days=7))
+GUESSER_STEPS = (timedelta(hours=1), timedelta(hours=24), timedelta(days=7))
+STEPS = {SITE: (timedelta(hours=1),), SIGNIN: GUESSER_STEPS, ADMIN: GUESSER_STEPS}
 BANS_KEPT = timedelta(days=30)
 
 # Requests for pages this site never had (app/core/guard.py), then a site ban.
@@ -36,6 +40,7 @@ PROBE_WINDOW = timedelta(minutes=10)
 SIGNIN_LIMIT = 20
 ADMIN_LIMIT = 5
 FAILURE_WINDOW = timedelta(hours=1)
+BROWSER = "browser:"
 PROBES, SIGNIN_FAILURES, ADMIN_FAILURES = "ban_probe", "ban_signin", "ban_admin"
 
 
@@ -57,20 +62,30 @@ def bannable(ip: str) -> bool:
     return network is not None and network.is_global
 
 
+def browser_key(browser_id: str) -> str:
+    """Stands where an address does, for a ban of one marked browser."""
+    return BROWSER + browser_id
+
+
+def _can_ban(ip: str) -> bool:
+    return ip.startswith(BROWSER) or bannable(ip)
+
+
 def ban_key(scope: str, ip: str) -> str:
     return hash_token(f"ban:{scope}:{ip}")
 
 
 def strike(db: Session, scope: str, ip: str, *, now: datetime | None = None) -> datetime | None:
-    """Ban the address, longer each time, and return the end. A strike during a ban changes
+    """Ban the address for the scope's next step and return the end. A strike during a ban changes
     nothing, so parallel requests count once. None for an address that is never banned."""
-    if not bannable(ip):
+    if not _can_ban(ip):
         return None
     now = now or utcnow()
+    steps = STEPS[scope]
     over = IpBan.banned_until <= now
-    longer = case(
-        *((IpBan.strikes == n, now + step) for n, step in enumerate(STEPS)),
-        else_=now + STEPS[-1],
+    following = case(
+        *((IpBan.strikes == n, now + step) for n, step in enumerate(steps)),
+        else_=now + steps[-1],
     )
     statement = (
         insert(IpBan)
@@ -78,14 +93,14 @@ def strike(db: Session, scope: str, ip: str, *, now: datetime | None = None) -> 
             key_hash=ban_key(scope, ip),
             scope=scope,
             strikes=1,
-            banned_until=now + STEPS[0],
+            banned_until=now + steps[0],
             updated_at=now,
         )
         .on_conflict_do_update(
             index_elements=[IpBan.key_hash],
             set_={
                 "strikes": case((over, IpBan.strikes + 1), else_=IpBan.strikes),
-                "banned_until": case((over, longer), else_=IpBan.banned_until),
+                "banned_until": case((over, following), else_=IpBan.banned_until),
                 "updated_at": case((over, now), else_=IpBan.updated_at),
             },
         )
@@ -98,7 +113,7 @@ def banned_until(
     db: Session, scope: str, ip: str, *, now: datetime | None = None
 ) -> datetime | None:
     """The end of the address's current ban, or None."""
-    if not bannable(ip):
+    if not _can_ban(ip):
         return None
     return db.scalar(
         select(IpBan.banned_until).where(
@@ -122,7 +137,7 @@ def count_failure(
 ) -> datetime | None:
     """Count one failure; the `limit`-th in the window bans the address and starts a new count.
     Returns the end of the ban it caused, else None."""
-    if not bannable(ip) or rate_limit.allow(db, counter, ip, limit=limit - 1, window=window):
+    if not _can_ban(ip) or rate_limit.allow(db, counter, ip, limit=limit - 1, window=window):
         return None
     until = strike(db, ban, ip)
     rate_limit.forget(db, counter, ip)

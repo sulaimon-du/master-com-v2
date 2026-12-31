@@ -19,6 +19,8 @@ ADMIN = "admin"
 ADMIN_CHALLENGE = "admin_challenge"
 # This browser has opened the secret address of the admin sign-in (R-033).
 ADMIN_ENTRY = "admin_entry"
+# This browser signed in before or pressed "Continue": services/known_browser.py (R-033).
+KNOWN = "mc_known"
 
 CSRF_MAX_AGE = 60 * 60 * 24 * 90
 OAUTH_MAX_AGE = 60 * 10
