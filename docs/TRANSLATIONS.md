@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1076 texts, 980 drafts to check.**
+**1080 texts, 984 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -276,6 +276,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.review_title` | Отзыв #{id} | Шарҳ #{id} | draft |
 | `admin.reviews_count` | Отзывов | Шарҳҳо | draft |
 | `admin.sender` | Отправитель | Фиристанда | draft |
+| `admin.signin_banned` | Вход по паролю с вашего адреса закрыт до {time} (время Душанбе): слишком много неверных попыток. | Воридшавӣ бо рамз аз суроғаи шумо то {time} (вақти Душанбе) баста аст: кӯшишҳои нодуруст аз ҳад зиёданд. | draft |
 | `admin.signin_submit` | Дальше | Минбаъд | draft |
 | `admin.signin_title` | Вход в админку | Воридшавӣ ба идоракунӣ | draft |
 | `admin.signin_wrong` | Неверная почта или пароль. | Почта ё рамз нодуруст аст. | draft |
@@ -492,6 +493,8 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `google.claim_text` | Аккаунт с этой почтой уже создан, но его почту никто не подтвердил. После проверки администратором он перейдёт к вашему Google-аккаунту, и вы просто войдёте через Google ещё раз. Быстрее: восстановите пароль по почте, и аккаунт станет вашим сразу. | Ҳисоб бо ин почта аллакай сохта шудааст, аммо почтаи онро касе тасдиқ накардааст. Пас аз санҷиши маъмур он ба ҳисоби Google-и шумо мегузарад ва шумо бори дигар бо Google ворид мешавед. Тезтар: рамзро тавассути почта барқарор кунед ва ҳисоб фавран аз они шумо мешавад. | approved |
 | `google.claim_title` | Заявка отправлена | Дархост фиристода шуд | approved |
 | `google.failed` | Не удалось войти через Google. Попробуйте ещё раз. | Воридшавӣ бо Google муваффақ нашуд. Дубора кӯшиш кунед. | approved |
+| `guard.banned` | Доступ с вашего адреса временно закрыт: с него искали служебные страницы, которых на сайте нет. Попробуйте позже. | Дастрасӣ аз суроғаи шумо муваққатан баста шудааст: аз он саҳифаҳои хидматиеро меҷустанд, ки дар сомона нестанд. Баъдтар кӯшиш кунед. | draft |
+| `guard.flood` | Слишком много запросов. Подождите минуту и обновите страницу. | Дархостҳо аз ҳад зиёданд. Як дақиқа интизор шавед ва саҳифаро нав кунед. | draft |
 | `home.categories` | Направления работ | Самтҳои корӣ | draft |
 | `home.how_title` | Как это работает | Чӣ тавр кор мекунад | draft |
 | `home.lead` | Ищите мастеров по специальности и городу, смотрите их работы и выбирайте лучшего. | Устоҳоро аз рӯи ихтисос ва шаҳр ҷустуҷӯ кунед, корҳои онҳоро бинед ва беҳтаринро интихоб кунед. | draft |
@@ -1001,6 +1004,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `seo.profile_title_bare` | {name} · {app} | {name} · {app} | draft |
 | `seo.profile_title_no_city` | {name} — {specialty} · {app} | {name} — {specialty} · {app} | draft |
 | `seo.title` | {specialty} — {place}, мастеров: {n} · {app} | {specialty} дар {place} — {n} усто · {app} | draft |
+| `signin.banned` | Вход по паролю с вашего адреса закрыт до {time} (время Душанбе): слишком много неверных паролей. Войти через Telegram или Google можно и сейчас. | Воридшавӣ бо рамз аз суроғаи шумо то {time} (вақти Душанбе) баста аст: рамзи нодуруст аз ҳад зиёд ворид шуд. Бо Telegram ё Google ҳоло ҳам ворид шудан мумкин аст. | draft |
 | `signin.email` | Почта | Почта | approved |
 | `signin.forgot` | Забыли пароль? | Рамзро фаромӯш кардед? | approved |
 | `signin.google` | Войти через Google | Ворид шудан бо Google | approved |

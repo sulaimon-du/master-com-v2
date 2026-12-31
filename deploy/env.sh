@@ -35,7 +35,7 @@ new_file() {
   while IFS= read -r line || [ -n "$line" ]; do
     name="${line%%=*}"
     case "$line" in
-      POSTGRES_PASSWORD= | SECRET_KEY= | ADMIN_CODE_SECRET= | BLOCKLIST_SECRET= | TELEGRAM_WEBHOOK_SECRET=)
+      POSTGRES_PASSWORD= | SECRET_KEY= | ADMIN_CODE_SECRET= | ADMIN_ENTRY_KEY= | BLOCKLIST_SECRET= | TELEGRAM_WEBHOOK_SECRET=)
         echo "$name=$(openssl rand -hex 32)"
         ;;
       *) printf '%s\n' "$line" ;;
@@ -43,7 +43,7 @@ new_file() {
   done <"$root/.env.prod.example" >"$work"
   chmod 600 "$work"
   mv "$work" "$file"
-  echo "env: created $file with five random secrets. Fill in the rest, then: ./deploy/env.sh check $file"
+  echo "env: created $file with six random secrets. Fill in the rest, then: ./deploy/env.sh check $file"
 }
 
 check_file() {
@@ -70,7 +70,7 @@ check_file() {
   fi
 
   for name in SITE_DOMAIN POSTGRES_USER POSTGRES_DB POSTGRES_PASSWORD SECRET_KEY ADMIN_CODE_SECRET \
-    BLOCKLIST_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET TELEGRAM_BOT_USERNAME TELEGRAM_BOT_TOKEN \
+    ADMIN_ENTRY_KEY BLOCKLIST_SECRET GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET TELEGRAM_BOT_USERNAME TELEGRAM_BOT_TOKEN \
     TELEGRAM_WEBHOOK_SECRET SMTP_HOST SMTP_USER SMTP_PASSWORD EMAIL_FROM EMAIL_REPLY_TO R2_ENDPOINT \
     R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET R2_PUBLIC_URL SENTRY_DSN BACKUP_S3_ENDPOINT \
     BACKUP_BUCKET BACKUP_ACCESS_KEY_ID BACKUP_SECRET_ACCESS_KEY AGE_RECIPIENT; do
@@ -87,6 +87,7 @@ check_file() {
   for name in SECRET_KEY ADMIN_CODE_SECRET BLOCKLIST_SECRET; do
     looks "$name" '^.{32,}$' "at least 32 characters"
   done
+  looks ADMIN_ENTRY_KEY '^[A-Za-z0-9_-]{32,}$' "it is part of a web address: letters, digits, _ and - only, at least 32"
   looks GOOGLE_CLIENT_ID '\.apps\.googleusercontent\.com$' "ends with .apps.googleusercontent.com"
   looks TELEGRAM_BOT_USERNAME '^[A-Za-z0-9_]{5,32}$' "the bot name without @"
   looks TELEGRAM_BOT_TOKEN '^[0-9]+:[A-Za-z0-9_-]{30,}$' "looks like 123456789:AA... from BotFather"
@@ -108,6 +109,9 @@ check_file() {
   }
   same SECRET_KEY ADMIN_CODE_SECRET
   same SECRET_KEY BLOCKLIST_SECRET
+  same SECRET_KEY ADMIN_ENTRY_KEY
+  same ADMIN_CODE_SECRET ADMIN_ENTRY_KEY
+  same BLOCKLIST_SECRET ADMIN_ENTRY_KEY
   same ADMIN_CODE_SECRET BLOCKLIST_SECRET
   same R2_BUCKET BACKUP_BUCKET
   same R2_ACCESS_KEY_ID BACKUP_ACCESS_KEY_ID

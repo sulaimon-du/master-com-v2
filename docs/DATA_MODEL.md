@@ -33,6 +33,7 @@ Conventions: `bigint` identity keys (small `int` for reference tables); timestam
 | `admin_actions` | Audit log: one row per admin write, in the same transaction (week 10); `admin_id` NULL for a system action (automatic hide) | `action` not blank; `target_type` one of `user`, `master_profile`, `request`, `review`, `chat_message`, `complaint`, `removal_request`, `import_batch` with `target_id`; index on `created_at`; no cascade from the admin |
 | `auth_tokens` | One-time confirmation and reset links | purpose `confirm_email`, `reset_password` or `tg_link`; hash only; `used_at` makes each link single-use |
 | `rate_limits` | Fixed-window counters (BRIEF §6.3) | key is a hash of scope and identity |
+| `ip_bans` | Addresses banned for attacking the site or its sign-in (R-033) | key is a hash of scope and address; `strikes` makes the next ban longer; deleted 30 days after the last change |
 | `oauth_flows` | Google sign-in or link in progress | state hash, nonce and PKCE verifier; deleted when the callback runs |
 | `google_claims` | Google user asking for an unconfirmed account with the same email (R-019) | status `pending`, `approved` or `rejected`; `resolved_at` set exactly when not pending; one pending claim per account and Google user; the handover needs the stored email unchanged; cascades with the user |
 | `telegram_signins` | Telegram user waiting to finish signing in on the site | hash of the one-time token is unique; `expires_at` and `used_at` make it short-lived and single-use; indexed by `telegram_id` |

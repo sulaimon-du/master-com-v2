@@ -46,7 +46,7 @@ router.include_router(support.router)
 # The only /admin routes open without an admin session (plus the 404 catch-alls).
 PUBLIC_ROUTES = frozenset(
     {"admin_signin_page", "admin_signin_submit", "admin_code_page", "admin_code_submit"}
-    | {"admin_signout"}
+    | {"admin_signout", "admin_enter"}
 )
 CATCH_ALLS = frozenset({"admin_root_not_found", "admin_not_found"})
 ANY_METHOD = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "CONNECT"]

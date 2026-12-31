@@ -45,6 +45,15 @@ def test_api_docs_hidden_in_production(monkeypatch) -> None:
     assert c.get("/openapi.json").status_code == 404
 
 
+def test_api_docs_hidden_on_staging(monkeypatch) -> None:
+    from app.main import create_app
+
+    monkeypatch.setenv("APP_ENV", "staging")
+    c = TestClient(create_app(Settings()))  # type: ignore[call-arg]
+    assert c.get("/docs").status_code == 404
+    assert c.get("/openapi.json").status_code == 404
+
+
 def test_render_hostname_is_trusted(monkeypatch) -> None:
     monkeypatch.setenv("RENDER_EXTERNAL_HOSTNAME", "master-com-staging.onrender.com")
     s = Settings()  # type: ignore[call-arg]

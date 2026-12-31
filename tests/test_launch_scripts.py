@@ -6,6 +6,7 @@ accounts are tried by the owner (docs/LAUNCH.md). server-setup.sh is checked as 
 
 import importlib.util
 import re
+import socket
 import subprocess
 from pathlib import Path
 
@@ -14,10 +15,12 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 ENV_SH = ROOT / "deploy" / "env.sh"
 SETUP = ROOT / "deploy" / "server-setup.sh"
+CHECK_PORTS = ROOT / "deploy" / "check-ports.sh"
 GENERATED = (
     "POSTGRES_PASSWORD",
     "SECRET_KEY",
     "ADMIN_CODE_SECRET",
+    "ADMIN_ENTRY_KEY",
     "BLOCKLIST_SECRET",
     "TELEGRAM_WEBHOOK_SECRET",
 )
@@ -221,3 +224,139 @@ def test_setup_turns_root_off_last_and_only_after_a_yes() -> None:
 def test_setup_opens_only_ssh_and_the_web() -> None:
     allowed = re.findall(r"^\s*ufw allow (\S+)", SETUP.read_text(), re.M)
     assert allowed == ["OpenSSH", "80/tcp", "443/tcp", "443/udp"]
+    text = SETUP.read_text()
+    # Said out loud, so an image with another default is closed too, and before it is enabled.
+    assert text.index("ufw default deny incoming") < text.index("ufw --force enable")
+
+
+def test_setup_bans_ssh_guessers_with_the_agreed_steps() -> None:
+    text = SETUP.read_text()
+    assert re.search(r"apt-get .*install .*fail2ban", text)
+    for line in ("enabled = true", "maxretry = 5", "findtime = 10m", "bantime = 1h"):
+        assert line in text, line
+    assert "bantime.multipliers = 1 24 168" in text  # 1 hour, 24 hours, 7 days (R-033)
+    assert text.index('step "SSH guessers"') < text.index('step "SSH by key only"')
+
+
+def test_setup_lets_only_the_app_user_in_by_ssh() -> None:
+    text = SETUP.read_text()
+    assert '"AllowUsers $APP_USER"' in text and '"X11Forwarding no"' in text
+    assert '"allowusers $APP_USER"' in text and '"x11forwarding no"' in text  # and is verified
+    assert "AllowTcpForwarding" not in text  # the restore needs a tunnel (LAUNCH.md 14.2)
+
+
+# ---- check-ports.sh -----------------------------------------------------------------------------
+
+GOOD_SS = """\
+udp UNCONN 0 0 127.0.0.53%lo:53 0.0.0.0:*
+udp UNCONN 0 0 203.0.113.5%eth0:68 0.0.0.0:*
+udp UNCONN 0 0 0.0.0.0:443 0.0.0.0:*
+tcp LISTEN 0 4096 0.0.0.0:80 0.0.0.0:*
+tcp LISTEN 0 4096 0.0.0.0:443 0.0.0.0:*
+tcp LISTEN 0 4096 [::]:443 [::]:*
+tcp LISTEN 0 4096 *:22 *:*
+tcp LISTEN 0 4096 127.0.0.1:6010 0.0.0.0:*
+tcp LISTEN 0 4096 [::1]:6010 [::]:*
+"""
+GOOD_DOCKER = """\
+ustoiman-caddy-1 0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/udp, 2019/tcp
+ustoiman-web-1 8000/tcp
+ustoiman-db-1 5432/tcp
+"""
+
+
+def _check_server(
+    tmp_path: Path, *, ss: str = GOOD_SS, docker: str = GOOD_DOCKER, **other: str
+) -> subprocess.CompletedProcess[str]:
+    """`check-ports.sh server` with stand-in system commands that print the given text."""
+    answers = {
+        "id": "0",
+        "ss": ss,
+        "docker": docker,
+        "ufw": "Status: active\nDefault: deny (incoming), allow (outgoing), deny (routed)",
+        "fail2ban-client": "Status for the jail: sshd",
+        "sshd": "passwordauthentication no\npermitrootlogin no",
+        **other,
+    }
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for name, text in answers.items():
+        (bin_dir / f"{name}.txt").write_text(text)
+        script = bin_dir / name.replace("_", "-")
+        script.write_text(f'#!/bin/sh\ncat "{bin_dir}/{name}.txt"\n')
+        script.chmod(0o755)
+    return subprocess.run(  # noqa: S603
+        ["/usr/bin/env", "bash", str(CHECK_PORTS), "server"],
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_ports_check_passes_on_a_server_set_up_as_planned(tmp_path: Path) -> None:
+    result = _check_server(tmp_path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "OK" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("changes", "named"),
+    [
+        ({"ss": GOOD_SS + "tcp LISTEN 0 244 0.0.0.0:5432 0.0.0.0:*\n"}, "5432"),
+        ({"ss": GOOD_SS + "tcp LISTEN 0 244 [::]:6379 [::]:*\n"}, "6379"),
+        ({"ss": GOOD_SS + "udp UNCONN 0 0 *:5353 *:*\n"}, "5353"),
+        ({"docker": GOOD_DOCKER + "test-db 0.0.0.0:5433->5432/tcp\n"}, "5433"),
+        ({"docker": GOOD_DOCKER + "test-db :::5433->5432/tcp\n"}, "5433"),
+        ({"docker": GOOD_DOCKER + "x 0.0.0.0:8000-8002->8000-8002/tcp\n"}, "8000-8002"),
+        ({"ufw": "Status: inactive"}, "firewall"),
+        ({"ufw": "Status: active\nDefault: allow (incoming), allow (outgoing)"}, "firewall"),
+        ({"fail2ban-client": "ERROR no such jail"}, "fail2ban"),
+        ({"sshd": "passwordauthentication yes\npermitrootlogin no"}, "password"),
+        ({"sshd": "passwordauthentication no\npermitrootlogin yes"}, "root"),
+        ({"ss": ""}, "ports"),
+    ],
+)
+def test_ports_check_names_what_is_open(
+    tmp_path: Path, changes: dict[str, str], named: str
+) -> None:
+    result = _check_server(tmp_path, **changes)
+    assert result.returncode == 1
+    assert named in result.stdout
+
+
+def test_ports_check_accepts_a_database_published_only_inside(tmp_path: Path) -> None:
+    result = _check_server(
+        tmp_path, docker=GOOD_DOCKER + "test-db 127.0.0.1:5433->5432/tcp, [::1]:5433->5432/tcp\n"
+    )
+    assert result.returncode == 0, result.stdout
+
+
+def _check_outside(*hosts: str, **env: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603
+        ["/usr/bin/env", "bash", str(CHECK_PORTS), "outside", *hosts],
+        env={"PATH": "/usr/bin:/bin", **env},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+
+def test_outside_check_tells_an_open_port_from_a_closed_one() -> None:
+    with socket.socket() as wanted, socket.socket() as extra, socket.socket() as free:
+        for s in (wanted, extra, free):
+            s.bind(("127.0.0.1", 0))
+        wanted.listen()
+        extra.listen()
+        ports = [str(s.getsockname()[1]) for s in (wanted, extra, free)]
+        good = _check_outside("127.0.0.1", WANT_OPEN=ports[0], WANT_CLOSED=ports[2])
+        assert good.returncode == 0, good.stdout + good.stderr
+        bad = _check_outside("127.0.0.1", WANT_OPEN=ports[2], WANT_CLOSED=ports[1])
+    assert bad.returncode == 1
+    assert f"{ports[1]} is open" in bad.stdout and f"{ports[2]} does not answer" in bad.stdout
+
+
+@pytest.mark.parametrize("args", [(), ("https://ustoiman.tj/",), ("a;id",), ("-x",)])
+def test_outside_check_wants_a_plain_host(args: tuple[str, ...]) -> None:
+    assert _check_outside(*args).returncode == 2

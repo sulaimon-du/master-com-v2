@@ -18,7 +18,7 @@ from app.core.security import hash_password, hash_token, new_token, verify_passw
 from app.core.time import utcnow
 from app.models.auth import AuthSession, AuthToken, GoogleClaim
 from app.models.user import User
-from app.services import consent, rate_limit
+from app.services import consent, ip_bans, rate_limit
 from app.services.email import EmailSender, OutgoingEmail
 from app.services.google_oidc import GoogleIdentity
 from app.services.search_index import refresh_search_for_user
@@ -50,6 +50,7 @@ class Outcome(Enum):
     SENT = "sent"
     WRONG_CREDENTIALS = "wrong_credentials"
     RATE_LIMITED = "rate_limited"
+    BANNED = "banned"
     BAD_LINK = "invalid_token"
     EMAIL_TAKEN = "email_taken"
     GOOGLE_ALREADY_LINKED = "google_already_linked"
@@ -293,7 +294,13 @@ def sign_in_with_password(
     known password, then sign in and see which answer comes back. Instead an unconfirmed owner
     with the right password quietly gets a fresh confirmation link (at most 3 per hour, on its
     own counter), and the generic message tells them to check their inbox.
+
+    Every "wrong" answer counts towards a ban of the address (R-033), the unconfirmed owner's
+    included: otherwise the ban itself would tell the two apart. Attempts refused by a limit do
+    not count, so an attack on somebody's email never gets its owner banned.
     """
+    if ip_bans.banned_until(db, ip_bans.SIGNIN, ip) is not None:
+        return Outcome.BANNED, None
     if not rate_limit.allow(db, "login_ip", ip, limit=30, window=LOGIN_WINDOW):
         return Outcome.RATE_LIMITED, None
     if not rate_limit.allow(db, "login_email", email, limit=5, window=LOGIN_WINDOW):
@@ -302,8 +309,10 @@ def sign_in_with_password(
     user = db.scalar(select(User).where(User.email == email))
     password_ok = verify_password(user.password_hash if user else None, password)
     if user is None or not password_ok or not is_active(user):
+        ip_bans.count_signin_failure(db, ip)
         return Outcome.WRONG_CREDENTIALS, None
     if user.email_verified_at is None:
+        ip_bans.count_signin_failure(db, ip)
         # Own counter, never shown as 429: sharing one with "resend" would make it observable.
         if rate_limit.allow(db, "signin_confirm", email, limit=3, window=HOUR):
             raw = _issue_token(db, user, "confirm_email", CONFIRM_TTL)

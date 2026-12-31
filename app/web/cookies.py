@@ -17,6 +17,8 @@ LANG = "mc_lang"
 # The admin panel (week 10): its own session cookie and the challenge between the two screens.
 ADMIN = "admin"
 ADMIN_CHALLENGE = "admin_challenge"
+# This browser has opened the secret address of the admin sign-in (R-033).
+ADMIN_ENTRY = "admin_entry"
 
 CSRF_MAX_AGE = 60 * 60 * 24 * 90
 OAUTH_MAX_AGE = 60 * 10

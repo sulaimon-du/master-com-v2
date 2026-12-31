@@ -4,6 +4,7 @@ Routes parse input, call a service and render. Rules live in app/services/auth.p
 """
 
 import logging
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, Query, Request
@@ -18,7 +19,7 @@ from app.core.i18n import LANGS, normalize_lang
 from app.core.security import new_token, tokens_match
 from app.models.user import User
 from app.schemas.auth import MailableEmailForm, NewPasswordForm, RegisterForm, SignInForm
-from app.services import auth, consent, google_oidc
+from app.services import auth, consent, google_oidc, ip_bans
 from app.services.email import EmailSender, OutgoingEmail, get_email_sender
 from app.web.cookies import (
     CSRF,
@@ -148,11 +149,13 @@ def signin_page_response(
     status: int = 200,
     errors: dict[str, str] | None = None,
     notice: str | None = None,
+    banned_until: datetime | None = None,
 ) -> HTMLResponse:
     return render(
         request,
         "pages/auth/signin.html",
         status=status,
+        banned_until=banned_until,
         email=email,
         next_url=next_url,
         error=error,
@@ -202,12 +205,17 @@ def signin_submit(
         password=form.password,
         url_for=url_builder(request),
     )
-    if outcome is auth.Outcome.RATE_LIMITED:
+    if outcome in (auth.Outcome.RATE_LIMITED, auth.Outcome.BANNED):
+        # A banned address (R-033) can still use Telegram, Google and the rest of the site.
+        banned = outcome is auth.Outcome.BANNED
         return signin_page_response(
             request,
             email=form.email,
             next_url=next_url,
-            error="error.rate_limited",
+            error=None if banned else "error.rate_limited",
+            banned_until=ip_bans.banned_until(db, ip_bans.SIGNIN, client_ip(request))
+            if banned
+            else None,
             status=429,
         )
     if outcome is not auth.Outcome.OK or user is None:

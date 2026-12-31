@@ -466,6 +466,20 @@ The owner: «Подготовь все, покупка и настройка с�
 5. **`deploy/server-setup.sh` sets up the server** instead of commands typed by hand. Root sign-in is switched off last, after the owner confirms that the new user can sign in, so a failed run can always be repeated. It also fixes the guide: the SSH settings file is now `00-ustoiman.conf`, because sshd keeps the first value it reads and the cloud image's `50-cloud-init.conf` could have kept password sign-in on. It adds 2 GB of swap for the image build.
 6. **`deploy/env.sh` creates and checks `.env.prod`** (`new`, `check`, `live`); `live` signs in to the mail server, asks Telegram for the bot and writes a test file to each R2 bucket. It prints names and outcomes, never values. The owner may prepare the file on their own computer, outside the repository, before the server exists.
 
+## R-033 Bans, request limits, a secret admin address and closed ports (2026-12-31; asked for and planned with the owner)
+The owner: «проверить и закрыть все лишние порты, … ограничить обращений и давать бан тем кто обращается к путям используемым для входа». The owner chose the scope of the bans, their length and the secret address.
+1. **Scanners lose the whole site.** Three requests in 10 minutes for pages this site never had (`/wp-login.php`, `/.env`, `/phpmyadmin`, any `*.php`, …; the list is in `app/core/guard.py`) ban the address. `/login`, `/admin` and `/.well-known` are not on the list.
+2. **Password guessers lose only the password sign-in.** 20 wrong passwords from one address in an hour, or 5 wrong passwords or codes in the admin panel, close `/signin`, `/admin/signin` and `/admin/code` for it. Telegram and Google sign-in and the rest of the site keep working, because one mobile operator address serves many people. Attempts refused by a limit do not count, so attacking somebody's email never gets its owner banned.
+3. **A ban lasts 1 hour, then 24 hours, then 7 days.** It starts over 30 days after the last ban.
+4. **Only a hash of the address is stored**, at most 30 days, as the privacy page already says; no new terms version. Banned addresses therefore cannot be listed, only counted or lifted (`python -m app.cli bans count`, `bans lift --ip <address>`).
+5. **Only public addresses are banned or limited by the guard.** A private address means the site sees its own proxy, and a ban would close the site to everyone. If the database does not answer, nobody is banned.
+6. **Requests a third site caused are not counted** (`Sec-Fetch-Site`): a hidden picture on another page must not get our visitors banned. A scanner can send that header too; it then only keeps getting 404.
+7. **600 requests a minute from one address, 120 for the search** (closes audit a3 M7 for the site). Static files and health checks are not counted. The counters are in memory: the site runs one process.
+8. **The admin sign-in has a secret address in production**, `/admin/enter/<ADMIN_ENTRY_KEY>`. Until a browser has opened it, the sign-in pages are an ordinary 404. The browser is remembered for 30 days and again at every sign-in. The password and the Telegram code are still needed. Staging leaves the key empty and works as before. With the form hidden, audit a1 M6 matters little.
+9. **The server opens only SSH, 80 and 443.** `server-setup.sh` refuses everything else, lets only `ustoiman` in by SSH and bans SSH guessers with fail2ban (the same three steps). `deploy/check-ports.sh` proves it on the server and from outside. The Hetzner firewall with the same ports is a second layer.
+10. **`/docs` and `/openapi.json` exist only in development and tests**; staging showed them to everyone.
+11. **Not covered:** an attacker with many addresses is slowed, not stopped (the limit per email and the Telegram code remain), and a large DDoS would need a proxy such as Cloudflare in front, which R-019 leaves out for now.
+
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); domain `ustoiman.tj` chosen for launch (week 12, not bought yet; one setting, R-031 #10).
 - Visual direction: tentative pick in R-014; final confirmation pending.
