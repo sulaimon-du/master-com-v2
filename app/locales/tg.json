@@ -968,7 +968,7 @@
   "admin.message_title": "Паём #{id}",
   "admin.sender": "Фиристанда",
   "admin.message_photos": "Акс ×{n}",
-  "admin.message_address": "Суроға аз дархост (нишон дода намешавад)",
+  "admin.message_address": "Суроғаи мизоҷ (нишон дода намешавад)",
   "imported.call_number": "Занг задан: {phone}",
   "imported.contacts_note": "Рақам аз манбаи кушода гирифта шудааст ва ҳанӯз аз ҷониби усто тасдиқ нашудааст.",
   "imported.err.reveal_limit": "Дар як шабонарӯз на зиёда аз 30 рақамро кушодан мумкин аст. Пагоҳ кӯшиш кунед.",

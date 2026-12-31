@@ -968,7 +968,7 @@
   "admin.message_title": "Сообщение #{id}",
   "admin.sender": "Отправитель",
   "admin.message_photos": "Фото ×{n}",
-  "admin.message_address": "Адрес из заявки (не показывается)",
+  "admin.message_address": "Адрес клиента (не показывается)",
   "imported.call_number": "Позвонить: {phone}",
   "imported.contacts_note": "Номер взят из открытого источника и ещё не подтверждён мастером.",
   "imported.err.reveal_limit": "За сутки можно открыть не больше 30 номеров. Попробуйте завтра.",

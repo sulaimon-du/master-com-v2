@@ -275,7 +275,7 @@ def work(db: Session, client: User, master: User, profile: MasterProfile, town_i
     request_svc.choose_master(db, client, done.id, response_id(done), CLIENT_PHONE)
     thread = chat.thread_for(db, client, done.id, profile.id)
     chat.send_text(db, client, thread.id, CHAT_TEXT)
-    chat.send_address(db, client, thread.id)
+    chat.send_address(db, client, thread.id, addresses[0])
     chat.send_text(db, master, thread.id, "Буду завтра в 10.")
     request_svc.complete_request(db, client, done.id)
     reviews.create_review(db, client, done.id, 5, REVIEW_TEXT)

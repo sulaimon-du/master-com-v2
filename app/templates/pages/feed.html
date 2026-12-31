@@ -48,7 +48,7 @@
         <article class="grid grid-cols-1 gap-2.5 border-b border-line pb-6">
           <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <h2 class="text-xl"><a class="no-underline" href="/requests/{{ c.id }}">{{ name }}</a></h2>
-            <p class="text-xs text-muted">{{ c.place }} · {% set ago = c.created_at | days_ago %}{{ t('feed.today') if ago == 0 else t('feed.yesterday') if ago == 1 else c.created_at | local_date }}</p>
+            <p class="flex items-center gap-1 text-xs text-muted">{{ ic.icon('pin', 'size-4') }}{{ c.place }} · {% set ago = c.created_at | days_ago %}{{ t('feed.today') if ago == 0 else t('feed.yesterday') if ago == 1 else c.created_at | local_date }}</p>
           </div>
           <p class="line-clamp-4 whitespace-pre-line wrap-anywhere">{{ c.description }}</p>
           {{ rq.facts(c) }}

@@ -228,7 +228,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.inactive` | выключена | хомӯш | draft |
 | `admin.master` | Мастер | Усто | draft |
 | `admin.master_reply` | Ответ мастера | Ҷавоби усто | draft |
-| `admin.message_address` | Адрес из заявки (не показывается) | Суроға аз дархост (нишон дода намешавад) | draft |
+| `admin.message_address` | Адрес клиента (не показывается) | Суроғаи мизоҷ (нишон дода намешавад) | draft |
 | `admin.message_photos` | Фото ×{n} | Акс ×{n} | draft |
 | `admin.message_title` | Сообщение #{id} | Паём #{id} | draft |
 | `admin.nav_label` | Разделы админки | Бахшҳои идоракунӣ | draft |
