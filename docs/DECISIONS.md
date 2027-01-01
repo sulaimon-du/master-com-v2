@@ -544,7 +544,7 @@ Fourth of the design PRs.
 1. **Works come first**, two in a row with the photo to the edges on phones; contacts, prices and words about stand beside them on computers and after them on phones. Reviews are last.
 2. **The facts under the name are only what the site knows**: experience, number of projects, completed requests from the first one, a phone confirmed through the bot (when it is the one shown). An unclaimed profile has none, only «Не подтверждено мастером».
 3. **On phones a contact bar takes the place of the site's bar**, as drawn: «Позвонить» and one messenger (Telegram, else WhatsApp). A guest gets «Войдите, чтобы увидеть контакты», because the numbers are for signed-in people. The owner keeps the usual bar.
-4. **«Отправить заявку» and «Хочу так же» of the mockups are not there yet:** a request to one chosen master is the owner's decision (site audit part 2, item 1).
+4. **«Отправить заявку» and «Хочу так же» of the mockups are not there yet:** a request to one chosen master is the owner's decision (site audit part 2, item 1). Decided and built: R-044.
 5. **"Share"** opens the phone's own menu or copies the link; the button is shown only where that works.
 6. **The gallery** has arrows, a counter and thumbnails on black. Without a script the photos still scroll and the thumbnails are links.
 7. **The picture of a shared link is the first work**, in full size, then the avatar.
@@ -595,6 +595,17 @@ Second half of "request in 3 steps + sign-in".
 7. **A card** has the text, the first photo and two buttons; «Готов взяться» goes straight to the response form, where message and price can be added.
 8. **«Добавьте ещё работы»** is shown on computers to masters with fewer than five projects.
 9. **Differs from the mockup:** the title of a card is the trade, because a request has no title of its own; the menu stays in the site's header (R-035), not in a column on the left.
+
+## R-044 A request to one chosen master (2027-01-01; the owner said yes to item 1 of the site audit, part 2; the details are Claude's)
+1. **«Отправить заявку» on a profile and «Хочу так же» on a project** open the usual three steps (R-041) for this master. The form names them, offers only their trades, and «Хочу так же» starts the description with the project's title. A guest signs in at the end, as with any request.
+2. **Only that master sees the request:** not in other masters' feeds, by its address, in a response or a report. Trade and district do not decide here: the client chose the person.
+3. **The master** is told «Заявка лично вам» and sees the mark «Лично вам» in the feed; the feed's filters by trade and place keep it in sight. These notices have a limit of their own, 20 a day, apart from the 20 ordinary ones. Response, chat, choice, completion and review stay as they are.
+4. **No answer:** the client can press «Показать всем мастерам» at any time. The page says that the text and the photos will be seen too. The request becomes an ordinary one, its 30 days start anew and it comes to the top of the feed (the feed goes by the day a request was opened, so a reopened one comes to the top too); the matching masters are told, the first master keeps it and is not told twice. The site never does this by itself. There is no "decline" button yet. While a moderator hides the request the button is not there.
+5. **The button is missing** on an unclaimed profile, on one that takes no orders now, and on one's own. If the master stops taking requests while the form is open, the page says so, also next to any other mistake, and posts nothing; pressing again posts an ordinary request.
+6. **When the master's profile is deleted, the request stays private** (`direct_only` is a column of its own); the client is told to show it to all.
+7. **Limits** are those of any request: 5 a day, 10 open; and one open request from a client to the same master. A moderator sees whom it was sent to, also after it was shown to all.
+8. **The bar on phones** is «Позвонить» and «Отправить заявку», as drawn (changes R-038 #3): the messenger stays with the contacts on the page, and in the bar of a master who takes no orders now. For a guest the first button is «Контакты» and leads to the sign-in.
+9. **Going back to a version before this one** would show open private requests to everybody, because it does not know the mark. They must be hidden first (`docs/LAUNCH.md` 13.4). The downgrade of migration 0020 does the same.
 
 ## Open
 - Final name and positioning (round 6): working name **UstoiMan** (R-023); domain `ustoiman.tj` chosen for launch (week 12, not bought yet; one setting, R-031 #10).

@@ -79,6 +79,8 @@
     {% else %}
       {{ cl.contacts(c) }}
     {% endif %}
+    {#- On phones it stands in the bar below. #}
+    {% if takes_requests %}<p class="max-md:hidden"><a class="btn btn-secondary no-underline" href="{{ request_href }}" rel="nofollow">{{ ic.icon('send', 'size-5') }}{{ t('requests.submit_direct') }}</a></p>{% endif %}
   </section>
 
   {% if profile.services %}{{ pr.price_list(profile.services) }}{% endif %}
@@ -125,4 +127,4 @@
   {% if is_owner %}<p><a class="btn btn-secondary no-underline" href="/master/edit">{{ ic.icon('edit', 'size-5') }}{{ t('account.master_edit') }}</a></p>{% endif %}
 </article>
 {% endblock %}
-{% block bottom_bar %}{{ cb.contact_bar(profile, unclaimed, is_owner) }}{% endblock %}
+{% block bottom_bar %}{{ cb.contact_bar(profile, unclaimed, is_owner, request_href if takes_requests else none) }}{% endblock %}

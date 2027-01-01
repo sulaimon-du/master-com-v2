@@ -14,7 +14,7 @@ from app.core.config import get_settings
 from app.models import MasterProfile, MasterService
 from app.models.master import PRICE_KINDS, PRICED_KINDS
 from app.schemas.master import ServiceInput, ServiceView
-from app.services.requests import money_ok
+from app.services.money import money_ok
 from app.services.search_index import refresh_search
 
 NAME_MAX = 60

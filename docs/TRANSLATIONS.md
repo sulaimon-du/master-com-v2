@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1249 texts, 1156 drafts to check.**
+**1270 texts, 1177 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -270,6 +270,9 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.removals_title` | Удаление данных | Нест кардани маълумот | draft |
 | `admin.reporter` | Автор жалобы | Муаллифи шикоят | draft |
 | `admin.request` | Заявка | Дархост | draft |
+| `admin.request_direct` | Отправлена мастеру | Ба усто фиристода шуд | draft |
+| `admin.request_direct_only` | видна только этому мастеру | танҳо ҳамин усто мебинад | draft |
+| `admin.request_direct_shown` | показана всем | ба ҳама нишон дода шуд | draft |
 | `admin.request_title` | Заявка #{id} | Дархост #{id} | draft |
 | `admin.requests_count` | Заявок | Дархостҳо | draft |
 | `admin.resolve` | Решить | Ҳал кардан | draft |
@@ -463,6 +466,8 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `feed.contact_phone` | Телефон | Телефон | draft |
 | `feed.contact_title` | Контакт клиента | Тамоси мизоҷ | draft |
 | `feed.details` | Подробнее | Муфассал | draft |
+| `feed.direct` | Лично вам | Шахсан ба шумо | draft |
+| `feed.direct_hint` | Клиент отправил эту заявку только вам. | Мизоҷ ин дархостро танҳо ба шумо фиристод. | draft |
 | `feed.empty` | Подходящих заявок пока нет. Загляните позже. | Ҳоло дархости мувофиқ нест. Баъдтар бинед. | draft |
 | `feed.empty_filtered` | По этим условиям заявок пока нет. | Аз рӯи ин шартҳо ҳоло дархост нест. | draft |
 | `feed.end` | Больше заявок нет. | Дигар дархост нест. | draft |
@@ -744,6 +749,8 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `notify.claim_result.merged` | Заявка «Это я» одобрена: импортированный профиль удалён, звонки по нему добавлены к вашему профилю. | Дархости «Ин манам» қабул шуд: профили воридшуда нест карда шуд, зангҳо ба профили шумо илова шуданд. | draft |
 | `notify.claim_result.rejected` | Заявка «Это я» отклонена. | Дархости «Ин манам» рад карда шуд. | draft |
 | `notify.claim_result.subject` | Заявка на профиль на UstoiMan | Дархост ба профил дар UstoiMan | draft |
+| `notify.direct_request` | Клиент отправил заявку лично вам: {summary}. Другие мастера её не видят. | Мизоҷ дархостро шахсан ба шумо фиристод: {summary}. Устоҳои дигар онро намебинанд. | draft |
+| `notify.direct_request.subject` | Заявка лично вам на UstoiMan | Дархост шахсан ба шумо дар UstoiMan | draft |
 | `notify.done_check` | Мастер уже выполнил работу по заявке? {summary}. Отметьте «Работа выполнена» или снимите заявку на её странице. | Усто кори дархостро аллакай иҷро кард? {summary}. Дар саҳифаи дархост «Кор иҷро шуд»-ро қайд кунед ё дархостро бозпас гиред. | draft |
 | `notify.done_check.subject` | Работа выполнена? | Кор иҷро шуд? | draft |
 | `notify.expiry_reminder` | Ваша заявка закроется через 3 дня: {summary}. Если она больше не нужна, снимите её; потом можно создать новую. | Дархости шумо пас аз 3 рӯз баста мешавад: {summary}. Агар он дигар лозим набошад, онро бозпас гиред; баъдтар метавонед дархости нав созед. | draft |
@@ -919,6 +926,12 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.description` | Описание работ | Тавсифи корҳо | draft |
 | `requests.description_hint` | От {min} до {max} символов: что сделать, размеры, материалы. | Аз {min} то {max} аломат: чӣ кор кардан, андозаҳо, масолеҳ. | draft |
 | `requests.detail_title` | Заявка № {id} | Дархости № {id} | draft |
+| `requests.direct_deleted` | Заявка одному мастеру: профиль мастера удалён | Дархост ба як усто: профили усто нест карда шудааст | draft |
+| `requests.direct_for` | Заявка мастеру: {name} | Дархост ба усто: {name} | draft |
+| `requests.direct_hint` | Если мастер не отвечает, покажите заявку всем. | Агар усто ҷавоб надиҳад, дархостро ба ҳама нишон диҳед. | draft |
+| `requests.direct_only_they` | Её увидит только этот мастер. | Онро танҳо ҳамин усто мебинад. | draft |
+| `requests.direct_public` | Текст и фото заявки увидят и другие подходящие мастера. | Матн ва аксҳои дархостро устоҳои дигари мувофиқ низ мебинанд. | draft |
+| `requests.direct_unreachable` | Этот мастер сейчас не принимает заявки на сайте. | Ин усто ҳоло дар сайт дархост қабул намекунад. | draft |
 | `requests.district` | Район | Ноҳия | draft |
 | `requests.district_hint` | Нужен для городов, где есть районы. | Барои шаҳрҳое, ки ноҳия доранд, лозим аст. | draft |
 | `requests.district_none` | Без района | Бе ноҳия | draft |
@@ -932,6 +945,8 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.done.review_saved` | Отзыв исправлен. | Шарҳ ислоҳ шуд. | draft |
 | `requests.done.reviewed` | Спасибо! Ваш отзыв опубликован на странице мастера. | Ташаккур! Шарҳи шумо дар саҳифаи усто нашр шуд. | draft |
 | `requests.done.saved` | Изменения сохранены. | Тағйирот захира шуд. | draft |
+| `requests.done.sent` | Заявка отправлена мастеру. Можно добавить фото. | Дархост ба усто фиристода шуд. Метавонед акс илова кунед. | draft |
+| `requests.done.shown` | Теперь заявку видят все подходящие мастера. | Акнун дархостро ҳамаи устоҳои мувофиқ мебинанд. | draft |
 | `requests.done.withdrawn` | Отклик отозван. | Посух бозпас гирифта шуд. | draft |
 | `requests.draft_back` | Вы вошли, черновик на месте. Проверьте заявку и опубликуйте её. | Шумо ворид шудед, нусхаи пешакӣ дар ҷояш аст. Дархостро санҷед ва нашр кунед. | draft |
 | `requests.draft_lost` | Черновика здесь больше нет: он хранится 24 часа или до публикации. | Нусхаи пешакӣ дигар дар ин ҷо нест: он 24 соат ё то нашр нигоҳ дошта мешавад. | draft |
@@ -946,6 +961,8 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.err.address` | Адрес не должен быть длиннее 300 символов. | Суроға набояд аз 300 аломат дароз бошад. | draft |
 | `requests.err.budget` | Бюджет: укажите сумму больше нуля и за что она, либо оставьте оба поля пустыми. | Буҷет: маблағи аз сифр зиёд ва барои чӣ будани онро нишон диҳед ё ҳарду майдонро холӣ монед. | draft |
 | `requests.err.description` | Описание должно быть от 20 до 2000 символов. | Тавсиф бояд аз 20 то 2000 аломат бошад. | draft |
+| `requests.err.direct_gone` | Этот мастер сейчас не принимает заявки. Если опубликуете эту заявку, её увидят все подходящие мастера. | Ин усто ҳоло дархост қабул намекунад. Агар ин дархостро нашр кунед, онро ҳамаи устоҳои мувофиқ мебинанд. | draft |
+| `requests.err.direct_open` | Вы уже отправили этому мастеру заявку, и она ещё открыта. Её можно снять или показать всем. | Шумо аллакай ба ин усто дархост фиристодаед ва он ҳанӯз кушода аст. Онро бозпас гирифтан ё ба ҳама нишон додан мумкин аст. | draft |
 | `requests.err.district_required` | Для этого города выберите район. | Барои ин шаҳр ноҳияро интихоб кунед. | draft |
 | `requests.err.end_reason` | Выберите причину. | Сабабро интихоб кунед. | draft |
 | `requests.err.inactive` | Аккаунт недоступен. | Ҳисоб дастрас нест. | draft |
@@ -983,7 +1000,9 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.responses_empty_suits` | Откликов пока нет. Заявка подходит {n} {n\|мастеру\|мастерам\|мастерам}, они видят её в своей ленте. | Ҳоло посух нест. Дархост ба {n} усто мувофиқ аст, онҳо онро дар лентаи худ мебинанд. | draft |
 | `requests.responses_none_suit` | Подходящих мастеров пока нет. Когда мастер откликнется, отклик появится здесь. | Ҳоло устои мувофиқ нест. Вақте ки усто посух медиҳад, посух дар ин ҷо пайдо мешавад. | draft |
 | `requests.responses_title` | Отклики мастеров | Посухҳои устоҳо | draft |
+| `requests.same_as` | Хочу так же, как в проекте «{title}».  | Ҳамон хел мехоҳам, ки дар лоиҳаи «{title}» аст.  | draft |
 | `requests.save` | Сохранить | Захира кардан | draft |
+| `requests.show_to_all` | Показать всем мастерам | Ба ҳамаи устоҳо нишон додан | draft |
 | `requests.signin_later` | Вход понадобится только на этом шаге. Черновик сохранится. | Воридшавӣ танҳо дар ҳамин қадам лозим мешавад. Нусхаи пешакӣ нигоҳ дошта мешавад. | draft |
 | `requests.specialty` | Специальность | Ихтисос | draft |
 | `requests.specialty_hint` | Выберите от 1 до 3 специальностей. | Аз 1 то 3 ихтисос интихоб кунед. | draft |
@@ -998,6 +1017,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.step_back` | Назад | Бозгашт | draft |
 | `requests.step_next` | Дальше | Давом додан | draft |
 | `requests.submit` | Опубликовать заявку | Нашри дархост | draft |
+| `requests.submit_direct` | Отправить заявку | Фиристодани дархост | draft |
 | `requests.their_price` | Цена мастера | Нархи усто | draft |
 | `requests.timing` | Когда нужно | Кай лозим аст | draft |
 | `requests.timing.date` | К дате | То санаи муайян | draft |
@@ -1012,6 +1032,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.unit.m2` | за м² | барои як м² | draft |
 | `requests.unit.piece` | за штуку | барои як дона | draft |
 | `requests.unit.running_m` | за погонный метр | барои як метри давомдор | draft |
+| `requests.want_same` | Хочу так же | Ҳамин хел мехоҳам | draft |
 | `resend.submit` | Отправить ссылку | Пайвандро фиристед | approved |
 | `resend.text` | Укажите почту, на которую регистрировались. Мы отправим новую ссылку для подтверждения. | Суроғаи почтаро нависед, ки бо он сабт шудаед. Мо пайванди навро барои тасдиқ мефиристем. | approved |
 | `reset.done_text` | Все входы на других устройствах завершены. Войдите с новым паролем. | Ҳамаи воридшавиҳо дар дастгоҳҳои дигар қатъ карда шуданд. Бо рамзи нав ворид шавед. | approved |

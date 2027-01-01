@@ -28,7 +28,7 @@ from app.models import (
     Review,
     User,
 )
-from app.services import auth, chat
+from app.services import auth, chat, requests
 from app.services.storage import get_storage
 from tests import feed_support as fs
 from tests.test_chat_service import Scene as ChatScene
@@ -488,6 +488,21 @@ def test_request_detail_never_shows_the_address(web: TestClient, db: Session, ad
     r = web.get(f"/admin/requests/{request.id}")
     assert r.status_code == 200
     assert "Секретная" not in r.text
+
+
+def test_request_detail_names_the_master_also_after_it_was_shown_to_all(
+    web: TestClient, db: Session, admin: User
+) -> None:
+    _, profile = published(db)
+    client = fs.user(db)
+    request = fs.post(db, client, city_id=fs.city_without_districts(db).id, master=profile.slug)
+    url = f"/admin/requests/{request.id}"
+    link = f'href="/admin/profiles/{profile.id}"'
+    html = web.get(url).text
+    assert link in html and "видна только этому мастеру" in html
+    requests.show_to_all(db, client, request.id)
+    html = web.get(url).text
+    assert link in html and "показана всем" in html
 
 
 def test_request_detail_says_why_it_was_closed(web: TestClient, db: Session, admin: User) -> None:

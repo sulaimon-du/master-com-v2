@@ -185,9 +185,9 @@ def test_cursor_pagination_is_stable_across_new_requests(db: Session) -> None:
     made = [fs.post(db, city_id=town.id) for _ in range(feed_svc.PAGE_SIZE + 5)]
     # Two requests share a timestamp so the id breaks the tie.
     for i, request in enumerate(made):
-        request.created_at = base + timedelta(minutes=i // 2)
+        request.opened_at = base + timedelta(minutes=i // 2)
     db.flush()
-    expected = [r.id for r in sorted(made, key=lambda r: (r.created_at, r.id), reverse=True)]
+    expected = [r.id for r in sorted(made, key=lambda r: (r.opened_at, r.id), reverse=True)]
 
     first = feed_svc.feed(db, owner, None)
     assert [c.id for c in first.items] == expected[: feed_svc.PAGE_SIZE]

@@ -181,7 +181,7 @@ def _own_profile(db: Session, user: User) -> MasterProfile | None:
 def is_disposable_draft(db: Session, own: MasterProfile) -> bool:
     """Builder answer 2: the user's own profile is a draft nobody has seen or used — made by
     the user, not published, not hidden, with no portfolio, price list, reviews, responses, chats,
-    complaints and never chosen in a request — so it can go without asking anyone."""
+    complaints, never chosen in a request and never sent one: it can go without asking anyone."""
     if own.origin != "self" or own.published_at is not None or own.hidden_at is not None:
         return False
     if own.reviews_count or own.completed_requests_count:
@@ -193,6 +193,7 @@ def is_disposable_draft(db: Session, own: MasterProfile) -> bool:
             exists().where(Review.master_id == own.id),
             exists().where(JobResponse.master_id == own.id),
             exists().where(JobRequest.chosen_master_id == own.id),
+            exists().where(JobRequest.direct_master_id == own.id),
             exists().where(ChatThread.master_id == own.id),
             exists().where(Complaint.master_profile_id == own.id),
         )

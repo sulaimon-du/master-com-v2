@@ -23,6 +23,17 @@ class RequestInput(BaseModel):
     timing: str
     timing_date: date | None = None
     address: str | None = None
+    master: str | None = None  # the slug of the one master it is for (R-044); None: for all
+
+
+class DirectView(BaseModel):
+    """The one master a request was sent to, as its client sees them (R-044)."""
+
+    name: str | None  # None: the profile is deleted
+    slug: str | None  # None: the profile is not public now
+    avatar_url: str | None = None
+    reachable: bool
+    can_show: bool  # "Show to all" would work: not while a moderator hides the request
 
 
 class RequestCard(BaseModel):
@@ -33,6 +44,8 @@ class RequestCard(BaseModel):
     responses_count: int
     created_at: datetime
     thumb_url: str | None
+    sent_to_one: bool = False  # only one chosen master sees it (R-044) ...
+    direct_to: str | None = None  # ... this one; None: the profile is deleted
 
 
 class RequestView(RequestCard):
@@ -51,6 +64,7 @@ class RequestView(RequestCard):
     close_reason: str | None
     feed_paused: bool
     editable: bool
+    direct: DirectView | None = None
 
 
 class IdChoice(BaseModel):
@@ -89,6 +103,7 @@ class FormValues(BaseModel):
     timing: str = "flexible"
     timing_date: str = ""
     address: str = ""
+    master: str = ""
 
 
 # --- masters' side: feed and responses (spec D3, D10.9) ----------------------------------------
@@ -116,8 +131,9 @@ class FeedCard(BaseModel):
     budget_unit: str | None
     timing: str
     timing_date: date | None
-    created_at: datetime
+    opened_at: datetime  # since when it is in the feed (a reopening, or "show to all")
     photos: list[PhotoView] = Field(default_factory=list)
+    direct: bool = False  # only this master sees it (R-044)
 
 
 class FeedFilter(BaseModel):
@@ -244,7 +260,7 @@ class MasterRequestView(BaseModel):
     budget_unit: str | None = None
     timing: str | None = None
     timing_date: date | None = None
-    created_at: datetime | None = None
+    opened_at: datetime | None = None
     photos: list[PhotoView] = Field(default_factory=list)
     responded: bool = False
     message: str | None = None
@@ -256,4 +272,5 @@ class MasterRequestView(BaseModel):
     # A withdrawn response with a chat that has messages: the read-only thread is linked.
     withdrawn_chat_master_id: int | None = None
     can_respond: bool = False
+    direct: bool = False  # only this master sees it (R-044)
     can_withdraw: bool = False

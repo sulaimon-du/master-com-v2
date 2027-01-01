@@ -89,8 +89,16 @@ def test_guest_bar_leads_to_sign_in_and_shows_no_contact(client: TestClient) -> 
     assert 'id="bottom-bar"' not in html  # one bar at the bottom of a phone, not two
 
 
-def test_signed_in_bar_calls_and_writes(client: TestClient) -> None:
+def test_signed_in_bar_calls_and_sends_a_request(client: TestClient) -> None:
     _make_master()
+    html = bar(html_of(_client(client, "viewer@example.com")))
+    assert f'href="tel:{PHONE}"' in html and f'href="/requests/new?m={SLUG[3:]}"' in html
+    assert TELEGRAM not in html  # it stands with the contacts on the page
+
+
+def test_bar_of_a_master_who_takes_no_requests_calls_and_writes(client: TestClient) -> None:
+    _make_master()
+    _set(is_available=False)
     html = bar(html_of(_client(client, "viewer@example.com")))
     assert f'href="tel:{PHONE}"' in html and f'href="https://t.me/{TELEGRAM}"' in html
 
@@ -98,13 +106,15 @@ def test_signed_in_bar_calls_and_writes(client: TestClient) -> None:
 def test_bar_without_a_phone_or_messenger(client: TestClient) -> None:
     _make_master()
     viewer = _client(client, "viewer@example.com")
-    _set(contact_telegram=None)
+    _set(contact_telegram=None, is_available=False)
     assert "https://wa.me/" in bar(html_of(viewer))
     _set(contact_whatsapp=None)
     assert "tel:" in bar(html_of(viewer)) and "https://" not in bar(html_of(viewer))
     _set(contact_phone=None)
     html = html_of(viewer)
     assert BAR not in html and 'id="bottom-bar"' in html
+    _set(is_available=True)
+    assert "/requests/new?m=" in bar(html_of(viewer))
 
 
 def test_the_owner_keeps_the_usual_bar(client: TestClient) -> None:

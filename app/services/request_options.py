@@ -3,7 +3,8 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import City, District, Specialty
+from app.core.i18n import translate
+from app.models import City, District, MasterProfile, MasterSearch, PortfolioCollection, Specialty
 from app.models.catalog import Category
 from app.schemas.requests import (
     DistrictGroup,
@@ -19,7 +20,10 @@ def _pick(lang: str, row: City | District | Specialty | Category) -> str:
     return (row.name_tg if lang == "tg" else row.name_ru) or row.name_ru
 
 
-def request_form_options(db: Session, *, lang: str) -> RequestFormOptions:
+def request_form_options(
+    db: Session, *, lang: str, only: set[int] | None = None
+) -> RequestFormOptions:
+    """`only`: the trades to offer, for a request to one master (R-044)."""
     groups: dict[int, SpecialtyGroup] = {}
     for category, specialty in db.execute(
         select(Category, Specialty)
@@ -27,6 +31,8 @@ def request_form_options(db: Session, *, lang: str) -> RequestFormOptions:
         .where(Category.is_active)
         .order_by(Category.sort_order, Category.id, Specialty.sort_order, Specialty.id)
     ):
+        if only and specialty.id not in only:
+            continue
         group = groups.setdefault(
             category.id, SpecialtyGroup(name=_pick(lang, category), specialties=[])
         )
@@ -50,9 +56,42 @@ def request_form_options(db: Session, *, lang: str) -> RequestFormOptions:
     )
 
 
-def trades_for(db: Session, text: str, *, lang: str) -> list[IdChoice]:
+def master_trades(db: Session, master: MasterProfile | None) -> set[int] | None:
+    """The trades to offer when the request is for this master; None: all of them."""
+    index = db.get(MasterSearch, master.id) if master is not None else None
+    return set(index.specialty_ids or []) if index is not None else None
+
+
+def for_master(
+    db: Session, values: FormValues, master: MasterProfile, *, work: int | None, lang: str
+) -> FormValues:
+    """A new request to this master: what can only be one thing is filled in, and for «Хочу так
+    же» the project it is about (if it is public)."""
+    index = db.get(MasterSearch, master.id)
+    values.master = master.slug
+    if index is not None:
+        if len(index.specialty_ids or []) == 1:
+            values.specialty = [str(index.specialty_ids[0])]
+        if len(index.city_ids or []) == 1:
+            values.city = str(index.city_ids[0])
+    if work is not None:
+        title = db.scalar(
+            select(PortfolioCollection.title).where(
+                PortfolioCollection.id == work,
+                PortfolioCollection.master_id == master.id,
+                PortfolioCollection.hidden_at.is_(None),
+            )
+        )
+        if title:
+            values.description = translate(lang, "requests.same_as", title=title)
+    return values
+
+
+def trades_for(
+    db: Session, text: str, *, lang: str, only: set[int] | None = None
+) -> list[IdChoice]:
     """The trades a description names, as choices of the form (R-041)."""
-    ids = search.trades_in(db, text)
+    ids = [i for i in search.trades_in(db, text) if not only or i in only]
     rows = {s.id: s for s in db.scalars(select(Specialty).where(Specialty.id.in_(ids)))}
     return [IdChoice(id=i, name=_pick(lang, rows[i])) for i in ids if i in rows]
 
