@@ -313,8 +313,8 @@ body:has(.chat) > main { flex: 1; display: flex; width: 100%; max-width: 48rem; 
   .gallery, .gallery:first-child { margin-inline: 0; margin-top: 0; }
   .gallery-strip { border-radius: var(--radius-card); }
   .chip-row { flex-wrap: wrap; margin-inline: 0; padding-inline: 0; }
-  .search-box { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) auto; padding: 6px; }
-  .search-box-where { grid-column: auto; order: 0; margin: 0; padding-top: 0; border-top: 0; border-inline-start: 1px solid var(--mc-border); }
+  .search-box { grid-template-columns: minmax(0, 3fr) minmax(15.5rem, 1fr) auto; padding: 6px; }
+  .search-box-where { grid-column: auto; order: 0; margin: 0; padding-top: 0; padding-inline-end: .75rem; border-top: 0; border-inline-start: 1px solid var(--mc-border); }
   .search-box .btn { padding-inline: 1.75rem; min-height: 48px; }
   .panel { justify-items: start; gap: 1rem; padding: 2.25rem; }
   .panel-title { font-size: 2.75rem; }
