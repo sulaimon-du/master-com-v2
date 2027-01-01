@@ -131,7 +131,6 @@ class FeedCard(BaseModel):
     budget_unit: str | None
     timing: str
     timing_date: date | None
-    created_at: datetime
     opened_at: datetime  # since when it is in the feed (a reopening, or "show to all")
     photos: list[PhotoView] = Field(default_factory=list)
     direct: bool = False  # only this master sees it (R-044)
@@ -261,7 +260,7 @@ class MasterRequestView(BaseModel):
     budget_unit: str | None = None
     timing: str | None = None
     timing_date: date | None = None
-    created_at: datetime | None = None
+    opened_at: datetime | None = None
     photos: list[PhotoView] = Field(default_factory=list)
     responded: bool = False
     message: str | None = None

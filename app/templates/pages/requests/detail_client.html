@@ -60,8 +60,7 @@
 
   {% if view.direct and view.status == 'open' and (view.direct.name or view.direct.can_show) %}
   {% set d = view.direct %}
-  <form id="direct" method="post" action="{{ url_for('request_show_to_all', request_id=view.id).path }}" class="card grid gap-3">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <section id="direct" class="card grid gap-3">
     {% if d.name %}
     <div class="flex items-center gap-3">
       {{ av.avatar(d.avatar_url, d.name, 'size-11') }}
@@ -71,9 +70,12 @@
     {% endif %}
     {% if d.can_show %}
     <p>{% if not d.reachable %}{{ t('requests.direct_unreachable') }} {% elif not view.responses_count %}{{ t('requests.direct_hint') }} {% endif %}{{ t('requests.direct_public') }}</p>
-    <button class="btn {{ 'btn-secondary' if d.reachable else 'btn-primary' }}" type="submit">{{ ic.icon('feed', 'size-5') }}{{ t('requests.show_to_all') }}</button>
+    <form method="post" action="{{ url_for('request_show_to_all', request_id=view.id).path }}" class="grid">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn {{ 'btn-secondary' if d.reachable else 'btn-primary' }}" type="submit">{{ ic.icon('feed', 'size-5') }}{{ t('requests.show_to_all') }}</button>
+    </form>
     {% endif %}
-  </form>
+  </section>
   {% endif %}
 
   {% if view.feed_paused and view.status == 'open' %}

@@ -276,6 +276,25 @@ def test_personal_requests_have_a_daily_cap_of_their_own(
     assert [told(fs.post(db, city_id=town)) for _ in range(2)] == [True, False]
 
 
+def test_past_the_personal_cap_it_is_told_once_it_is_shown_to_all(
+    db: Session,
+    two,  # type: ignore[no-untyped-def]
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (ali, profile), _ = two
+    reachable(ali)
+    db.flush()
+    monkeypatch.setattr(notifications, "DAILY_DIRECT_CAP", 0)
+    client = fs.user(db)
+    request = send(db, client, profile)
+    db.execute(delete(Job).where(Job.kind == notifications.NOTIFY))
+    notifications.fan_out_new_request(db, {"request_id": request.id})
+    assert _told(db) == []
+    request_svc.show_to_all(db, client, request.id)
+    notifications.fan_out_new_request(db, {"request_id": request.id})
+    assert set(_told(db)) == {ali.id}
+
+
 def test_shown_to_all_it_goes_to_the_top_of_the_feed(db: Session, two) -> None:  # type: ignore[no-untyped-def]
     (ali, profile), (bek, _) = two
     client = fs.user(db)

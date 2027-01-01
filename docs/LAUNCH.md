@@ -569,13 +569,22 @@ cd ~/ustoiman
 - Номер `deploy.sh` подсказывает сам, в сообщении об ошибке: `Roll back: ./deploy/deploy.sh --commit ...`. Список версий: `git log --oneline -5`.
 - Скрипт собирает старую версию, делает резервную копию и переключает сайт. Данные и устройство базы он не меняет.
 - **Если скрипт отказался** и назвал файлы `migrations/versions/...`, значит новая версия уже изменила базу. Остановитесь и передайте вывод разработчику. Разработчик либо подтвердит, что старая версия подходит (тогда добавьте `--allow-newer-schema`), либо пришлёт исправление.
-- **Если среди названных файлов есть `..._0020_direct_requests.py`**, сначала скройте заявки, отправленные одному мастеру. Старая версия не знает этой отметки и показала бы их всем:
+- **Если среди названных файлов есть `..._0020_direct_requests.py`**, сначала скройте заявки, отправленные одному мастеру. Старая версия не знает этой отметки и показала бы их всем. Порядок важен:
 
-  ```bash
-  docker compose -f compose.prod.yml --env-file .env.prod exec db sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB" -c "UPDATE requests SET hidden_at = now() WHERE direct_only AND status = '"'open'"' AND hidden_at IS NULL"'
-  ```
+  1. Остановите сайт, чтобы за это время не пришли новые такие заявки:
 
-  Клиенты этих заявок останутся без ответа, пока их не откроет администратор. Сначала запишите номера: тот же запрос с `SELECT id FROM requests WHERE ...`.
+     ```bash
+     docker compose -f compose.prod.yml --env-file .env.prod stop web bot worker
+     ```
+
+  2. Скройте заявки. Команда напечатает их номера, сохраните их:
+
+     ```bash
+     docker compose -f compose.prod.yml --env-file .env.prod exec db sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB" -c "UPDATE requests SET hidden_at = now() WHERE direct_only AND status = '"'open'"' AND hidden_at IS NULL RETURNING id"'
+     ```
+
+  3. Запустите `deploy.sh` с предыдущей версией, он снова включит сайт.
+  4. Открывайте эти заявки в админке **только когда вернётся новая версия**. Если открыть раньше, их увидят все мастера.
 
 **Потом уберите поломку из кода**, иначе следующий `deploy.sh` вернёт её:
 

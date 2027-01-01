@@ -36,6 +36,7 @@
   {#- Before any other mistake: from now on the form would publish the request for everybody. #}
   {% if direct_lost %}{{ pf.error_notice('requests.err.direct_gone') }}{% endif %}
   {{ pf.error_notice(error) }}
+  {% if error == 'requests.err.direct_open' %}<p><a class="link" href="{{ url_for('requests_mine').path }}">{{ t('requests.mine_title') }}</a></p>{% endif %}
   {% if direct %}
   {#- For one chosen master (R-044): said before anything is typed. #}
   <div id="direct" class="flex items-center gap-3 rounded-card bg-surface-2 p-4">

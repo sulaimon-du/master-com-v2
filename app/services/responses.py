@@ -341,7 +341,7 @@ def _master_view(
         budget_unit=card.budget_unit,
         timing=card.timing,
         timing_date=card.timing_date,
-        created_at=card.created_at,
+        opened_at=card.opened_at,
         photos=card.photos,
         direct=card.direct,
     )

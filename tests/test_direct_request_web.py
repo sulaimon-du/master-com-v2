@@ -187,6 +187,7 @@ def test_a_second_request_to_the_same_master(web: TestClient, db: Session, town:
     r = _post(web, "/requests/new", **_form(db, town, master=profile.slug))
     assert r.status_code == 409 and "Вы уже отправили этому мастеру заявку" in r.text
     assert TEXT in r.text and f'name="master" value="{profile.slug}"' in r.text
+    assert re.search(r'class="link" href="/requests/mine"', r.text)
 
 
 def test_the_language_switch_after_a_refusal_keeps_the_master(

@@ -200,7 +200,6 @@ def _card(
         budget_unit=request.budget_unit,
         timing=request.timing,
         timing_date=request.timing_date,
-        created_at=request.created_at,
         opened_at=request.opened_at,
         photos=[
             PhotoView(
