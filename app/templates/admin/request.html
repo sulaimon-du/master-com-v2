@@ -8,8 +8,8 @@
       <a class="link" href="{{ url_for('admin_user', user_id=view.client_id).path }}">{{ view.client_name or t('admin.deleted_user') }}</a></dd></div>
     <div><dt class="text-sm text-muted">{{ t('admin.status') }}</dt><dd>{% set key = 'requests.status.' ~ view.status %}{{ t(key) }}{% if view.close_reason %} · {{ t(request_keys.end_reason[view.close_reason]) }}{% endif %}</dd></div>
     <div><dt class="text-sm text-muted">{{ t('admin.created') }}</dt><dd>{{ view.created_at.strftime('%Y-%m-%d %H:%M') }}</dd></div>
-    {% if view.direct %}<div><dt class="text-sm text-muted">{{ t('admin.request_direct') }}</dt><dd>
-      {% if view.direct_master_id %}<a class="link" href="{{ url_for('admin_profile', item_id=view.direct_master_id).path }}">{{ view.direct_master_name }}</a>{% else %}{{ t('admin.deleted_user') }}{% endif %}</dd></div>{% endif %}
+    {% if view.direct or view.direct_master_id %}<div><dt class="text-sm text-muted">{{ t('admin.request_direct') }}</dt><dd>
+      {% if view.direct_master_id %}<a class="link" href="{{ url_for('admin_profile', target_id=view.direct_master_id).path }}">{{ view.direct_master_name or t('admin.deleted_user') }}</a>{% else %}{{ t('admin.deleted_user') }}{% endif %} · {{ t('admin.request_direct_only') if view.direct else t('admin.request_direct_shown') }}</dd></div>{% endif %}
   </dl>
   <p class="card whitespace-pre-line break-words">{{ view.description }}</p>
   {% include "admin/_box.html" %}

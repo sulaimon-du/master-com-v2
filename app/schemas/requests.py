@@ -33,6 +33,7 @@ class DirectView(BaseModel):
     slug: str | None  # None: the profile is not public now
     avatar_url: str | None = None
     reachable: bool
+    can_show: bool  # "Show to all" would work: not while a moderator hides the request
 
 
 class RequestCard(BaseModel):
@@ -43,7 +44,8 @@ class RequestCard(BaseModel):
     responses_count: int
     created_at: datetime
     thumb_url: str | None
-    direct_to: str | None = None  # the name of the only master who sees it (R-044)
+    sent_to_one: bool = False  # only one chosen master sees it (R-044) ...
+    direct_to: str | None = None  # ... this one; None: the profile is deleted
 
 
 class RequestView(RequestCard):
@@ -130,6 +132,7 @@ class FeedCard(BaseModel):
     timing: str
     timing_date: date | None
     created_at: datetime
+    opened_at: datetime  # since when it is in the feed (a reopening, or "show to all")
     photos: list[PhotoView] = Field(default_factory=list)
     direct: bool = False  # only this master sees it (R-044)
 

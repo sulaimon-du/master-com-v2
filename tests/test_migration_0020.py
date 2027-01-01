@@ -24,9 +24,16 @@ def test_a_private_request_is_hidden_by_the_downgrade(migrated_engine) -> None:
                 "VALUES ('mig20', 'Город', 'Шаҳр', 'dushanbe', 'city', 1) RETURNING id"
             )
         ).scalar_one()
-        private, ordinary = (
+        private, ordinary, done = (
             c.execute(text(INSERT), {"u": user, "c": city, "d": d}).scalar_one()
-            for d in (True, False)
+            for d in (True, False, True)
+        )
+        c.execute(
+            text(
+                "UPDATE requests SET status = 'closed', close_reason = 'client_closed', "
+                "closed_at = now() WHERE id = :id"
+            ),
+            {"id": done},
         )
     try:
         command.downgrade(cfg, "0019")
@@ -40,7 +47,8 @@ def test_a_private_request_is_hidden_by_the_downgrade(migrated_engine) -> None:
                     {"u": user},
                 ).all()
             )
-        assert hidden == {private: True, ordinary: False}
+        # Only an open request is in anybody's feed; the others stay as their people know them.
+        assert hidden == {private: True, ordinary: False, done: False}
     finally:
         command.upgrade(cfg, "head")
         with migrated_engine.begin() as c:

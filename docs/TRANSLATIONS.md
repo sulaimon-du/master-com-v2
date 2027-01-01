@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1265 texts, 1172 drafts to check.**
+**1270 texts, 1177 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -270,7 +270,9 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `admin.removals_title` | Удаление данных | Нест кардани маълумот | draft |
 | `admin.reporter` | Автор жалобы | Муаллифи шикоят | draft |
 | `admin.request` | Заявка | Дархост | draft |
-| `admin.request_direct` | Только мастеру | Танҳо ба усто | draft |
+| `admin.request_direct` | Отправлена мастеру | Ба усто фиристода шуд | draft |
+| `admin.request_direct_only` | видна только этому мастеру | танҳо ҳамин усто мебинад | draft |
+| `admin.request_direct_shown` | показана всем | ба ҳама нишон дода шуд | draft |
 | `admin.request_title` | Заявка #{id} | Дархост #{id} | draft |
 | `admin.requests_count` | Заявок | Дархостҳо | draft |
 | `admin.resolve` | Решить | Ҳал кардан | draft |
@@ -924,10 +926,12 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.description` | Описание работ | Тавсифи корҳо | draft |
 | `requests.description_hint` | От {min} до {max} символов: что сделать, размеры, материалы. | Аз {min} то {max} аломат: чӣ кор кардан, андозаҳо, масолеҳ. | draft |
 | `requests.detail_title` | Заявка № {id} | Дархости № {id} | draft |
+| `requests.direct_deleted` | Заявка одному мастеру: профиль мастера удалён | Дархост ба як усто: профили усто нест карда шудааст | draft |
 | `requests.direct_for` | Заявка мастеру: {name} | Дархост ба усто: {name} | draft |
-| `requests.direct_hint` | Если мастер не отвечает, покажите заявку всем: её увидят и другие подходящие мастера. | Агар усто ҷавоб надиҳад, дархостро ба ҳама нишон диҳед: онро устоҳои дигари мувофиқ низ мебинанд. | draft |
+| `requests.direct_hint` | Если мастер не отвечает, покажите заявку всем. | Агар усто ҷавоб надиҳад, дархостро ба ҳама нишон диҳед. | draft |
 | `requests.direct_only_they` | Её увидит только этот мастер. | Онро танҳо ҳамин усто мебинад. | draft |
-| `requests.direct_unreachable` | Этот мастер сейчас не принимает заявки на сайте. Покажите заявку всем мастерам. | Ин усто ҳоло дар сайт дархост қабул намекунад. Дархостро ба ҳамаи устоҳо нишон диҳед. | draft |
+| `requests.direct_public` | Текст и фото заявки увидят и другие подходящие мастера. | Матн ва аксҳои дархостро устоҳои дигари мувофиқ низ мебинанд. | draft |
+| `requests.direct_unreachable` | Этот мастер сейчас не принимает заявки на сайте. | Ин усто ҳоло дар сайт дархост қабул намекунад. | draft |
 | `requests.district` | Район | Ноҳия | draft |
 | `requests.district_hint` | Нужен для городов, где есть районы. | Барои шаҳрҳое, ки ноҳия доранд, лозим аст. | draft |
 | `requests.district_none` | Без района | Бе ноҳия | draft |
@@ -958,6 +962,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `requests.err.budget` | Бюджет: укажите сумму больше нуля и за что она, либо оставьте оба поля пустыми. | Буҷет: маблағи аз сифр зиёд ва барои чӣ будани онро нишон диҳед ё ҳарду майдонро холӣ монед. | draft |
 | `requests.err.description` | Описание должно быть от 20 до 2000 символов. | Тавсиф бояд аз 20 то 2000 аломат бошад. | draft |
 | `requests.err.direct_gone` | Этот мастер сейчас не принимает заявки. Если опубликуете эту заявку, её увидят все подходящие мастера. | Ин усто ҳоло дархост қабул намекунад. Агар ин дархостро нашр кунед, онро ҳамаи устоҳои мувофиқ мебинанд. | draft |
+| `requests.err.direct_open` | Вы уже отправили этому мастеру заявку, и она ещё открыта. Дождитесь ответа или снимите её в «Мои заявки». | Шумо аллакай ба ин усто дархост фиристодаед ва он ҳанӯз кушода аст. Ҷавобро интизор шавед ё онро дар «Дархостҳои ман» бозпас гиред. | draft |
 | `requests.err.district_required` | Для этого города выберите район. | Барои ин шаҳр ноҳияро интихоб кунед. | draft |
 | `requests.err.end_reason` | Выберите причину. | Сабабро интихоб кунед. | draft |
 | `requests.err.inactive` | Аккаунт недоступен. | Ҳисоб дастрас нест. | draft |

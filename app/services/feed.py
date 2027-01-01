@@ -1,4 +1,5 @@
-"""The masters' feed (spec D3): open requests that match a visible master, newest first.
+"""The masters' feed (spec D3): open requests that match a visible master, newest first:
+by `opened_at`, so a request shown to all or reopened comes to the top.
 
 Who: only a master who is visible in search right now (`master_search.is_visible` plus the
 owner-active and profile re-checks of `search._visible_owned`), so an unpublished, hidden or
@@ -165,12 +166,12 @@ def matching_masters(db: Session, request: JobRequest, *, limit: int) -> list[Us
 # --- cursor -----------------------------------------------------------------------------------
 
 
-def make_cursor(created_at: datetime, request_id: int) -> str:
-    return f"{(created_at - _EPOCH) // _MICRO}-{request_id}"
+def make_cursor(opened_at: datetime, request_id: int) -> str:
+    return f"{(opened_at - _EPOCH) // _MICRO}-{request_id}"
 
 
 def parse_cursor(cursor: str | None) -> tuple[datetime, int] | None:
-    """(created_at, id) of the last card shown, or None for anything malformed (first page)."""
+    """(opened_at, id) of the last card shown, or None for anything malformed (first page)."""
     found = _CURSOR.fullmatch(cursor or "")
     if found is None:
         return None
@@ -200,6 +201,7 @@ def _card(
         timing=request.timing,
         timing_date=request.timing_date,
         created_at=request.created_at,
+        opened_at=request.opened_at,
         photos=[
             PhotoView(
                 id=p.id,
@@ -264,7 +266,8 @@ def feed(
     """One page of open, unpaused, matching requests the master has not (actively) answered.
 
     `chosen` only narrows it: every filter is one of the master's own trades and places, joined
-    to the rules of `_matches`, so no value can show a request that is not theirs.
+    to the rules of `_matches`, so no value can show a request that is not theirs. A request sent
+    to this very master stays whatever trades and places are ticked: those did not decide it.
     """
     master = eligible_master(db, user)
     if master is None:
@@ -290,22 +293,26 @@ def feed(
             JobResponse.withdrawn_at.is_(None),
         ),
     )
+    personal = JobRequest.direct_master_id == master.profile.id
     if show:
         stmt = stmt.where(_SHOW[show])
     if trades:
         stmt = stmt.where(
-            exists().where(
-                RequestSpecialty.request_id == JobRequest.id,
-                RequestSpecialty.specialty_id.in_(trades),
+            or_(
+                personal,
+                exists().where(
+                    RequestSpecialty.request_id == JobRequest.id,
+                    RequestSpecialty.specialty_id.in_(trades),
+                ),
             )
         )
     if here:
-        stmt = stmt.where(or_(*(p.where for p in here)))
+        stmt = stmt.where(or_(personal, *(p.where for p in here)))
     after = parse_cursor(cursor)
     if after is not None:
-        stmt = stmt.where(tuple_(JobRequest.created_at, JobRequest.id) < tuple_(*after))
+        stmt = stmt.where(tuple_(JobRequest.opened_at, JobRequest.id) < tuple_(*after))
     rows = db.scalars(
-        stmt.order_by(JobRequest.created_at.desc(), JobRequest.id.desc()).limit(PAGE_SIZE + 1)
+        stmt.order_by(JobRequest.opened_at.desc(), JobRequest.id.desc()).limit(PAGE_SIZE + 1)
     ).all()
     page = list(rows[:PAGE_SIZE])
     ids = [r.id for r in page]
@@ -322,5 +329,5 @@ def feed(
         ticked=len(trades) + len(here),
         projects=portfolio.public_count(db, master.profile),
         items=[_card(db, r, specialties[r.id], photos[r.id], lang) for r in page],
-        next_cursor=make_cursor(last.created_at, last.id) if last is not None else None,
+        next_cursor=make_cursor(last.opened_at, last.id) if last is not None else None,
     )

@@ -3,7 +3,7 @@
    bar, which the owner, and a profile with nothing to call, keep. Import with context. #}
 {% import "partials/shell.html" as shell with context %}
 {% import "partials/icons.html" as ic %}
-{% macro link(href, icon, text, main=false, out=false, label=none) %}<a class="btn {{ 'btn-accent' if main else 'btn-secondary' }} no-underline" href="{{ href }}"{% if out %} rel="noopener nofollow"{% endif %}{% if label %} aria-label="{{ label }}"{% endif %}>{% if icon %}{{ ic.icon(icon, 'size-5') }}{% endif %}{{ text }}</a>{% endmacro %}
+{% macro link(href, icon, text, main=false, out=false) %}<a class="btn {{ 'btn-accent' if main else 'btn-secondary' }} no-underline" href="{{ href }}"{% if out %} rel="noopener nofollow"{% endif %}>{% if icon %}{{ ic.icon(icon, 'size-5') }}{% endif %}{{ text }}</a>{% endmacro %}
 {% macro contact_bar(profile, unclaimed, is_owner, request_href=none) %}
 {%- set c = profile.contacts %}
 {%- set guest = user is none %}
@@ -11,7 +11,7 @@
 {{ shell.bottom_bar() }}
 {%- else %}
 <nav id="contact-bar" aria-label="{{ t('master.contacts_title') }}" class="bottom-bar contact-bar md:hidden">
-  {% if guest and request_href %}{{ link('/signin?next=/m/' ~ profile.slug, 'phone-on', t('master.contacts_title'), main=true, label=t('profile.contacts_signin')) }}
+  {% if guest and request_href %}{{ link('/signin?next=/m/' ~ profile.slug, 'phone-on', t('master.contacts_title'), main=true) }}
   {% elif guest %}{{ link('/signin?next=/m/' ~ profile.slug, 'phone-on', t('profile.contacts_signin'), main=true) }}
   {% elif unclaimed %}{{ link('#contacts', 'phone-on', t('profile.call'), main=true) }}
   {% else %}

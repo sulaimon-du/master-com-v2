@@ -1,16 +1,18 @@
 """A request to one chosen master (R-044): who sees it, who is told, and what opens it to all."""
 
 from collections.abc import Iterator
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from app.models import Job, JobRequest, MasterProfile, User
-from app.schemas.requests import RequestInput, ResponseInput
-from app.services import claims, complaints, feed, notifications, responses
+from app.schemas.requests import FeedFilter, RequestInput, ResponseInput
+from app.services import accounts, claims, complaints, feed, notifications, responses
 from app.services import requests as request_svc
 from app.services.requests import RequestError
+from app.services.storage import get_storage
 from tests import feed_support as fs
 from tests.test_notifications import reachable
 
@@ -232,3 +234,159 @@ def test_a_profile_somebody_wrote_to_is_not_a_disposable_draft(db: Session, two)
     profile.published_at = None
     db.flush()
     assert not claims.is_disposable_draft(db, profile)
+
+
+def test_one_open_request_to_the_same_master(db: Session, two) -> None:  # type: ignore[no-untyped-def]
+    """Nobody can ring one master five times a day; another master or another client may be next."""
+    (_, profile), (_, other) = two
+    client = fs.user(db)
+    first = send(db, client, profile)
+    db.commit()  # the test's own savepoint: the refusal below is rolled back, as on the site
+    with pytest.raises(RequestError) as refused:
+        send(db, client, profile)
+    assert refused.value.code == "direct_open"
+    db.rollback()
+    send(db, client, other)
+    send(db, fs.user(db), profile)
+    fs.post(db, client, city_id=fs.city_without_districts(db).id)  # an ordinary one
+    request_svc.close_request(db, client, first.id, "closed")
+    send(db, client, profile)
+
+
+def test_personal_requests_have_a_daily_cap_of_their_own(
+    db: Session,
+    two,  # type: ignore[no-untyped-def]
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (ali, profile), _ = two
+    reachable(ali)
+    db.flush()
+    monkeypatch.setattr(notifications, "DAILY_NEW_REQUEST_CAP", 1)
+    monkeypatch.setattr(notifications, "DAILY_DIRECT_CAP", 2)
+    db.execute(delete(Job).where(Job.kind == notifications.NOTIFY))
+
+    def told(request: JobRequest) -> bool:
+        notifications.fan_out_new_request(db, {"request_id": request.id})
+        jobs = db.scalars(select(Job).where(Job.kind == notifications.NOTIFY)).all()
+        return any(j.payload["request_id"] == request.id for j in jobs)
+
+    town = fs.city_without_districts(db).id
+    assert [told(send(db, fs.user(db), profile)) for _ in range(3)] == [True, True, False]
+    # They took nothing from the ordinary ones, and the other way round.
+    assert [told(fs.post(db, city_id=town)) for _ in range(2)] == [True, False]
+
+
+def test_shown_to_all_it_goes_to_the_top_of_the_feed(db: Session, two) -> None:  # type: ignore[no-untyped-def]
+    (ali, profile), (bek, _) = two
+    client = fs.user(db)
+    old = send(db, client, profile)
+    old.created_at = old.opened_at = fs.utcnow() - timedelta(days=5)
+    newer = fs.post(db, city_id=fs.city_without_districts(db).id)
+    newer.created_at = newer.opened_at = fs.utcnow() - timedelta(days=1)
+    db.flush()
+    assert ids(db, ali) == [newer.id, old.id]
+    request_svc.show_to_all(db, client, old.id)
+    for user in (ali, bek):
+        assert ids(db, user) == [old.id, newer.id]
+    # The date on the card says since when it is there, as the order does.
+    assert feed.feed(db, bek, None).items[0].opened_at == old.opened_at
+
+
+def test_feed_filters_by_trade_and_place_keep_personal_requests(db: Session) -> None:
+    town = fs.city_without_districts(db).id
+    dushanbe = fs.city(db, "dushanbe").id
+    sino = fs.district(db, "dushanbe", "sino").id
+    ali, profile = fs.master(db, specs=("santekhnik", "elektrik"), city_ids=(town,))
+    personal = send(
+        db, fs.user(db), profile, trade="arkhitektor", city_id=dushanbe, district_id=sino
+    )
+    plumber = fs.post(db, city_id=town)
+    wiring = fs.post(db, specs=("elektrik",), city_id=town)
+
+    def shown(**kw) -> set[int]:  # type: ignore[no-untyped-def]
+        return {c.id for c in feed.feed(db, ali, None, chosen=FeedFilter(**kw)).items}
+
+    trade = fs.spec(db, "elektrik").id
+    assert shown() == {personal.id, plumber.id, wiring.id}
+    assert shown(trades=[trade]) == {personal.id, wiring.id}
+    assert shown(places=[f"c{town}"]) == {personal.id, plumber.id, wiring.id}
+    assert shown(show="budget") == set()  # said of the request itself: it applies to all
+
+
+def test_a_hidden_request_cannot_be_shown_to_all(db: Session, two) -> None:  # type: ignore[no-untyped-def]
+    (_, profile), _ = two
+    client = fs.user(db)
+    request = send(db, client, profile)
+    direct = request_svc.request_for_client(db, client, request.id).direct
+    assert direct is not None and direct.can_show
+    request.hidden_at = fs.utcnow()
+    db.flush()
+    direct = request_svc.request_for_client(db, client, request.id).direct
+    assert direct is not None and not direct.can_show
+    with pytest.raises(RequestError) as refused:
+        request_svc.show_to_all(db, client, request.id)
+    assert refused.value.code == "state"
+
+
+def test_editing_never_changes_whom_it_is_for(db: Session, two) -> None:  # type: ignore[no-untyped-def]
+    (_, profile), (bek, other) = two
+    client = fs.user(db)
+    request = send(db, client, profile)
+    ordinary = fs.post(db, client, city_id=fs.city_without_districts(db).id)
+    for row in (request, ordinary):
+        data = RequestInput(
+            specialty_ids=[fs.spec(db, "santekhnik").id],
+            city_id=row.city_id,
+            description="Исправленное описание работы, подробнее",
+            timing="flexible",
+            master=other.slug,  # forged
+        )
+        request_svc.update_request(db, client, row.id, data)
+    assert request.direct_only and request.direct_master_id == profile.id
+    assert not ordinary.direct_only and ordinary.direct_master_id is None
+    assert ids(db, bek) == [ordinary.id]
+
+
+@pytest.mark.parametrize("used", [False, True])
+def test_it_stays_private_when_the_master_deletes_the_account(
+    db: Session,
+    two,  # type: ignore[no-untyped-def]
+    used: bool,
+) -> None:
+    """A profile with a history is emptied, one without is removed; the client reads the same."""
+    (ali, profile), (bek, _) = two
+    client = fs.user(db)
+    request = send(db, client, profile)
+    if used:
+        answered = fs.post(db, city_id=fs.city_without_districts(db).id)
+        responses.respond(db, ali, answered.id, ResponseInput())
+        request_svc.close_request(db, db.get_one(User, answered.client_id), answered.id, "closed")
+    accounts.delete_account(db, get_storage(), ali)
+    db.expire_all()
+    assert (request.direct_master_id is not None) is used
+    assert ids(db, bek) == []
+    direct = request_svc.request_for_client(db, client, request.id).direct
+    assert direct is not None and direct.name is None and not direct.reachable
+    card = request_svc.client_requests(db, client)[0]
+    assert card.sent_to_one and card.direct_to is None
+
+
+def test_the_two_directions_of_the_rule_agree(db: Session, two) -> None:  # type: ignore[no-untyped-def]
+    """`matching_masters_query` is `_matches` seen from the request, for these requests too."""
+    town = fs.city_without_districts(db).id
+    masters = [*two, fs.master(db, specs=("elektrik",), cities=("dushanbe",))]
+    made = [send(db, fs.user(db), profile, trade="elektrik") for _, profile in masters]
+    shown = send(db, client := fs.user(db), masters[2][1])
+    request_svc.show_to_all(db, client, shown.id)
+    lost = send(db, fs.user(db), masters[0][1])
+    lost.direct_master_id = None
+    made += [shown, lost, fs.post(db, city_id=town)]
+    db.flush()
+    for request in made:
+        expected = {
+            u.id
+            for u, _ in masters
+            if feed.matching_request(db, feed.eligible_master(db, u), request.id) is not None  # type: ignore[arg-type]
+        }
+        found = {u.id for u in feed.matching_masters(db, request, limit=100)}
+        assert found == expected, request.id

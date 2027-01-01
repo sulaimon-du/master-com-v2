@@ -74,6 +74,8 @@ log = logging.getLogger(__name__)
 
 FANOUT_CAP = 200
 DAILY_NEW_REQUEST_CAP = 20
+# Requests to this very master (R-044): a count of their own, so neither kind uses up the other.
+DAILY_DIRECT_CAP = 20
 # The object an event is about: the key part of the payload.
 _OBJECT = {event: "request_id" for event in EVENTS} | {"new_response": "response_id"}
 _DAILY_LOCK = text("SELECT pg_advisory_xact_lock(hashtext('notify_daily'), CAST(:k AS integer))")
@@ -264,11 +266,14 @@ def _resolve(db: Session, event: str, payload: dict[str, Any]) -> Target | None:
 def _queue(db: Session, event: str, target: Target, channels: list[str]) -> None:
     obj = _OBJECT[event]
     obj_id = target.request.id if obj == "request_id" else int(target.object_key)
+    payload = {"event": event, obj: obj_id, "user_id": target.user.id}
+    if event == "new_request" and target.request.direct_only:
+        payload["direct"] = True  # for the daily count
     for channel in channels:
         jobs.enqueue(
             db,
             NOTIFY,
-            {"event": event, obj: obj_id, "user_id": target.user.id, "channel": channel},
+            {**payload, "channel": channel},
             dedupe_key=f"notify:{event}:{target.object_key}:{target.user.id}:{channel}",
         )
 
@@ -291,8 +296,11 @@ def local_day(now: datetime) -> tuple[datetime, datetime]:
     return start, start + timedelta(days=1)
 
 
-def _queued_today(db: Session, user_ids: list[int], now: datetime) -> dict[int, int]:
-    """How many requests each master was queued new-request notifications for today."""
+def _queued_today(
+    db: Session, user_ids: list[int], now: datetime, *, direct: bool
+) -> dict[int, int]:
+    """How many requests each master was queued new-request notifications for today: those sent
+    to them alone (`direct`), or the others."""
     start, end = local_day(now)
     user_id = Job.payload["user_id"].as_integer()
     rows = db.execute(
@@ -300,6 +308,7 @@ def _queued_today(db: Session, user_ids: list[int], now: datetime) -> dict[int, 
         .where(
             Job.kind == NOTIFY,
             Job.payload["event"].as_string() == "new_request",
+            func.coalesce(Job.payload["direct"].as_boolean(), False).is_(direct),
             user_id.in_(user_ids),
             Job.created_at >= start,
             Job.created_at < end,
@@ -335,10 +344,11 @@ def fan_out_new_request(
     # (ascending ids, so two fan-outs never deadlock); released at commit.
     for master, _ in wanted:
         db.execute(_DAILY_LOCK, {"k": master.id % 2**31})
-    counts = _queued_today(db, [m.id for m, _ in wanted], now or utcnow())
+    direct = request.direct_only
+    counts = _queued_today(db, [m.id for m, _ in wanted], now or utcnow(), direct=direct)
+    cap = DAILY_DIRECT_CAP if direct else DAILY_NEW_REQUEST_CAP
     for master, channels in wanted:
-        # A request to this very master (R-044) is always told.
-        if not request.direct_only and counts.get(master.id, 0) >= DAILY_NEW_REQUEST_CAP:
+        if counts.get(master.id, 0) >= cap:
             continue  # they still see it in the feed
         _queue(db, "new_request", Target(master, request, str(request.id)), channels)
 

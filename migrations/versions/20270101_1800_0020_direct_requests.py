@@ -39,7 +39,11 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     # The older site knows only requests for everybody: a private one is hidden, never published.
-    op.execute("UPDATE requests SET hidden_at = now() WHERE direct_only AND hidden_at IS NULL")
+    # Only an open request is shown to masters who have nothing to do with it.
+    op.execute(
+        "UPDATE requests SET hidden_at = now() "
+        "WHERE direct_only AND status = 'open' AND hidden_at IS NULL"
+    )
     op.drop_constraint(
         op.f("fk_requests_direct_master_id_master_profiles"), "requests", type_="foreignkey"
     )

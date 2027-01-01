@@ -12,7 +12,7 @@ from datetime import timedelta
 from decimal import Decimal
 from typing import Any, Literal
 
-from sqlalchemy import Select, and_, delete, func, or_, select, update
+from sqlalchemy import Select, and_, delete, exists, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.time import local_today, utcnow
@@ -66,6 +66,7 @@ RequestCode = Literal[
     "rate_limited_ip",  # more than IP_DAILY_LIMIT new requests a day from this address
     "too_many_open",  # MAX_OPEN requests are open already
     "direct_gone",  # the one master it is for takes no requests (now)
+    "direct_open",  # this client has an open request to that master already
 ]
 
 MAX_SPECIALTIES = 3
@@ -230,12 +231,24 @@ def direct_target(db: Session, slug: str | None, user: User | None) -> MasterPro
     )
 
 
+def _master_names(db: Session, ids: set[int]) -> dict[int, str]:
+    """Names of the masters requests were sent to. A deleted account with a history keeps an
+    emptied profile: it is left out, like a deleted one."""
+    rows = db.execute(
+        select(MasterProfile.id, MasterProfile.display_name)
+        .outerjoin(User, User.id == MasterProfile.user_id)
+        .where(MasterProfile.id.in_(ids), User.deleted_at.is_(None))
+    )
+    return dict(rows.tuples().all())
+
+
 def _direct_view(db: Session, request: JobRequest) -> DirectView | None:
     if not request.direct_only:
         return None
+    can_show = request.hidden_at is None  # the rule of `show_to_all`
     profile = db.get(MasterProfile, request.direct_master_id) if request.direct_master_id else None
-    if profile is None:
-        return DirectView(name=None, slug=None, reachable=False)
+    if profile is None or profile.id not in _master_names(db, {profile.id}):
+        return DirectView(name=None, slug=None, reachable=False, can_show=can_show)
     public = (
         db.scalar(_public_master(select(MasterProfile.id)).where(MasterProfile.id == profile.id))
         is not None
@@ -246,6 +259,7 @@ def _direct_view(db: Session, request: JobRequest) -> DirectView | None:
         slug=profile.slug if public else None,
         avatar_url=get_storage().url(profile.avatar_key) if shown else None,
         reachable=public,
+        can_show=can_show,
     )
 
 
@@ -277,7 +291,8 @@ def create_request(
 
     Limits (checked after validation, so a typo never uses them up): at most MAX_OPEN open
     requests (`too_many_open`), DAILY_LIMIT a day per client and IP_DAILY_LIMIT a day per
-    address (`rate_limited`, `rate_limited_ip`). The caller rolls back on any error, so a
+    address (`rate_limited`, `rate_limited_ip`), and one open request to the same chosen master
+    (`direct_open`). The caller rolls back on any error, so a
     refusal counts nothing and queues nothing."""
     _require_active(user)
     # FOR SHARE: an account deletion (which locks the user FOR UPDATE) either waits for this
@@ -302,6 +317,17 @@ def create_request(
     )
     if (open_now or 0) >= MAX_OPEN:
         raise RequestError("too_many_open")
+    if master is not None and db.scalar(
+        select(
+            exists().where(
+                JobRequest.client_id == user.id,
+                JobRequest.status == "open",
+                JobRequest.direct_only,
+                JobRequest.direct_master_id == master.id,
+            )
+        )
+    ):
+        raise RequestError("direct_open")  # one master is not rung again and again
     if ip is not None and not rate_limit.allow(
         db, "request_create_ip", ip, limit=IP_DAILY_LIMIT, window=LIMIT_WINDOW
     ):
@@ -605,11 +631,7 @@ def client_requests(db: Session, user: User, *, lang: str = "ru") -> list[Reques
     ids = [r.id for r in requests]
     specialties, photos, storage = _specialties(db, ids), _photos(db, ids), get_storage()
     sent = {r.direct_master_id for r in requests if r.direct_only and r.direct_master_id}
-    names = dict(
-        db.execute(
-            select(MasterProfile.id, MasterProfile.display_name).where(MasterProfile.id.in_(sent))
-        ).all()
-    )
+    names = _master_names(db, sent)
     return [
         RequestCard(
             id=r.id,
@@ -619,6 +641,7 @@ def client_requests(db: Session, user: User, *, lang: str = "ru") -> list[Reques
             responses_count=r.responses_count,
             created_at=r.created_at,
             thumb_url=storage.url(photos[r.id][0].thumb_key) if photos[r.id] else None,
+            sent_to_one=r.direct_only,
             direct_to=names.get(r.direct_master_id) if r.direct_only else None,
         )
         for r in requests
@@ -664,6 +687,7 @@ def request_for_client(
         close_reason=request.close_reason,
         feed_paused=request.feed_paused_at is not None,
         editable=request.status == "open" and request.responses_count == 0,
+        sent_to_one=request.direct_only,
         direct=_direct_view(db, request),
     )
 

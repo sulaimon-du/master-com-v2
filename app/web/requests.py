@@ -61,6 +61,7 @@ CREATE_STATUS = {
     "rate_limited_ip": 429,
     "too_many_open": 409,
     "direct_gone": 409,
+    "direct_open": 409,
 }
 
 
@@ -205,13 +206,18 @@ def _new_page(
     """`start` is the step the form opens at; a refusal opens the one that holds the mistake.
 
     A request for a master who takes none (any more) turns into an ordinary one, and the page
-    says so: the client decides whether to publish it for everybody."""
+    says so, next to any other mistake: the client decides whether to publish it for everybody."""
     direct = requests.direct_target(db, values.master, user)
-    if values.master and direct is None:
+    direct_lost = bool(values.master) and direct is None
+    if direct_lost:
         values.master, error = "", error or "direct_gone"
     only = request_options.master_trades(db, direct)
     lang = current_lang(request)
     avatar = direct.avatar_key if direct is not None else None
+    extra: dict[str, object] = {}
+    if direct is not None and request.method == "POST":
+        # The language and theme links of a refused form come back to the same master.
+        extra["here"] = lambda: f"{NEW}?m={direct.slug}"
     return render(
         request,
         "pages/requests/new.html",
@@ -224,7 +230,9 @@ def _new_page(
         draft_lost=draft_lost,
         trades=request_options.trades_for(db, values.description, lang=lang, only=only),
         direct=direct,
+        direct_lost=direct_lost and error != "direct_gone",
         direct_avatar=get_storage().url(avatar) if avatar else None,
+        **extra,
         **_form_context(db, request, only),
     )
 

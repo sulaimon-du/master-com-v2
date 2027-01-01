@@ -92,7 +92,7 @@ class RequestDetail(BaseModel):
     created_at: datetime
     hidden: bool
     direct: bool  # only one chosen master sees it (R-044)
-    direct_master_id: int | None
+    direct_master_id: int | None  # whom it was sent to, also after it was shown to all
     direct_master_name: str | None
 
 

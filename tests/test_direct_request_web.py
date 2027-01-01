@@ -8,7 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import JobRequest, MasterProfile, PortfolioCollection, PortfolioPhoto
-from app.services import auth, moderation
+from app.schemas.requests import ResponseInput
+from app.services import auth, moderation, responses
 from app.services.storage import new_key
 from tests import feed_support as fs
 from tests.test_chat_web import CSRF_COOKIE, SITE_COOKIE, TOKEN, web  # noqa: F401  (fixture)
@@ -156,6 +157,95 @@ def test_a_master_gone_meanwhile_keeps_the_answers(
         assert "Этот мастер сейчас не принимает заявки" in r.text and TEXT in r.text
         assert 'name="master"' not in r.text
     assert db.scalar(select(JobRequest.id).order_by(JobRequest.id.desc()).limit(1)) == before
+
+
+GONE = "Этот мастер сейчас не принимает заявки"
+
+
+def test_a_master_gone_is_said_next_to_another_mistake(
+    web: TestClient,  # noqa: F811
+    db: Session,
+    town: int,
+) -> None:
+    """The form is for everybody from now on: silence about it would publish a private request."""
+    _, profile = fs.master(db, city_ids=(town,))
+    profile.is_available = False
+    db.flush()
+    _as(web, db, fs.user(db))
+    r = _post(web, "/requests/new", **_form(db, town, master=profile.slug, description="мало"))
+    assert r.status_code == 422 and r.text.count(GONE) == 1
+    assert "Описание должно быть от 20" in r.text and 'name="master"' not in r.text
+    r = _post(web, "/requests/new", **_form(db, town, master=profile.slug))
+    assert r.status_code == 409 and r.text.count(GONE) == 1
+
+
+def test_a_second_request_to_the_same_master(web: TestClient, db: Session, town: int) -> None:  # noqa: F811
+    _, profile = fs.master(db, city_ids=(town,))
+    _as(web, db, fs.user(db))
+    assert _post(web, "/requests/new", **_form(db, town, master=profile.slug)).status_code == 303
+    db.commit()
+    r = _post(web, "/requests/new", **_form(db, town, master=profile.slug))
+    assert r.status_code == 409 and "Вы уже отправили этому мастеру заявку" in r.text
+    assert TEXT in r.text and f'name="master" value="{profile.slug}"' in r.text
+
+
+def test_the_language_switch_after_a_refusal_keeps_the_master(
+    web: TestClient,  # noqa: F811
+    db: Session,
+    town: int,
+) -> None:
+    _, profile = fs.master(db, city_ids=(town,))
+    _as(web, db, fs.user(db))
+    r = _post(web, "/requests/new", **_form(db, town, master=profile.slug, description="мало"))
+    assert r.status_code == 422
+    back = re.findall(r'href="([^"]*\?next=[^"]*)"', r.text)
+    assert back and all(f"%3Fm%3D{profile.slug}" in href for href in back)
+
+
+def test_a_guest_who_turns_out_to_be_that_master(web: TestClient, db: Session, town: int) -> None:  # noqa: F811
+    owner, profile = fs.master(db, city_ids=(town,))
+    _as(web, db, None)
+    _post(web, "/requests/new", **_form(db, town, master=profile.slug))
+    web.cookies.set(SITE_COOKIE, auth.open_session(db, owner))
+    db.commit()
+    html = web.get("/requests/new?draft=1").text
+    assert GONE in html and TEXT in html and 'name="master"' not in html
+
+
+def test_the_clients_page_says_what_showing_it_to_all_means(
+    web: TestClient,  # noqa: F811
+    db: Session,
+    town: int,
+) -> None:
+    ali, profile = fs.master(db, city_ids=(town,))
+    client = fs.user(db)
+    request = send(db, client, profile)
+    url, button = f"/requests/{request.id}", "Показать всем мастерам"
+    wait, public = "Если мастер не отвечает", "Текст и фото заявки увидят"
+    _as(web, db, client)
+    html = web.get(url).text
+    assert button in html and wait in html and public in html
+    responses.respond(db, ali, request.id, ResponseInput())
+    db.flush()
+    html = web.get(url).text  # answered: no word about waiting, the button stays
+    assert button in html and wait not in html and public in html
+    request.hidden_at = fs.utcnow()
+    db.flush()
+    html = web.get(url).text  # hidden by a moderator: the button would only be refused
+    assert button not in html and public not in html and "Заявка мастеру: Мастер" in html
+
+
+def test_my_requests_say_that_the_masters_profile_is_gone(
+    web: TestClient,  # noqa: F811
+    db: Session,
+    town: int,
+) -> None:
+    _, profile = fs.master(db, city_ids=(town,))
+    client = fs.user(db)
+    request = send(db, client, profile)
+    request.direct_master_id = None
+    _as(web, db, client)
+    assert "профиль мастера удалён" in web.get("/requests/mine").text
 
 
 def test_a_guests_draft_keeps_the_master(web: TestClient, db: Session, town: int) -> None:  # noqa: F811
