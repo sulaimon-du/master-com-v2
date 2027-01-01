@@ -7,6 +7,8 @@ to the client and otherwise the master's view (`app.web.feed`), or a 404 (spec D
 """
 
 import logging
+from collections.abc import Callable
+from functools import partial
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Path, Query, Request
@@ -54,7 +56,12 @@ FileError = tuple[int, str]
 # 32-bit ids: a bigger number can never be a row, and the database would refuse it.
 RowId = Annotated[int, Path(ge=1, le=2_147_483_647)]
 # Refusals of a new request that are not about the form: the day's limit and the open cap.
-CREATE_STATUS = {"rate_limited": 429, "rate_limited_ip": 429, "too_many_open": 409}
+CREATE_STATUS = {
+    "rate_limited": 429,
+    "rate_limited_ip": 429,
+    "too_many_open": 409,
+    "direct_gone": 409,
+}
 
 
 # The step of the form that holds what a refusal is about (R-041).
@@ -91,6 +98,7 @@ def request_form(
     timing: Annotated[str, Form()] = "flexible",
     timing_date: Annotated[str, Form()] = "",
     address: Annotated[str, Form()] = "",
+    master: Annotated[str, Form()] = "",
 ) -> FormValues:
     return FormValues(
         specialty=specialty[:MAX_FORM_SPECIALTIES],
@@ -102,6 +110,7 @@ def request_form(
         timing=timing,
         timing_date=timing_date,
         address=_text(address),
+        master=master.replace("\x00", ""),
     )
 
 
@@ -141,6 +150,7 @@ def _to_input(values: FormValues) -> RequestInput:
             # The date input is always submitted; only "date" timing uses it.
             timing_date=(values.timing_date.strip() or None) if values.timing == "date" else None,  # type: ignore[arg-type]
             address=values.address,
+            master=values.master or None,
         )
     except ValidationError as exc:
         field = str(exc.errors()[0]["loc"][0]) if exc.errors() else ""
@@ -160,15 +170,20 @@ def _values_of(view: RequestView | RequestInput) -> FormValues:
         timing=view.timing,
         timing_date=view.timing_date.isoformat() if view.timing_date else "",
         address=view.address or "",
+        master=(view.master or "") if isinstance(view, RequestInput) else "",
     )
 
 
 # --- pages ------------------------------------------------------------------------------------
 
 
-def _form_context(db: Session, request: Request) -> dict[str, object]:
+def _form_context(
+    db: Session, request: Request, trades: set[int] | None = None
+) -> dict[str, object]:
     return {
-        "options": request_options.request_form_options(db, lang=current_lang(request)),
+        "options": request_options.request_form_options(
+            db, lang=current_lang(request), only=trades
+        ),
         "description_min": DESCRIPTION_RANGE[0],
         "description_max": DESCRIPTION_RANGE[1],
         "address_max": MAX_ADDRESS,
@@ -187,7 +202,16 @@ def _new_page(
     notice: str | None = None,
     draft_lost: bool = False,
 ) -> HTMLResponse:
-    """`start` is the step the form opens at; a refusal opens the one that holds the mistake."""
+    """`start` is the step the form opens at; a refusal opens the one that holds the mistake.
+
+    A request for a master who takes none (any more) turns into an ordinary one, and the page
+    says so: the client decides whether to publish it for everybody."""
+    direct = requests.direct_target(db, values.master, user)
+    if values.master and direct is None:
+        values.master, error = "", error or "direct_gone"
+    only = request_options.master_trades(db, direct)
+    lang = current_lang(request)
+    avatar = direct.avatar_key if direct is not None else None
     return render(
         request,
         "pages/requests/new.html",
@@ -198,8 +222,10 @@ def _new_page(
         start=STEP.get(error, LAST_STEP) if error else start,
         notice=notice,
         draft_lost=draft_lost,
-        trades=request_options.trades_for(db, values.description, lang=current_lang(request)),
-        **_form_context(db, request),
+        trades=request_options.trades_for(db, values.description, lang=lang, only=only),
+        direct=direct,
+        direct_avatar=get_storage().url(avatar) if avatar else None,
+        **_form_context(db, request, only),
     )
 
 
@@ -273,10 +299,21 @@ def request_new(
     s: Annotated[str | None, Query()] = None,
     q: Annotated[str | None, Query()] = None,
     draft: Annotated[str | None, Query()] = None,
+    m: Annotated[str | None, Query()] = None,
+    w: Annotated[str | None, Query()] = None,
 ) -> Response:
-    """Open to guests: signing in is asked for only when the request is published (R-041)."""
+    """Open to guests: signing in is asked for only when the request is published (R-041).
+    `m` is the one master it is for, `w` the project the client wants alike (R-044)."""
     if draft is None:
-        return _new_page(request, db, user, request_options.prefill_values(db, c, s, q))
+        values = request_options.prefill_values(db, c, s, q)
+        if m:
+            direct = requests.direct_target(db, m, user)
+            values.master = m
+            if direct is not None:
+                work = int(w) if w and w.isascii() and w.isdigit() and len(w) < 10 else None
+                lang = current_lang(request)
+                request_options.for_master(db, values, direct, work=work, lang=lang)
+        return _new_page(request, db, user, values)
     # The way back from the sign-in. The request is shown once more, never published by itself.
     kept = request_drafts.load(db, _draft_key(request))
     if kept is None:
@@ -308,7 +345,8 @@ def request_create(
         max_age = int(request_drafts.KEPT.total_seconds())
         set_cookie(response, DRAFT, str(key), get_settings(), max_age=max_age)
         return response
-    response = see_other(request_url(created.id, "?done=created"))
+    done = "sent" if created.direct_only else "created"
+    response = see_other(request_url(created.id, f"?done={done}"))
     if key:
         delete_cookie(response, DRAFT, get_settings())
     return response
@@ -316,10 +354,16 @@ def request_create(
 
 @router.post(f"{NEW}/trades", name="request_trades", dependencies=[CSRFProtected])
 def request_trades(
-    request: Request, db: DbSession, description: Annotated[str, Form()] = ""
+    request: Request,
+    db: DbSession,
+    description: Annotated[str, Form()] = "",
+    m: Annotated[str | None, Query()] = None,
 ) -> Response:
-    """The trades the typed description names, for the form's first step (HTMX)."""
-    trades = request_options.trades_for(db, _text(description), lang=current_lang(request))
+    """The trades the typed description names, for the form's first step (HTMX). `m`: only those
+    of the master the request is for."""
+    only = request_options.master_trades(db, requests.direct_target(db, m, None))
+    lang = current_lang(request)
+    trades = request_options.trades_for(db, _text(description), lang=lang, only=only)
     return render(request, "partials/request_trades.html", trades=trades)
 
 
@@ -526,22 +570,18 @@ END_REASONS: dict[str, Literal["closed", "cancelled"]] = {
 
 
 def _lifecycle(
-    request: Request, db: Session, user: User | None, request_id: int, reason: str | None
+    request: Request,
+    db: Session,
+    user: User | None,
+    request_id: int,
+    act: Callable[[Session, User, int], object],
+    done: str,
 ) -> Response:
-    """Take the request down for a reason from the form, or put it back (`reason` None)."""
+    """One step of the client's own request; `done` names the notice of the page after it."""
     if user is None:
         return signin_redirect(request_url(request_id))
     try:
-        if reason is None:
-            requests.reopen_feed(db, user, request_id)
-            done = "reopened"
-        elif reason in END_REASONS:
-            requests.close_request(db, user, request_id, END_REASONS[reason])
-            done = "closed"
-        else:
-            return _detail_page(
-                request, db, user, request_id, status=422, error="requests.err.end_reason"
-            )
+        act(db, user, request_id)
     except RequestError as exc:
         db.rollback()
         if exc.code in ("not_found", "inactive"):
@@ -561,14 +601,32 @@ def request_end(
     request_id: RequestId,
     reason: Annotated[str, Form()] = "",
 ) -> Response:
-    return _lifecycle(request, db, user, request_id, reason)
+    """Take the request down for a reason from the form."""
+    why = END_REASONS.get(reason)
+    if user is not None and why is None:
+        try:
+            error = "requests.err.end_reason"
+            return _detail_page(request, db, user, request_id, status=422, error=error)
+        except RequestError:
+            return not_found_page(request, user)
+    close = partial(requests.close_request, reason=why)
+    return _lifecycle(request, db, user, request_id, close, "closed")
 
 
 @router.post("/requests/{request_id}/reopen", name="request_reopen", dependencies=[CSRFProtected])
 def request_reopen(
     request: Request, db: DbSession, user: CurrentUser, request_id: RequestId
 ) -> Response:
-    return _lifecycle(request, db, user, request_id, None)
+    return _lifecycle(request, db, user, request_id, requests.reopen_feed, "reopened")
+
+
+@router.post(
+    "/requests/{request_id}/show-to-all", name="request_show_to_all", dependencies=[CSRFProtected]
+)
+def request_show_to_all(
+    request: Request, db: DbSession, user: CurrentUser, request_id: RequestId
+) -> Response:
+    return _lifecycle(request, db, user, request_id, requests.show_to_all, "shown")
 
 
 # --- choose a master, the job is done ---------------------------------------------------------

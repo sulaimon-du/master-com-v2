@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -21,6 +22,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -62,6 +64,14 @@ class JobRequest(IdPk, Timestamps, Base):
     timing_date: Mapped[date | None] = mapped_column(Date)
     # Exact address: never shown in lists; sent to the chosen master on request (BRIEF §4.6).
     address: Mapped[str | None] = mapped_column(Text)
+
+    # A request to one chosen master (R-044): while `direct_only`, no other master sees it, also
+    # when that master's profile is deleted and the id becomes NULL. Shown to all later, it keeps
+    # the id: the first master still sees it, whatever their trade and place.
+    direct_only: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    direct_master_id: Mapped[int | None] = mapped_column(
+        ForeignKey("master_profiles.id", ondelete="SET NULL"), index=True
+    )
 
     status: Mapped[str] = mapped_column(String(15), server_default="open")
     chosen_master_id: Mapped[int | None] = mapped_column(

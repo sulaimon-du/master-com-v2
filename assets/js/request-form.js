@@ -150,7 +150,7 @@
     }
 
     function save() {
-      var kept = { user: form.dataset.user, trades: chosen().map(function (box) { return box.value; }) };
+      var kept = { user: form.dataset.user, master: form.dataset.master, trades: chosen().map(function (box) { return box.value; }) };
       ["description", "city", "district", "timing", "timing_date", "budget_amount", "budget_unit"].forEach(function (name) {
         kept[name] = field[name].value;
       });
@@ -162,7 +162,8 @@
     }
 
     // Only after a reload or "back", and never over what the server put into the form. Answers
-    // typed before a sign-in or a sign-out belong to somebody else.
+    // typed before a sign-in or a sign-out belong to somebody else, and those to one master stay
+    // with that master.
     function restore() {
       var entry = window.performance.getEntriesByType("navigation")[0];
       var again = entry && (entry.type === "reload" || entry.type === "back_forward");
@@ -173,6 +174,7 @@
         kept = null;
       }
       if (!kept || kept.user !== form.dataset.user) return forget();
+      if ((kept.master || "") !== form.dataset.master) return forget();
       if (!again || !("restore" in form.dataset)) return undefined;
       boxes.forEach(function (box) {
         box.checked = kept.trades.indexOf(box.value) >= 0;

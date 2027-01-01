@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "partials/icons.html" as ic %}
+{% import "partials/avatar.html" as av %}
 {% import "partials/request_form.html" as rf with context %}
 {% import "partials/portfolio_forms.html" as pf with context %}
 {% block title %}{{ t('requests.new_title') }} · {{ app_name }}{% endblock %}
@@ -33,15 +34,24 @@
   <div id="draft-lost" role="status" class="notice notice-warning"><p>{{ t('requests.draft_lost') }}{% if user %} <a class="link" href="{{ url_for('requests_mine').path }}">{{ t('requests.mine_title') }}</a>{% endif %}</p></div>
   {% endif %}
   {{ pf.error_notice(error) }}
-  <form method="post" action="{{ url_for('request_create').path }}" class="grid grid-cols-1 gap-10" data-request-form data-start="{{ start }}" data-min="{{ description_min }}" data-user="{{ 1 if user else 0 }}"{% if start == 1 and not error %} data-restore{% endif %}>
+  {% if direct %}
+  {#- For one chosen master (R-044): said before anything is typed. #}
+  <div id="direct" class="flex items-center gap-3 rounded-card bg-surface-2 p-4">
+    {{ av.avatar(direct_avatar, direct.display_name, 'size-11') }}
+    <p class="grid min-w-0"><strong class="wrap-anywhere">{{ t('requests.direct_for', name=direct.display_name) }}</strong>
+      <span class="text-sm text-muted">{{ t('requests.direct_only_they') }}</span></p>
+  </div>
+  {% endif %}
+  <form method="post" action="{{ url_for('request_create').path }}" class="grid grid-cols-1 gap-10" data-request-form data-start="{{ start }}" data-min="{{ description_min }}" data-user="{{ 1 if user else 0 }}" data-master="{{ direct.slug if direct }}"{% if start == 1 and not error %} data-restore{% endif %}>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if direct %}<input type="hidden" name="master" value="{{ direct.slug }}">{% endif %}
     {#- Typed into an older copy of this page: kept, though the form does not ask for it now. #}
     {% if values.address %}<input type="hidden" name="address" value="{{ values.address }}">{% endif %}
 
     <section class="grid grid-cols-1 gap-5" data-step="1" aria-labelledby="step-1">
       {{ head(1, t('requests.step1')) }}
       {{ problem('description', t('requests.err.description')) }}
-      {{ rf.description(values, 'n', trades_url=url_for('request_trades').path) }}
+      {{ rf.description(values, 'n', trades_url=url_for('request_trades').path ~ ('?m=' ~ (direct.slug | urlencode) if direct else '')) }}
       <div class="grid gap-2" data-trades hidden>
         <p class="text-sm font-semibold">{{ t('requests.trades') }}</p>
         <div id="request-trades" class="flex flex-wrap gap-2">{% include "partials/request_trades.html" %}</div>
@@ -72,7 +82,7 @@
       </div>
       {% if not user %}<p class="text-sm text-muted">{{ t('requests.signin_later') }}</p>{% endif %}
       <div class="flex flex-row-reverse gap-2">
-        <button class="btn btn-accent flex-1" type="submit">{{ ic.icon('send', 'size-5') }}{{ t('requests.submit') }}</button>
+        <button class="btn btn-accent flex-1" type="submit">{{ ic.icon('send', 'size-5') }}{{ t('requests.submit_direct') if direct else t('requests.submit') }}</button>
         {{ back() }}
       </div>
     </section>

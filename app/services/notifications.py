@@ -337,7 +337,8 @@ def fan_out_new_request(
         db.execute(_DAILY_LOCK, {"k": master.id % 2**31})
     counts = _queued_today(db, [m.id for m, _ in wanted], now or utcnow())
     for master, channels in wanted:
-        if counts.get(master.id, 0) >= DAILY_NEW_REQUEST_CAP:
+        # A request to this very master (R-044) is always told.
+        if not request.direct_only and counts.get(master.id, 0) >= DAILY_NEW_REQUEST_CAP:
             continue  # they still see it in the feed
         _queue(db, "new_request", Target(master, request, str(request.id)), channels)
 
@@ -683,14 +684,16 @@ def render(
     summary = ", ".join(request_svc._pick(lang, s) for s in specialties)
     summary = f"{summary} · {request_svc._place(db, request, lang)}"
     site = get_settings().site_url.rstrip("/")
+    key = "notify.direct_request" if event == "new_request" and request.direct_only else ""
+    key = key or f"notify.{event}"
     body = "\n\n".join(
         (
-            translate(lang, f"notify.{event}", summary=summary),
+            translate(lang, key, summary=summary),
             f"{site}{path or f'/requests/{request.id}'}",
             translate(lang, "notify.footer", link=f"{site}/account/notifications"),
         )
     )
-    return translate(lang, f"notify.{event}.subject"), body
+    return translate(lang, f"{key}.subject"), body
 
 
 def handle_notify(db: Session, payload: dict[str, Any]) -> None:

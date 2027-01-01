@@ -5,6 +5,7 @@
 {% import "partials/request_facts.html" as rq with context %}
 {% import "partials/review_item.html" as rv with context %}
 {% import "partials/contacts_list.html" as cl %}
+{% import "partials/avatar.html" as av %}
 {% block title %}{{ t('requests.detail_title', id=view.id) }} · {{ app_name }}{% endblock %}
 {% block content %}
 <section class="mx-auto grid max-w-3xl gap-6">
@@ -57,6 +58,22 @@
   </section>
   {% endif %}
 
+  {% if view.direct and view.status == 'open' %}
+  {% set d = view.direct %}
+  <form id="direct" method="post" action="{{ url_for('request_show_to_all', request_id=view.id).path }}" class="card grid gap-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if d.name %}
+    <div class="flex items-center gap-3">
+      {{ av.avatar(d.avatar_url, d.name, 'size-11') }}
+      <p class="grid min-w-0"><strong class="wrap-anywhere">{% if d.slug %}<a href="/m/{{ d.slug }}">{{ t('requests.direct_for', name=d.name) }}</a>{% else %}{{ t('requests.direct_for', name=d.name) }}{% endif %}</strong>
+        {% if d.reachable %}<span class="text-sm text-muted">{{ t('requests.direct_only_they') }}</span>{% endif %}</p>
+    </div>
+    {% endif %}
+    <p>{{ t('requests.direct_hint') if d.reachable else t('requests.direct_unreachable') }}</p>
+    <button class="btn {{ 'btn-secondary' if d.reachable else 'btn-primary' }}" type="submit">{{ ic.icon('feed', 'size-5') }}{{ t('requests.show_to_all') }}</button>
+  </form>
+  {% endif %}
+
   {% if view.feed_paused and view.status == 'open' %}
   <form method="post" action="/requests/{{ view.id }}/reopen" class="card grid gap-3">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -103,7 +120,8 @@
     </ul>
     {% else %}
     <p class="text-muted">
-      {%- if suitable is none %}{{ t('requests.responses_empty') }}
+      {%- if view.direct %}{{ t('requests.responses_empty') }}
+      {%- elif suitable is none %}{{ t('requests.responses_empty') }}
       {%- elif suitable %}{{ t('requests.responses_empty_suits', n=suitable) }}
       {%- else %}{{ t('requests.responses_none_suit') }}{% endif -%}
     </p>

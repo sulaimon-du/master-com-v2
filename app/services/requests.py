@@ -7,6 +7,7 @@ after the commit (the keys are returned).
 """
 
 import contextlib
+import re
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any, Literal
@@ -21,25 +22,28 @@ from app.models import (
     JobRequest,
     JobResponse,
     MasterProfile,
+    MasterSearch,
     RequestPhoto,
     RequestSpecialty,
     Specialty,
     User,
 )
 from app.models.catalog import Category
-from app.models.common import PRICE_UNITS
+from app.models.master import SLUG_RE
 from app.models.request import FEED_PAUSE_STEP, MAX_REQUEST_PHOTOS, TIMINGS
 from app.schemas.master import ContactsView, PhotoView
 from app.schemas.requests import (
     ClientContactView,
     ClientResponseCard,
+    DirectView,
     RequestCard,
     RequestInput,
     RequestView,
 )
-from app.services import jobs, rate_limit
+from app.services import jobs, rate_limit, search
 from app.services.auth import is_active
 from app.services.images import ImageError, ProcessedImage, process_portfolio
+from app.services.money import money_ok
 from app.services.storage import Storage, get_storage, new_key
 from app.services.telegram import normalize_phone
 
@@ -61,13 +65,13 @@ RequestCode = Literal[
     "rate_limited",  # more than DAILY_LIMIT new requests a day from this account
     "rate_limited_ip",  # more than IP_DAILY_LIMIT new requests a day from this address
     "too_many_open",  # MAX_OPEN requests are open already
+    "direct_gone",  # the one master it is for takes no requests (now)
 ]
 
 MAX_SPECIALTIES = 3
 DESCRIPTION_RANGE = (20, 2000)
 MAX_ADDRESS = 300
 MAX_TIMING_DAYS = 180
-MAX_BUDGET = Decimal("9999999999.99")  # Numeric(12, 2)
 # Audit week 12 A2: each new request can notify up to 200 masters (who get 20 such notices a
 # day), so one account must not be able to post dozens. Only requests that pass every check
 # count (a refusal is rolled back by the caller).
@@ -152,21 +156,6 @@ def _check_place(db: Session, city_id: int, district_id: int | None) -> None:
         raise RequestError("place")
 
 
-def money_ok(amount: Decimal | None, unit: str | None) -> bool:
-    """Neither, or an amount > 0 that fits Numeric(12, 2) with a known unit (C3).
-
-    Shared by a request's budget and a response's price.
-    """
-    if amount is None and unit is None:
-        return True
-    if amount is None or unit is None or unit not in PRICE_UNITS:
-        return False
-    if not amount.is_finite() or not 0 < amount <= MAX_BUDGET:
-        return False
-    exponent = amount.as_tuple().exponent
-    return not (isinstance(exponent, int) and exponent < -2)
-
-
 def _check_budget(amount: Decimal | None, unit: str | None) -> None:
     if not money_ok(amount, unit):
         raise RequestError("budget")
@@ -204,6 +193,8 @@ def _clean(db: Session, data: RequestInput) -> tuple[list[int], str, str | None]
 def check_input(db: Session, data: RequestInput) -> None:
     """The rules of a request without posting it; raises RequestError (a guest's draft)."""
     _clean(db, data)
+    if data.master and direct_target(db, data.master, None) is None:
+        raise RequestError("direct_gone")
 
 
 def _apply(request: JobRequest, data: RequestInput, description: str, address: str | None) -> None:
@@ -215,6 +206,64 @@ def _apply(request: JobRequest, data: RequestInput, description: str, address: s
     request.timing = data.timing
     request.timing_date = data.timing_date
     request.address = address
+
+
+# --- a request to one chosen master (R-044) ---------------------------------------------------
+
+
+def _public_master(stmt: Select[Any]) -> Select[Any]:
+    """Masters a request can reach right now: public, with an active owner."""
+    return search._visible_owned(stmt.select_from(MasterSearch))
+
+
+def direct_target(db: Session, slug: str | None, user: User | None) -> MasterProfile | None:
+    """The master a request can be sent to, by the profile's address, or None: no such public
+    profile, an unclaimed import (R-016), taking no orders now, or the visitor's own."""
+    if not slug or not re.fullmatch(SLUG_RE, slug):
+        return None
+    return db.scalar(
+        _public_master(select(MasterProfile)).where(
+            MasterProfile.slug == slug,
+            MasterProfile.is_available,
+            MasterProfile.user_id != (user.id if user is not None else 0),
+        )
+    )
+
+
+def _direct_view(db: Session, request: JobRequest) -> DirectView | None:
+    if not request.direct_only:
+        return None
+    profile = db.get(MasterProfile, request.direct_master_id) if request.direct_master_id else None
+    if profile is None:
+        return DirectView(name=None, slug=None, reachable=False)
+    public = (
+        db.scalar(_public_master(select(MasterProfile.id)).where(MasterProfile.id == profile.id))
+        is not None
+    )
+    shown = public and profile.avatar_key
+    return DirectView(
+        name=profile.display_name,
+        slug=profile.slug if public else None,
+        avatar_url=get_storage().url(profile.avatar_key) if shown else None,
+        reachable=public,
+    )
+
+
+def show_to_all(db: Session, user: User, request_id: int) -> JobRequest:
+    """The chosen master does not answer: put the client's request into everybody's feed. It
+    starts anew there (the C4 clock) and the matching masters are told, once."""
+    _require_active(user)
+    request = _request(db, user, request_id, lock=True)
+    if request.status != "open" or not request.direct_only or request.hidden_at is not None:
+        raise RequestError("state")
+    request.direct_only = False
+    request.opened_at = utcnow()
+    request.expiry_reminded_at = None
+    db.flush()
+    jobs.enqueue(
+        db, "new_request", {"request_id": request.id}, dedupe_key=f"new_request:{request.id}:all"
+    )
+    return request
 
 
 # --- create and edit --------------------------------------------------------------------------
@@ -237,6 +286,9 @@ def create_request(
     if locked is None or not is_active(locked):
         raise RequestError("inactive")
     specialty_ids, description, address = _clean(db, data)
+    master = direct_target(db, data.master, user) if data.master else None
+    if data.master and master is None:
+        raise RequestError("direct_gone")
     # The per-user counter row is locked by its upsert until the commit, so it serialises two
     # creates by one client: the open count below is read under it and cannot be passed twice.
     if not rate_limit.allow(
@@ -255,6 +307,8 @@ def create_request(
     ):
         raise RequestError("rate_limited_ip")
     request = JobRequest(client_id=user.id)
+    if master is not None:
+        request.direct_only, request.direct_master_id = True, master.id
     _apply(request, data, description, address)
     db.add(request)
     db.flush()
@@ -550,6 +604,12 @@ def client_requests(db: Session, user: User, *, lang: str = "ru") -> list[Reques
     ).all()
     ids = [r.id for r in requests]
     specialties, photos, storage = _specialties(db, ids), _photos(db, ids), get_storage()
+    sent = {r.direct_master_id for r in requests if r.direct_only and r.direct_master_id}
+    names = dict(
+        db.execute(
+            select(MasterProfile.id, MasterProfile.display_name).where(MasterProfile.id.in_(sent))
+        ).all()
+    )
     return [
         RequestCard(
             id=r.id,
@@ -559,6 +619,7 @@ def client_requests(db: Session, user: User, *, lang: str = "ru") -> list[Reques
             responses_count=r.responses_count,
             created_at=r.created_at,
             thumb_url=storage.url(photos[r.id][0].thumb_key) if photos[r.id] else None,
+            direct_to=names.get(r.direct_master_id) if r.direct_only else None,
         )
         for r in requests
     ]
@@ -603,6 +664,7 @@ def request_for_client(
         close_reason=request.close_reason,
         feed_paused=request.feed_paused_at is not None,
         editable=request.status == "open" and request.responses_count == 0,
+        direct=_direct_view(db, request),
     )
 
 

@@ -70,14 +70,24 @@ def _matches(master: EligibleMaster) -> list[ColumnElement[bool]]:
     """Request conditions shared by the feed and by looking up one request for this master."""
     index = master.index
     return [
-        exists().where(
-            RequestSpecialty.request_id == JobRequest.id,
-            RequestSpecialty.specialty_id.in_(index.specialty_ids or []),
-        ),
         or_(
-            JobRequest.district_id.in_(index.district_ids or []),
-            JobRequest.city_id.in_(index.whole_city_ids or []),
-            and_(JobRequest.district_id.is_(None), JobRequest.city_id.in_(index.city_ids or [])),
+            # Sent to this very master (R-044): trade and place do not matter.
+            JobRequest.direct_master_id == master.profile.id,
+            and_(
+                JobRequest.direct_only.is_(False),
+                exists().where(
+                    RequestSpecialty.request_id == JobRequest.id,
+                    RequestSpecialty.specialty_id.in_(index.specialty_ids or []),
+                ),
+                or_(
+                    JobRequest.district_id.in_(index.district_ids or []),
+                    JobRequest.city_id.in_(index.whole_city_ids or []),
+                    and_(
+                        JobRequest.district_id.is_(None),
+                        JobRequest.city_id.in_(index.city_ids or []),
+                    ),
+                ),
+            ),
         ),
         JobRequest.hidden_at.is_(None),
         JobRequest.client_id != master.user.id,
@@ -119,13 +129,12 @@ def matching_masters_query(db: Session, request: JobRequest) -> Select[Any]:
         place.append(MasterSearch.city_ids.contains([request.city_id]))
     else:
         place.append(MasterSearch.district_ids.contains([request.district_id]))
+    who = MasterSearch.master_id == request.direct_master_id  # matches nobody when it is NULL
+    if not request.direct_only:
+        who = or_(who, and_(MasterSearch.specialty_ids.overlap(specialty_ids), or_(*place)))
     return (
         search._visible_owned(select(User).select_from(MasterSearch))
-        .where(
-            MasterSearch.specialty_ids.overlap(specialty_ids),
-            or_(*place),
-            User.id != request.client_id,
-        )
+        .where(who, User.id != request.client_id)
         .order_by(MasterSearch.published_at.desc().nulls_last(), MasterSearch.master_id.desc())
     )
 
@@ -203,6 +212,7 @@ def _card(
             )
             for p in photos
         ],
+        direct=request.direct_only,
     )
 
 

@@ -675,6 +675,7 @@ def request_detail(db: Session, request_id: int) -> RequestDetail | None:
     request = db.get(JobRequest, request_id)
     if request is None:
         return None
+    chosen = db.get(MasterProfile, request.direct_master_id) if request.direct_master_id else None
     return RequestDetail(
         id=request.id,
         client_id=request.client_id,
@@ -684,6 +685,9 @@ def request_detail(db: Session, request_id: int) -> RequestDetail | None:
         description=request.description,
         created_at=request.created_at,
         hidden=request.hidden_at is not None,
+        direct=request.direct_only,
+        direct_master_id=request.direct_master_id,
+        direct_master_name=chosen.display_name if chosen is not None else None,
     )
 
 

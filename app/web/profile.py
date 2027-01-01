@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.db import DbSession
 from app.core.time import utcnow
 from app.models.user import User
-from app.services import masters, portfolio, reviews, seo
+from app.services import masters, portfolio, requests, reviews, seo
 from app.services.portfolio import PortfolioError
 from app.services.reviews import MAX_REPLY, REPLY_EDIT_WINDOW, TEXT_RANGE
 from app.web.auth import notice_page
@@ -96,6 +96,8 @@ def profile_response(
         meta=seo.profile_meta(view, lang=current_lang(request)),
         is_owner=is_owner,
         unclaimed=masters.is_unclaimed_import(master),
+        takes_requests=requests.direct_target(db, master.slug, user) is not None,
+        request_href=f"/requests/new?m={view.slug}",
         revealed_phone=revealed_phone,
         call_limited=call_limited,
         profile_id=master.id,
@@ -148,4 +150,6 @@ def public_collection(
         collection=collection,
         photos=photos,
         is_owner=is_owner,
+        takes_requests=requests.direct_target(db, master.slug, user) is not None,
+        request_href=f"/requests/new?m={view.slug}&w={collection.id}",
     )

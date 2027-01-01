@@ -23,6 +23,8 @@ templates = Jinja2Templates(directory=TEMPLATES_DIR)
 # Banner codes after a request redirect (`?done=`).
 REQUEST_DONE_CODES = (
     "created",
+    "sent",
+    "shown",
     "saved",
     "photos",
     "closed",

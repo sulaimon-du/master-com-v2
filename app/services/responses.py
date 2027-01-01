@@ -24,6 +24,7 @@ from app.services import feed, jobs
 from app.services import requests as request_svc
 from app.services.auth import is_active
 from app.services.masters import master_for_user
+from app.services.money import money_ok
 from app.services.storage import get_storage
 
 ResponseCode = Literal[
@@ -59,7 +60,7 @@ def _clean(data: ResponseInput) -> str | None:
     message = (data.message or "").strip() or None
     if message is not None and len(message) > MAX_MESSAGE:
         raise ResponseError("message")
-    if not request_svc.money_ok(data.price_amount, data.price_unit):
+    if not money_ok(data.price_amount, data.price_unit):
         raise ResponseError("price")
     return message
 
@@ -342,4 +343,5 @@ def _master_view(
         timing_date=card.timing_date,
         created_at=card.created_at,
         photos=card.photos,
+        direct=card.direct,
     )

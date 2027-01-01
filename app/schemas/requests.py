@@ -23,6 +23,16 @@ class RequestInput(BaseModel):
     timing: str
     timing_date: date | None = None
     address: str | None = None
+    master: str | None = None  # the slug of the one master it is for (R-044); None: for all
+
+
+class DirectView(BaseModel):
+    """The one master a request was sent to, as its client sees them (R-044)."""
+
+    name: str | None  # None: the profile is deleted
+    slug: str | None  # None: the profile is not public now
+    avatar_url: str | None = None
+    reachable: bool
 
 
 class RequestCard(BaseModel):
@@ -33,6 +43,7 @@ class RequestCard(BaseModel):
     responses_count: int
     created_at: datetime
     thumb_url: str | None
+    direct_to: str | None = None  # the name of the only master who sees it (R-044)
 
 
 class RequestView(RequestCard):
@@ -51,6 +62,7 @@ class RequestView(RequestCard):
     close_reason: str | None
     feed_paused: bool
     editable: bool
+    direct: DirectView | None = None
 
 
 class IdChoice(BaseModel):
@@ -89,6 +101,7 @@ class FormValues(BaseModel):
     timing: str = "flexible"
     timing_date: str = ""
     address: str = ""
+    master: str = ""
 
 
 # --- masters' side: feed and responses (spec D3, D10.9) ----------------------------------------
@@ -118,6 +131,7 @@ class FeedCard(BaseModel):
     timing_date: date | None
     created_at: datetime
     photos: list[PhotoView] = Field(default_factory=list)
+    direct: bool = False  # only this master sees it (R-044)
 
 
 class FeedFilter(BaseModel):
@@ -256,4 +270,5 @@ class MasterRequestView(BaseModel):
     # A withdrawn response with a chat that has messages: the read-only thread is linked.
     withdrawn_chat_master_id: int | None = None
     can_respond: bool = False
+    direct: bool = False  # only this master sees it (R-044)
     can_withdraw: bool = False
