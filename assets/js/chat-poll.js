@@ -8,7 +8,8 @@
 //   what is new; a refusal (409/422/503) is swapped into #chat-error instead of the list, and a
 //   send that never arrived says so there. What was typed stays until it is sent.
 // - The camera opens the phone's own picker and sends as soon as photos are chosen.
-// - The page follows new messages only when the reader is at its end.
+// - The page follows new messages only when the reader is at its end; further up a button says
+//   that there is a new one.
 // - A message that arrives twice (a poll and a send crossing) is shown once.
 (function () {
   "use strict";
@@ -28,6 +29,7 @@
 
     var error = document.getElementById("chat-error");
     var sending = document.getElementById("chat-sending");
+    var fresh = document.getElementById("chat-new");
 
     function say(text) {
       var line = document.createElement("p");
@@ -100,7 +102,18 @@
 
     function toEnd() {
       window.scrollTo(0, document.documentElement.scrollHeight);
+      fresh.hidden = true;
     }
+
+    fresh.addEventListener("click", function () {
+      toEnd();
+      var last = list.lastElementChild; // the button is gone: a keyboard reader goes on from here
+      last.tabIndex = -1;
+      last.focus({ preventScroll: true });
+    });
+    window.addEventListener("scroll", function () {
+      if (!fresh.hidden && atEnd()) fresh.hidden = true;
+    }, { passive: true });
 
     // What is typed: the field empties as a message leaves, so one can go on typing; the text
     // comes back if the message did not arrive, also after signing in again (this tab only).
@@ -121,6 +134,7 @@
 
     var gone = false; // the page is being left for the sign-in or the terms
     var follow = true;
+    var shown = "0"; // the last message before the answer
     list.addEventListener("htmx:beforeSwap", function (evt) {
       // Signed out meanwhile: the answer is another page, which does not belong in the list.
       var asked = evt.detail.requestConfig.path.split("?")[0];
@@ -135,10 +149,12 @@
         return;
       }
       follow = evt.detail.requestConfig.verb !== "get" || atEnd();
+      shown = lastId();
     });
     list.addEventListener("htmx:afterSwap", function () {
       dedupe();
       if (follow) toEnd();
+      else if (lastId() !== shown) fresh.hidden = false;
     });
 
     document.querySelectorAll("[data-chat-form]").forEach(function (form) {

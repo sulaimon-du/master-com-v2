@@ -8,7 +8,7 @@ is stale.
 checked. To approve, tell Claude which keys are fine (or send corrections); they are recorded in
 `app/locales/tg_approved.json`.
 
-**1248 texts, 1155 drafts to check.**
+**1249 texts, 1156 drafts to check.**
 
 | Key | Русский | Тоҷикӣ | Status |
 |---|---|---|---|
@@ -378,6 +378,7 @@ checked. To approve, tell Claude which keys are fine (or send corrections); they
 | `chat.hidden` | Сообщение скрыто модератором | Паём аз ҷониби модератор пинҳон карда шуд | draft |
 | `chat.master` | Мастер | Усто | draft |
 | `chat.messages` | Сообщения | Паёмҳо | draft |
+| `chat.new_message` | Новое сообщение | Паёми нав | draft |
 | `chat.no_name` | Без имени | Беном | draft |
 | `chat.none` | Чатов пока нет | Ҳоло чат нест | draft |
 | `chat.none_text` | Чат появится, когда мастер откликнется на заявку и кто-то из вас напишет. | Чат вақте пайдо мешавад, ки усто ба дархост посух диҳад ва яке аз шумо нависад. | draft |

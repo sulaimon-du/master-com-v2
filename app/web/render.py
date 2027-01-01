@@ -4,6 +4,7 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy import exists, select
 from sqlalchemy.orm import object_session
+from starlette.routing import Match
 
 from app.core.config import Settings, get_settings
 from app.core.i18n import translate
@@ -38,6 +39,31 @@ def _nav(user: User | None) -> dict[str, bool]:
     return {"nav_master": is_master, "nav_unread": unread}
 
 
+MAX_DEPTH = 8  # more words than any form's address has
+
+
+def page_address(request: Request) -> str:
+    """Where the language and theme links come back to: this page. A refused form is shown at the
+    address it was posted to, and many of those answer no GET (`/requests/5/respond`): then it is
+    the nearest page above it."""
+    from app.web import seo  # lazy: seo renders its pages through this module
+
+    path, query = request.url.path, request.url.query
+    if request.method in ("GET", "HEAD"):
+        return f"{path}?{query}" if query else path
+    if path.count("/") > MAX_DEPTH:
+        return "/"  # no form of ours; every step below asks the whole route table
+    while path:
+        for route in request.app.router.routes:
+            if route.matches({**request.scope, "method": "GET", "path": path})[0] is Match.FULL:
+                # The catch-all `/{city}/{trade}` takes any two words: it is never the page above.
+                if getattr(route, "original_router", None) is seo.router:
+                    break
+                return path
+        path = path.rpartition("/")[0]
+    return "/"
+
+
 def render(
     request: Request,
     template: str,
@@ -60,6 +86,7 @@ def render(
         # Templates get a view without sensitive fields, never the ORM object.
         "user": AccountView.from_user(user) if user else None,
         "theme": theme if theme in THEMES else None,
+        "here": partial(page_address, request),  # only a whole page asks for it
         **_nav(user),
         "google_enabled": settings.google_enabled,
         "telegram_enabled": settings.telegram_enabled,

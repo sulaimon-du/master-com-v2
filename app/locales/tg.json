@@ -949,6 +949,7 @@
   "chat.call": "Занг задан: {name}",
   "chat.empty_read_only": "Паём набуд.",
   "chat.photos_add": "Илова кардани акс",
+  "chat.new_message": "Паёми нав",
   "chat.sending": "Аксҳо фиристода мешаванд…",
   "chat.address_example": "Кӯча, хона, квартира",
   "chat.err.address_text": "Суроғаро нависед, то 300 аломат.",

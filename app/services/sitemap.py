@@ -1,6 +1,7 @@
-"""The sitemap (spec D6, D11.5): indexable SEO pages in ru and tg, visible profiles and public
-collections, as absolute URLs. Visibility is the search service's own (`search._visible`, which
-re-checks the owner), so a master blocked straight in SQL drops out when the cache expires.
+"""The sitemap (spec D6, D11.5): the home page and the masters' entrance, indexable SEO pages in
+ru and tg, visible profiles and public collections, as absolute URLs. Visibility is the search
+service's own (`search._visible`, which re-checks the owner), so a master blocked straight in SQL
+drops out when the cache expires.
 
 `lastmod`: profiles use `updated_at`, collections the newest visible photo. SEO pages carry none:
 the newest `updated_at` among their masters would need one more grouped query per page set.
@@ -39,6 +40,11 @@ QUOTE = {'"': "&quot;"}
 
 # (loc, lastmod, alternates: hreflang → absolute URL)
 Entry = tuple[str, datetime | None, dict[str, str]]
+
+
+def _site_entries() -> Iterator[Entry]:
+    for path in ("/", "/for-masters"):
+        yield absolute(path), None, {}
 
 
 def _seo_entries(db: Session) -> Iterator[Entry]:
@@ -120,13 +126,13 @@ def _entry_xml(loc: str, lastmod: datetime | None, alternates: dict[str, str]) -
 
 
 def build(db: Session) -> bytes:
-    """The sitemap XML, at most MAX_URLS entries (SEO pages first, then profiles, collections).
+    """The sitemap XML, at most MAX_URLS entries, the site's own pages first, collections last.
 
     Written by hand with escaping: the root must always declare `xmlns:xhtml`, which an
     ElementTree serializer drops when no alternate is present."""
     rows: list[str] = []
     for loc, lastmod, alternates in chain(
-        _seo_entries(db), _profile_entries(db), _collection_entries(db)
+        _site_entries(), _seo_entries(db), _profile_entries(db), _collection_entries(db)
     ):
         if len(rows) >= MAX_URLS:
             log.warning("sitemap truncated at the limit of %d URLs", MAX_URLS)

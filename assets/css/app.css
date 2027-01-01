@@ -276,6 +276,8 @@
   .chat-name { font: 600 .875rem/1.125rem var(--font-sans); letter-spacing: 0; }
   .chat-body { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; padding: 1rem; }
   .chat-bar { position: sticky; bottom: 0; z-index: 20; display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; padding: .5rem .5rem max(.75rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--mc-border); background: var(--mc-surface); }
+  .chat-new { position: absolute; bottom: calc(100% + .5rem); left: 50%; translate: -50% 0; white-space: nowrap; }
+  .chat-new[hidden] { display: none; }
   .chat-text { flex: 1; min-width: 0; min-height: 44px; max-height: 8.75rem; padding: .625rem 1rem; border: 1px solid var(--mc-border-strong); border-radius: 22px; background: var(--mc-surface); color: var(--mc-text); font: 400 1rem/1.375rem var(--font-sans); resize: none; field-sizing: content; }
   .chat-photo > summary, .chat-address > summary { list-style: none; }
   .chat-photo > summary::-webkit-details-marker, .chat-address > summary::-webkit-details-marker { display: none; }

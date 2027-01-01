@@ -14,6 +14,7 @@ from app.core.db import get_db
 from app.core.time import utcnow
 from app.models import PortfolioCollection, PortfolioPhoto, Specialty, User
 from app.services import cache, search, sitemap
+from app.services.seo import absolute
 from app.services.storage import new_key
 from tests.test_search_service import _master
 
@@ -75,6 +76,13 @@ def test_valid_xml_with_content_type(web: TestClient, db: Session) -> None:
     root = ET.fromstring(r.content)  # noqa: S314 (our own output)
     assert root.tag.endswith("urlset")
     assert 'xmlns:xhtml="http://www.w3.org/1999/xhtml"' in r.text
+
+
+def test_home_and_the_masters_entrance_are_listed(web: TestClient) -> None:
+    urls = _urls(web)
+    for path in ("/", "/for-masters"):
+        assert absolute(path) in urls
+        assert 'content="noindex' not in web.get(path).text
 
 
 def test_indexable_seo_pages_have_alternates(web: TestClient, db: Session) -> None:
