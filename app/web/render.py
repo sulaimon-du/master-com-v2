@@ -39,6 +39,9 @@ def _nav(user: User | None) -> dict[str, bool]:
     return {"nav_master": is_master, "nav_unread": unread}
 
 
+MAX_DEPTH = 8  # more words than any form's address has
+
+
 def page_address(request: Request) -> str:
     """Where the language and theme links come back to: this page. A refused form is shown at the
     address it was posted to, and many of those answer no GET (`/requests/5/respond`): then it is
@@ -48,6 +51,8 @@ def page_address(request: Request) -> str:
     path, query = request.url.path, request.url.query
     if request.method in ("GET", "HEAD"):
         return f"{path}?{query}" if query else path
+    if path.count("/") > MAX_DEPTH:
+        return "/"  # no form of ours; every step below asks the whole route table
     while path:
         for route in request.app.router.routes:
             if route.matches({**request.scope, "method": "GET", "path": path})[0] is Match.FULL:
@@ -81,7 +86,7 @@ def render(
         # Templates get a view without sensitive fields, never the ORM object.
         "user": AccountView.from_user(user) if user else None,
         "theme": theme if theme in THEMES else None,
-        "here": page_address(request),
+        "here": partial(page_address, request),  # only a whole page asks for it
         **_nav(user),
         "google_enabled": settings.google_enabled,
         "telegram_enabled": settings.telegram_enabled,

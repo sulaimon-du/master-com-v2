@@ -108,6 +108,22 @@ def test_language_switch_after_a_refused_form_leads_to_a_page(client: TestClient
     assert forms > 20
 
 
+def test_a_long_address_is_not_taken_apart(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each step asks every route, so an invented address must not buy thousands of steps."""
+    asked = []
+    router = client.app.router  # type: ignore[attr-defined]
+    for route in router.routes:
+        real = route.matches
+        monkeypatch.setattr(
+            route, "matches", lambda scope, real=real: asked.append(1) or real(scope)
+        )
+    html = client.post("/a" * 4000).text
+    assert 'href="/lang/tg?next=/"' in html
+    assert len(asked) <= 2 * len(router.routes)  # the router's own search, no more
+
+
 @pytest.mark.parametrize(
     ("posted", "page"),
     [

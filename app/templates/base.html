@@ -1,5 +1,6 @@
 <!doctype html>
 {% import "partials/shell.html" as shell with context -%}
+{%- set here = here() %}
 {#- A page whose URL carries its language (SEO pages) links to its other-language URL;
     every other page switches the cookie and comes back. #}
 {%- set lang_href = lang_links if lang_links else {
