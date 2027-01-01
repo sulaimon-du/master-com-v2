@@ -42,6 +42,7 @@
   </div>
 
   <div class="chat-bar">
+    <button id="chat-new" type="button" class="chat-new btn btn-ink" hidden>{{ t('chat.new_message') }}</button>
     {% if view.read_only_reason %}
     <p role="status" class="notice">{% set key = 'chat.read_only.' ~ view.read_only_reason %}{{ t(key) }}</p>
     {% endif %}

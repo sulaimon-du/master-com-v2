@@ -1,9 +1,12 @@
 import re
 
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 
+from app.web.render import page_address
 from tests.support import make_user, sign_in
+from tests.test_consent import _concrete, _routes
 
 pytestmark = pytest.mark.usefixtures("clean_auth")
 
@@ -81,6 +84,43 @@ def test_language_switch_returns_to_the_same_page(client: TestClient) -> None:
     assert client.get("/lang/tg?next=https://evil.example").headers["location"] == "/"
     html = client.get("/register").text
     assert "/lang/ru?next=/register" in html
+
+
+def test_language_switch_after_a_refused_form_leads_to_a_page(client: TestClient) -> None:
+    """A form's own address may answer no GET; the links then name the page above it."""
+    app = client.app
+    forms = 0
+    for route in _routes(app.routes):  # type: ignore[attr-defined]
+        # The admin's pages have a layout of their own, without these links.
+        if "POST" not in route.methods or route.path.startswith("/admin"):
+            continue
+        path = _concrete(route.path)
+        scope = {
+            "type": "http", "method": "POST", "path": path, "query_string": b"x=1",
+            "root_path": "", "headers": [], "app": app, "server": ("testserver", 80),
+            "scheme": "http",
+        }  # fmt: skip
+        back = page_address(Request(scope))
+        assert path.startswith(back), path
+        gets = {_concrete(r.path) for r in _routes(app.routes) if "GET" in r.methods}  # type: ignore[attr-defined]
+        assert back in gets, f"{path} -> {back}"
+        forms += back != path
+    assert forms > 20
+
+
+@pytest.mark.parametrize(
+    ("posted", "page"),
+    [
+        ("/requests/5/respond", "/requests/5"),
+        ("/requests/5/chat/2/send", "/requests/5/chat/2"),
+        ("/reviews/5/reply", "/"),  # not the SEO page "city 'reviews', trade '5'"
+        ("/signin", "/signin"),
+    ],
+)
+def test_page_above_a_form(client: TestClient, posted: str, page: str) -> None:
+    html = client.post(posted).text  # refused: no token
+    assert f'href="/lang/tg?next={page}"' in html
+    assert f"?next={page}" in html.split("/theme/dark")[1][:200]
 
 
 def test_language_switch_keeps_the_query_string(client: TestClient) -> None:
